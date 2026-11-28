@@ -7,7 +7,8 @@ import {
   companionPathsForCdpLoad,
   isDevtoolsCompanionPath,
   stageCompanionForSession,
-  stagedCompanionPath
+  stagedCompanionPath,
+  stageRootWithoutProfile
 } from '../../browsers-lib/companion-session'
 import {browserConfig} from '../../run-chromium/chromium-launch/browser-config'
 import {
@@ -177,6 +178,37 @@ describe('stageCompanionForSession', () => {
         stageRoot: ''
       })
     ).toBe(list)
+  })
+
+  // Seen on the nightly Edge lane: --profile false left the companion with no
+  // flag file, it opened its first-run tabs under --no-open, and the sweep
+  // that closed them closed the last tab of the browser.
+  it('names one temp folder per set of loaded extensions for a session with no profile', () => {
+    const first = stageRootWithoutProfile([companion, user])
+
+    expect(first).toBe(stageRootWithoutProfile([companion, user]))
+    expect(first).not.toBe(stageRootWithoutProfile([companion]))
+    expect(first.startsWith(os.tmpdir())).toBe(true)
+
+    const next = stageCompanionForSession({
+      extensionPaths: [companion, user],
+      noOpen: true,
+      stageRoot: first
+    })
+
+    try {
+      expect(next[0].startsWith(first)).toBe(true)
+      expect(
+        JSON.parse(
+          fs.readFileSync(
+            path.join(next[0], 'extension-js-session.json'),
+            'utf8'
+          )
+        )
+      ).toEqual({noOpen: true, startingUrl: false})
+    } finally {
+      fs.rmSync(first, {recursive: true, force: true})
+    }
   })
 
   it('leaves the list alone when no companion is loaded', () => {

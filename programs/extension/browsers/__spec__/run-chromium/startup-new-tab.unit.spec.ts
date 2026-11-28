@@ -91,6 +91,7 @@ describe('the startup choice the profile seed cannot reach', () => {
       'Target.createTarget',
       'Target.attachToTarget',
       'Runtime.evaluate',
+      'Target.getTargets',
       'Target.closeTarget'
     ])
 
@@ -104,7 +105,7 @@ describe('the startup choice the profile seed cannot reach', () => {
     )
 
     expect(calls[2].sessionId).toBe('s1')
-    expect(calls[3].params).toEqual({targetId: 't1'})
+    expect(calls.at(-1)?.params).toEqual({targetId: 't1'})
   })
 
   it('asks again while the settings bindings are not there yet', async () => {

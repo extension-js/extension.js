@@ -6,7 +6,9 @@
 // ╚═════╝ ╚═╝  ╚═╝ ╚═════╝  ╚══╝╚══╝ ╚══════╝╚══════╝╚═╝  ╚═╝╚══════╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
+import {createHash} from 'node:crypto'
 import * as fs from 'node:fs'
+import * as os from 'node:os'
 import * as path from 'node:path'
 import {humanWarn, isDebug} from '../../helpers/messaging'
 import {loadsExtensionsOverCdpOnly} from './browser-family'
@@ -86,6 +88,18 @@ export function stagedCompanionPath(
 // refuses a manifest that carries one. The stage root is the profile dir: a
 // profile has exactly one browser at a time, so the copy is never shared and
 // an ephemeral profile takes it along.
+// A session on the browser's own profile has no profile folder of its own,
+// so its copy goes to a temp folder named after what it loads. The same
+// project and browser reuse the one folder, so nothing piles up.
+export function stageRootWithoutProfile(extensionPaths: string[]): string {
+  const key = createHash('sha256')
+    .update(extensionPaths.map((each) => path.resolve(each)).join('\n'))
+    .digest('hex')
+    .slice(0, 16)
+
+  return path.join(os.tmpdir(), 'extension-js-session', key)
+}
+
 export function stageCompanionForSession(input: {
   extensionPaths: string[]
   noOpen?: boolean

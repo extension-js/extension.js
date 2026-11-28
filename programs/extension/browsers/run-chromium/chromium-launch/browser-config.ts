@@ -9,7 +9,10 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {CODES, humanLine, isDebug} from '../../../helpers/messaging'
-import {stageCompanionForSession} from '../../browsers-lib/companion-session'
+import {
+  stageCompanionForSession,
+  stageRootWithoutProfile
+} from '../../browsers-lib/companion-session'
 import * as messages from '../../browsers-lib/messages'
 import {
   type DevAdditionEntry,
@@ -528,7 +531,7 @@ export function browserConfig(
     extensionPaths: extensionsToLoad,
     noOpen: configOptions.noOpen,
     browser: configOptions.browser,
-    stageRoot: userProfilePath || undefined,
+    stageRoot: userProfilePath || stageRootWithoutProfile(extensionsToLoad),
     provision
   })
 
