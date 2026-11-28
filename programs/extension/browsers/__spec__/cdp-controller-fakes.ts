@@ -14,6 +14,7 @@ export type ControllerUnderTest = {
   deriveExtensionIdFromTargets: (...args: never[]) => unknown
   enableLogging: (...args: never[]) => unknown
   classifyOwnership: (extensionId: string) => unknown
+  waitForExtensionTarget: (...args: never[]) => unknown
 }
 
 export function controllerInternals(
