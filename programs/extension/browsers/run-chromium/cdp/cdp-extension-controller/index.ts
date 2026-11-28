@@ -620,6 +620,22 @@ export class CDPExtensionController {
       }
     }
 
+    // Extensions.loadUnpacked restarts an extension the browser already holds:
+    // the worker starts twice and its session storage is wiped in between. A
+    // browser that honored --load-extension shows the worker, so it is kept.
+    if (!this.extensionId) {
+      const expectedId = expectedChromiumExtensionId(this.outPath)
+
+      if (
+        expectedId &&
+        !loadsExtensionsOverCdpOnly(this.browser) &&
+        declaresBackgroundContext(this.outPath) &&
+        (await this.waitForExtensionTarget(expectedId, 12, 200))
+      ) {
+        this.extensionId = expectedId
+      }
+    }
+
     // CDP-first: try Extensions.loadUnpacked (Chrome 126+), then fall back to
     // target derivation for older Chrome or a missing CDP domain.
     if (!this.extensionId) {
