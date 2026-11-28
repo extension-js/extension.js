@@ -90,6 +90,9 @@ function readTextFileCached(filePath: string): string {
   }
 }
 
+const GUEST_LOOK_STEPS = 30
+const GUEST_LOOK_STEP_MS = 200
+
 export class CDPExtensionController {
   private readonly outPath: string
   private readonly browser: string
@@ -506,7 +509,13 @@ export class CDPExtensionController {
       loadedFromCommandLine &&
       declaresBackgroundContext(this.outPath)
     ) {
-      const present = await this.waitForExtensionTarget(expectedId, 12, 200)
+      // Six seconds: a large extension on a busy machine can take longer than
+      // two to show its worker, and a load sent then restarts it.
+      const present = await this.waitForExtensionTarget(
+        expectedId,
+        GUEST_LOOK_STEPS,
+        GUEST_LOOK_STEP_MS
+      )
 
       if (present) {
         if (!this.extensionId) this.extensionId = expectedId
