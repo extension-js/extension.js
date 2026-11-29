@@ -91,9 +91,82 @@ describe('an import of a file the package exports field hides', () => {
     expect(result.printed).toContain(
       '⏵⏵⏵ Build error in ./background.js 1:1-57.\n' +
         `    × Package subpath './dist/esm/ffmpeg-core.js' is not defined by "exports" in ${path.join(root, 'node_modules/@ffmpeg/core/package.json')}\n` +
-        '    │ The package does not export this file, so only an alias reaches it. In extension.config.js, set ' +
-        `config.resolve.alias['${REQUEST}'] = path.resolve(__dirname, 'node_modules/${REQUEST}') from the config hook.\n`
+        "    │ An import does not reach this file through the package's exports, so only an alias does. In extension.config.js:\n" +
+        "    │ const path = require('node:path')\n" +
+        '    │ module.exports = {\n' +
+        '    │   config(config) {\n' +
+        '    │     config.resolve.alias = {\n' +
+        '    │       ...config.resolve.alias,\n' +
+        `    │       '${REQUEST}': path.resolve(__dirname, 'node_modules/${REQUEST}')\n` +
+        '    │     }\n' +
+        '    │     return config\n' +
+        '    │   }\n' +
+        '    │ }\n'
     )
+  }, 120_000)
+
+  it('prints an alias a module config runs as pasted, then builds with it', async () => {
+    const root = project(undefined, {
+      'package.json': JSON.stringify({
+        private: true,
+        name: 'hidden-subpath',
+        version: '0.0.0',
+        type: 'module'
+      })
+    })
+    const refused = await build(root)
+    const printed = refused.printed.find((text) => text.includes('alias does'))
+    const lines = String(printed).split('\n')
+    const config = lines
+      .slice(lines.findIndex((line) => line.includes('alias does')) + 1)
+      .map((line) => line.replace(/^ {4}│ ?/, ''))
+      .join('\n')
+
+    expect(config).toContain("import {fileURLToPath} from 'node:url'")
+    expect(config).not.toContain('__dirname')
+
+    fs.writeFileSync(path.join(root, 'extension.config.js'), config)
+
+    const result = await build(root)
+
+    expect(result.thrown).toBeUndefined()
+    expect(result.errors).toBe(0)
+  }, 120_000)
+
+  it('keeps the query on the name it suggests', async () => {
+    const root = project(undefined, {
+      'node_modules/@ffmpeg/core/package.json': JSON.stringify({
+        name: '@ffmpeg/core',
+        version: '1.0.0',
+        exports: {
+          '.': './index.js',
+          './core': {import: './dist/esm/ffmpeg-core.js'}
+        }
+      }),
+      'background.js': `import core from "${REQUEST}?url"\nconsole.log(core)\n`
+    })
+    const result = await build(root)
+
+    expect(result.printed.join('\n')).toContain(
+      'The package exports this file as @ffmpeg/core/core?url. Import that name instead.'
+    )
+  }, 120_000)
+
+  it('gives the alias for a file only a require reaches', async () => {
+    const root = project(undefined, {
+      'node_modules/@ffmpeg/core/package.json': JSON.stringify({
+        name: '@ffmpeg/core',
+        version: '1.0.0',
+        exports: {
+          '.': {import: './index.js', require: './dist/esm/ffmpeg-core.js'}
+        }
+      })
+    })
+    const result = await build(root)
+    const text = result.printed.join('\n')
+
+    expect(text).not.toContain('Import that name instead')
+    expect(text).toContain('so only an alias does')
   }, 120_000)
 
   it('names the import the package exports the same file under', async () => {

@@ -8,6 +8,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type {Compilation, Compiler} from '@rspack/core'
+import {projectConfigCandidatePaths} from '../lib/config-loader'
 import * as messages from './compilation-lib/messages'
 
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g')
@@ -22,18 +23,47 @@ type BuildError = Error & {
   file?: string
 }
 
-function leaves(target: unknown): string[] {
-  if (typeof target === 'string') return [target]
-  if (Array.isArray(target)) return target.flatMap(leaves)
+// The conditions an import statement in a browser bundle is resolved with.
+const IMPORT_CONDITIONS = new Set([
+  'import',
+  'module',
+  'browser',
+  'worker',
+  'webpack',
+  'production',
+  'development',
+  'default'
+])
 
-  if (target && typeof target === 'object') {
-    return Object.values(target).flatMap(leaves)
+// The file an exports target gives an import, the way Node walks it: the
+// first condition that applies wins, and a `require` branch never does.
+function importTarget(target: unknown): string | undefined {
+  if (typeof target === 'string') return target
+
+  if (Array.isArray(target)) {
+    for (const item of target) {
+      const found = importTarget(item)
+
+      if (found) return found
+    }
+
+    return undefined
   }
 
-  return []
+  if (target && typeof target === 'object') {
+    for (const [condition, value] of Object.entries(target)) {
+      if (!IMPORT_CONDITIONS.has(condition)) continue
+
+      const found = importTarget(value)
+
+      if (found) return found
+    }
+  }
+
+  return undefined
 }
 
-// The names a package exports the hidden file under, read from its exports
+// The names an import reaches the hidden file under, read from the exports
 // map. A pattern key is skipped, its name cannot be spelled from the file.
 export function exportedNamesOf(
   packageJson: {name?: unknown; exports?: unknown},
@@ -41,19 +71,52 @@ export function exportedNamesOf(
 ): string[] {
   const name = String(packageJson.name || '')
   const map = packageJson.exports
+
   if (!name || !map || typeof map !== 'object' || Array.isArray(map)) return []
 
   const wanted = path.posix.normalize(subpath)
 
   return Object.entries(map)
     .filter(([key]) => key.startsWith('.') && !key.includes('*'))
-    .filter(([, target]) =>
-      leaves(target).some((leaf) => path.posix.normalize(leaf) === wanted)
-    )
+    .filter(([, target]) => {
+      const file = importTarget(target)
+
+      return file !== undefined && path.posix.normalize(file) === wanted
+    })
     .map(([key]) => path.posix.join(name, key))
 }
 
-function readPackageJson(file: string): {name?: unknown; exports?: unknown} {
+interface ConfigFileShape {
+  name: string
+  dir: string
+  esm: boolean
+}
+
+// The config file the alias goes in, and whether it is read as a module.
+// With none on disk the answer is the file the project would create.
+export function configFileShape(projectPath: string): ConfigFileShape {
+  const candidates = projectPath ? projectConfigCandidatePaths(projectPath) : []
+  const file =
+    candidates.find((candidate) => fs.existsSync(candidate)) ||
+    path.join(projectPath, 'extension.config.js')
+  const dir = path.dirname(file)
+  const name = path.basename(file)
+
+  if (name.endsWith('.mjs')) return {name, dir, esm: true}
+  if (name.endsWith('.cjs')) return {name, dir, esm: false}
+
+  const ownType = readPackageJson(path.join(dir, 'package.json')).type
+  const type =
+    ownType ?? readPackageJson(path.join(projectPath, 'package.json')).type
+
+  return {name, dir, esm: type === 'module'}
+}
+
+function readPackageJson(file: string): {
+  name?: unknown
+  exports?: unknown
+  type?: unknown
+} {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'))
   } catch {
@@ -68,6 +131,28 @@ export class HiddenPackageSubpathPlugin {
     'plugin-compilation:hidden-package-subpath'
 
   public apply(compiler: Compiler): void {
+    // The refusal names the file and drops the query the import carried.
+    const queries = new Map<string, string>()
+
+    if (typeof compiler.hooks?.normalModuleFactory?.tap === 'function') {
+      compiler.hooks.normalModuleFactory.tap(
+        HiddenPackageSubpathPlugin.name,
+        (factory) => {
+          factory.hooks.beforeResolve.tap(
+            HiddenPackageSubpathPlugin.name,
+            (data: {request?: unknown}) => {
+              const request = String(data?.request || '')
+              const queryAt = request.indexOf('?')
+
+              if (queryAt > 0 && !request.includes('!')) {
+                queries.set(request.slice(0, queryAt), request.slice(queryAt))
+              }
+            }
+          )
+        }
+      )
+    }
+
     compiler.hooks.afterCompile.tap(
       HiddenPackageSubpathPlugin.name,
       (compilation: Compilation) => {
@@ -85,12 +170,26 @@ export class HiddenPackageSubpathPlugin {
           const name =
             String(packageJson.name || '') ||
             path.basename(path.dirname(packageJsonPath))
+          const request = path.posix.join(name, subpath)
+          const query = queries.get(request) || ''
+          const config = configFileShape(String(compiler.options.context || ''))
+          const file = path.join(path.dirname(packageJsonPath), subpath)
           const next = new ErrorCtor(
             messages.packageSubpathIsHidden(
               // The printer adds its own mark, a second one would stand beside it.
               upstream.replace(LEADING_MARK, ''),
-              path.posix.join(name, subpath),
-              exportedNamesOf(packageJson, subpath)
+              request,
+              exportedNamesOf(packageJson, subpath).map(
+                (exported) => `${exported}${query}`
+              ),
+              {
+                name: config.name,
+                esm: config.esm,
+                fileFromConfig: path
+                  .relative(config.dir, file)
+                  .split(path.sep)
+                  .join('/')
+              }
             )
           ) as BuildError
 
@@ -101,6 +200,8 @@ export class HiddenPackageSubpathPlugin {
 
           errors.splice(index, 1, next)
         }
+
+        queries.clear()
       }
     )
   }

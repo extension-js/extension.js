@@ -19,6 +19,7 @@ import {AddScripts} from './steps/add-scripts'
 import {CompileMainWorldScripts} from './steps/compile-main-world-scripts'
 import {KeepCompletionValue} from './steps/keep-completion-value'
 import {KeepGetURLImportsNative} from './steps/keep-geturl-imports-native'
+import {KeepUnplaceableImportsNative} from './steps/keep-unplaceable-imports-native'
 import {PairRuntimeMainWorldBridges} from './steps/pair-runtime-main-world-bridges'
 import {PlaceRuntimeScriptSheets} from './steps/place-runtime-script-sheets'
 import {PruneMainWorldBridges} from './steps/prune-main-world-bridges'
@@ -107,6 +108,7 @@ export class ScriptsPlugin {
     // A bundle ends on its own wrapping, and executeScript resolves with the
     // value a file ends on, so a scripts/ file is closed on that value.
     new KeepCompletionValue().apply(compiler)
+    new KeepUnplaceableImportsNative().apply(compiler)
 
     // The author's own call names the script alone, so the sheet of the CSS
     // modules a scripts/ file imports is carried by the file itself.

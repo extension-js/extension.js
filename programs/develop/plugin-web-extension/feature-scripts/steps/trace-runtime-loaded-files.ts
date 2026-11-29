@@ -304,6 +304,16 @@ interface ApplyContext {
   onWithheld?: () => void
 }
 
+// A package file the project imported with `?url` ships as it is, under a
+// hashed name the project hands on. What it reads beside itself is the
+// package's own fallback, which the project's explicit URLs replace.
+function isPackageFileShippedAsBytes(asset: object): boolean {
+  const {info} = asset as {info?: {sourceFilename?: unknown}}
+  const source = String(info?.sourceFilename || '')
+
+  return /(?:^|[\\/])node_modules[\\/]/.test(source)
+}
+
 export class TraceRuntimeLoadedFiles {
   public readonly manifestPath: string
   public readonly browser: DevOptions['browser']
@@ -554,7 +564,8 @@ export class TraceRuntimeLoadedFiles {
       .filter(
         (asset) =>
           !asset.name.startsWith('content_scripts/') &&
-          !asset.name.startsWith('scripts/')
+          !asset.name.startsWith('scripts/') &&
+          !isPackageFileShippedAsBytes(asset)
       )
 
     for (const asset of jsAssets) {

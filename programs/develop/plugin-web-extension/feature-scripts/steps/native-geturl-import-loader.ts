@@ -21,9 +21,20 @@ import {inputOrIdentityMap} from '../../../lib/loader-source-maps'
  * is the bundler-sanctioned way to opt a single import() out of bundling,
  * and the swc pipeline preserves magic comments (minify stays off at
  * transform time).
+ *
+ * The same holds for any import() whose request has no string in it, such as
+ * `import(url)`: the bundler has no folder to read a module map from, so it
+ * compiles the call into a stub that always throws. That one stays native
+ * too, as does a call a package marked with Vite's own ignore comment.
  */
 
 const GETURL_ARG = /\bruntime\s*\.\s*getURL\s*\(/
+const VITE_IGNORE = /@vite-ignore\b/
+const HAS_STRING = /["'`]/
+// Whether a file can hold a call this loader keeps native, read before the
+// slower scan and by the rule that picks files out of node_modules.
+export const MAY_NEED_NATIVE_IMPORT =
+  /@vite-ignore\b|\bimport\s*\(\s*(?:\/\*[\s\S]{0,200}?\*\/\s*)*[A-Za-z_$]/
 
 const BARE_IDENTIFIER = /^[A-Za-z_$][\w$]*$/
 // `urls.mod` and deeper: the URL is parked on an object rather than a variable.
@@ -189,10 +200,15 @@ export function annotateGetURLDynamicImports(source: string): string {
           const specifier = firstArgument(args)
           const direct = GETURL_ARG.test(specifier)
           const name = specifier.trim()
+          const plain = codeOnly(specifier).trim()
+          // No string means no folder for the bundler to read modules from.
+          const expressionOnly = plain !== '' && !HAS_STRING.test(plain)
           const code = bindingSource()
 
           if (
             direct ||
+            expressionOnly ||
+            VITE_IGNORE.test(args) ||
             (BARE_IDENTIFIER.test(name) &&
               identifierBoundToGetURL(code, name)) ||
             (MEMBER_PATH.test(name) && memberBoundToGetURL(code, name))
@@ -236,9 +252,13 @@ export default function nativeGetURLImportLoader(
   inputSourceMap?: unknown
 ): string | undefined {
   // Fast path: the overwhelming majority of files have no dynamic import
-  // or no getURL at all.
+  // with a request the bundler cannot place.
   const untouched =
-    !source.includes('import') || !/runtime\s*\.\s*getURL/.test(source)
+    !source.includes('import') ||
+    !(
+      /runtime\s*\.\s*getURL/.test(source) ||
+      MAY_NEED_NATIVE_IMPORT.test(source)
+    )
   const out = untouched ? source : annotateGetURLDynamicImports(source)
 
   if (typeof this?.callback === 'function') {

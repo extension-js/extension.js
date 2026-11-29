@@ -84,8 +84,7 @@ function count(text: string, needle: string) {
 describe('a module shared by a scripts/ entry and another entry', () => {
   it('prints its warning once and counts it once', async () => {
     const root = project({
-      'shared.js':
-        'export async function load(name) { return import(name); }\n',
+      'shared.js': 'export function load(name) { return require(name); }\n',
       'bg.js': "import { load } from './shared.js';\nconsole.log(load);\n",
       'scripts/inj.js':
         "import { load } from '../shared.js';\nconsole.log('inj', load);\n"

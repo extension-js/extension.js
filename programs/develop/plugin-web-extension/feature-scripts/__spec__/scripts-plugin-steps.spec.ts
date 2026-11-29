@@ -188,6 +188,7 @@ const EVERY_BUILD = [
   'thisCompilation:WarnUnshippedRuntimeAssets',
   'thisCompilation:scripts:add-content-script-wrapper',
   'thisCompilation:scripts:keep-completion-value',
+  'thisCompilation:scripts:keep-unplaceable-imports-native',
   'thisCompilation:scripts:place-runtime-script-sheets',
   'thisCompilation:scripts:root-injected-sheet-urls',
   'thisCompilation:scripts:route-main-world-copies',

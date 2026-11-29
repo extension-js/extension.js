@@ -401,7 +401,8 @@ export function nodeBuiltinHasNoStandIn(
 export function packageSubpathIsHidden(
   upstream: string,
   request: string,
-  exportedAs: readonly string[]
+  exportedAs: readonly string[],
+  config: {name: string; esm: boolean; fileFromConfig: string}
 ) {
   if (exportedAs.length > 0) {
     const names = exportedAs.map((name) => colors.yellow(name)).join(' or ')
@@ -412,13 +413,39 @@ export function packageSubpathIsHidden(
     )
   }
 
+  // Written for the module type the config file is read as, so it runs as
+  // pasted: a module has no __dirname.
+  const lines = config.esm
+    ? [
+        "import {fileURLToPath} from 'node:url'",
+        'export default {',
+        '  config(config) {',
+        '    config.resolve.alias = {',
+        '      ...config.resolve.alias,',
+        `      '${request}': fileURLToPath(new URL('./${config.fileFromConfig}', import.meta.url))`,
+        '    }',
+        '    return config',
+        '  }',
+        '}'
+      ]
+    : [
+        "const path = require('node:path')",
+        'module.exports = {',
+        '  config(config) {',
+        '    config.resolve.alias = {',
+        '      ...config.resolve.alias,',
+        `      '${request}': path.resolve(__dirname, '${config.fileFromConfig}')`,
+        '    }',
+        '    return config',
+        '  }',
+        '}'
+      ]
+
   return (
     `${upstream.trimEnd()}\n` +
-    `The package does not export this file, so only an alias reaches it. In ` +
-    `${colors.yellow('extension.config.js')}, set ` +
-    `${colors.yellow(
-      `config.resolve.alias['${request}'] = path.resolve(__dirname, 'node_modules/${request}')`
-    )} from the ${colors.yellow('config')} hook.`
+    `An import does not reach this file through the package's exports, so ` +
+    `only an alias does. In ${colors.yellow(config.name)}:\n` +
+    lines.map((line) => colors.yellow(line)).join('\n')
   )
 }
 

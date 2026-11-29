@@ -183,3 +183,7 @@ export function getContentScriptCssProbeMarker(entryName: string): string {
 export function createContentScriptCssProbeMarkerPattern(): RegExp {
   return /__EXTENSIONJS_CSS_PROBE__([^"'`\s\\]+?\.css)__/g
 }
+
+// What a service worker or a background scripts list runs, at any depth. It
+// has no component tree to refresh, so refresh code stays out of this layer.
+export const EXTENSIONJS_BACKGROUND_LAYER = 'extensionjs-background'
