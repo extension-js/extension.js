@@ -30,13 +30,29 @@ import {
 // teardown would name nothing, on Windows included.
 // A launch dates its pid a moment later on Windows and writes that into the
 // session folder, which makes a removal that meets the write answer ENOTEMPTY.
+// When the retries run out the error names what was left, to find the writer.
 function removeSessionRoot(root: string) {
-  fs.rmSync(root, {
-    recursive: true,
-    force: true,
-    maxRetries: 10,
-    retryDelay: 100
-  })
+  try {
+    fs.rmSync(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100
+    })
+  } catch (error) {
+    let left: string[] = []
+
+    try {
+      left = fs.readdirSync(root, {recursive: true}).map(String)
+    } catch {
+      // The folder went away after all, and the list stays empty.
+    }
+
+    throw new Error(
+      `${(error as Error).message}, left inside: ${JSON.stringify(left)}`,
+      {cause: error}
+    )
+  }
 }
 
 export const FAKE_BROWSER_PID = 2 ** 30
