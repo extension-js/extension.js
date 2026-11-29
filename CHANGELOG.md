@@ -2,6 +2,82 @@
 
 ## Unreleased
 
+## 4.4.1 (November 29, 2026)
+
+- **Chrome keeps your extension on**: a session on a kept profile no longer ends with the extension turned off, because developer mode is now switched on in the live browser, and the warning names the reason when Chrome itself turned the extension off.
+- **Ctrl+C answers at once**: `preview` and `start` quit as the browser process ends, in well under a second where it took five, and on Windows a quit in the first seconds of a session no longer waits on a process table read.
+- **A clean window on Edge and Chromium**: no "Installed theme, Undo" bar on Edge, also when Edge is launched through `--chromium-binary`, and no "unsupported command-line flag" bar on the extensions tab or the `--starting-url` tab.
+- **Installs that pass on pnpm 11**: with `EXTENSION_ALLOW_INSTALL_SCRIPTS=true` an install no longer fails on a build script nobody approved, and a first `build` in a folder with no `node_modules` works when `extension.config.js` resolves a declared package.
+- **`--no-open` on the browser's own profile**: `dev --no-open --profile false` no longer ends with the browser quitting on its first run.
+
+<details>
+<summary>Also in 4.4.1 (9)</summary>
+
+- `extension install edge` on Linux runs without a terminal when `sudo` asks for no password, as on a CI runner or in a container.
+- A second `extension install` on Windows no longer fails with a raw `EPERM` while another install is removing the lock folder.
+- Edge opens the welcome page when it starts offline, and when it is launched through `--chromium-binary`.
+- `extension build --mode development` and a session with `EXTENSION_NO_RELOAD=true` no longer compile in the React Refresh runtime or Svelte hot reload code.
+- An extension that takes a few seconds to start its service worker is no longer loaded a second time over the debugger, which restarted it and cleared its session storage.
+- The extensions tab opens again when the one found at launch closes, and a start tab that reports no address in the first moments is read again.
+- A CSS file the parser rejects keeps its own warning code on newer Rspack versions.
+- The `STORE.md` starter names the `## Listing (pt-BR)` form for an extension that ships more than one language.
+- The browser that `extension.config.js` names is kept when the config is loaded again after an install.
+
+</details>
+
+<details>
+<summary>Upgrade notes (2)</summary>
+
+- `--starting-url` now opens in a new tab and the launch tab closes, so a tool that held the launch tab's target id finds it gone.
+- On Windows, `ready.json` can name `browserPid` for about a second before `browserStartedAt` appears.
+
+</details>
+
+### Features
+
+- Add the Windows Firefox quit line to the release notes (#1473) ([d52b6849d](https://github.com/extension-js/extension.js/commit/d52b6849d22c24ea2e0e8f210d9927a8b0829cc2))
+- Add a Windows hunt that loops the interrupt spec for quit times (#1469) ([15be5009f](https://github.com/extension-js/extension.js/commit/15be5009fa8b0b9bc24de6bbd726de58e4a16167))
+
+### Fixes
+
+- Fix CSS parse warning codes after Rspack stack cleanup (#1451) ([b54df4ec1](https://github.com/extension-js/extension.js/commit/b54df4ec1e26ee1095e91a304b695af6f56b965a))
+
+<details>
+<summary>Other changes (29)</summary>
+
+- Write the 4.4.1 highlights, retry a test folder removal on Windows (#1483) ([64abab056](https://github.com/extension-js/extension.js/commit/64abab0563aaae9f6f50f0b390cfc30ad93eb6ae))
+- Keep the extension the switch loaded, never load it again over CDP (#1482) ([97fcaae9a](https://github.com/extension-js/extension.js/commit/97fcaae9a648d9a0b9c2154acab03688e4babaee))
+- Hand --no-open to the companion in a session with no profile (#1480) ([8d58fa463](https://github.com/extension-js/extension.js/commit/8d58fa463801ea6f593c41e442c5329c6dcd1dbc))
+- Move the templates pins to the head with the listing language hint (#1479) ([4dee78b34](https://github.com/extension-js/extension.js/commit/4dee78b34d5dd0af9fea59c6e7097714e6779a94))
+- Date a launched pid on Windows without holding the session (#1476) ([adec8f2d7](https://github.com/extension-js/extension.js/commit/adec8f2d79ad0210498502316c6e5f5a818dbe45))
+- Retry an install lock Windows refuses mid-removal, prove taskkill (#1478) ([46988515a](https://github.com/extension-js/extension.js/commit/46988515a8e19026884fb5892412c28d5f4d6ba5))
+- Leave the theme out for an Edge binary pinned by path (#1477) ([267bebe29](https://github.com/extension-js/extension.js/commit/267bebe29da228dacfc2ff840ac42c157c755eb6))
+- Ask Chrome for developer mode live and name why a guest is off (#1475) ([187717766](https://github.com/extension-js/extension.js/commit/187717766cef0de050673a90eb58637cf0068c0a))
+- Quit as the browser process ends, not when its helpers let go (#1474) ([932e1f426](https://github.com/extension-js/extension.js/commit/932e1f4267709be00028a4ec67c4e322741cb434))
+- Read the process table without blocking Ctrl+C at Firefox launch (#1472) ([6b62602b9](https://github.com/extension-js/extension.js/commit/6b62602b9aba64bee063661eaf1b937cfafa8a19))
+- Bump the codeql-action group with 3 updates (#1449) ([d34126433](https://github.com/extension-js/extension.js/commit/d34126433359417299d65fbc2565cb426a38b776))
+- Make the Windows quit hunt compile all and loop in PowerShell (#1471) ([2767e9c49](https://github.com/extension-js/extension.js/commit/2767e9c4987a0ac10c233fcd05cfde975fb35ce4))
+- Run the packed engine under pnpm dlx, not the published copy (#1468) ([43cf088bf](https://github.com/extension-js/extension.js/commit/43cf088bf6184278d810ce6b8249c7e6a03b2ea8))
+- Run a failed Windows taskkill again, not after the 5 s grace (#1467) ([703a5ee7e](https://github.com/extension-js/extension.js/commit/703a5ee7e0aee2cf4f9001af93a9777e18449929))
+- Keep one copy of five helpers the develop plugins each carried (#1466) ([09c0be835](https://github.com/extension-js/extension.js/commit/09c0be835389367a1f25d4425245443a5698024f))
+- Leave React Refresh and Svelte hot reload out of unreloaded builds (#1464) ([2df5d9a52](https://github.com/extension-js/extension.js/commit/2df5d9a52a02b31bb8153a6f3097c3558d87de1f))
+- Read the start tab again when it reports no url at launch (#1463) ([f35dddee1](https://github.com/extension-js/extension.js/commit/f35dddee12a49a48997b28c8ebd75ec26f1861cf))
+- Check only the pids the probe stand-in wrote before it was ended (#1462) ([d75ec11e5](https://github.com/extension-js/extension.js/commit/d75ec11e5e12a56b7d778e47beb5f6db2e38c723))
+- Reopen the extensions tab when the one the companion found closes (#1460) ([421fe23e0](https://github.com/extension-js/extension.js/commit/421fe23e02392f3f541a426c1180479a4045d0af))
+- Wait for the probe stand-in to write its child pid (#1459) ([4f6609816](https://github.com/extension-js/extension.js/commit/4f66098160d3d9faaa1ece41ed77f5c908260c8e))
+- Open the starting URL in a new tab so the flag bar leaves (#1458) ([3b942e743](https://github.com/extension-js/extension.js/commit/3b942e743dfead2dcb3fc6652ae16c4964f2e516))
+- Swap the Chromium start tab so the flag warning bar leaves (#1457) ([af3ba1e2f](https://github.com/extension-js/extension.js/commit/af3ba1e2f71e591fdfb5dd96e152e5cc539ced0f))
+- Open the welcome page on Edge offline and via --chromium-binary (#1456) ([4248f9bd3](https://github.com/extension-js/extension.js/commit/4248f9bd36dc0464cbb6313e522a92823f12c5d2))
+- Let an allowed-scripts install pass pnpm 11 unapproved builds (#1454) ([f420b16ce](https://github.com/extension-js/extension.js/commit/f420b16ce311c0b4141c30c1b184496b9d71a2c4))
+- Load the config again after the install, drop the Edge theme bar (#1453) ([cdc141b49](https://github.com/extension-js/extension.js/commit/cdc141b49e342a1925efaf229fff00c0a0632c65))
+- Link the README to the templates page, add package manager logos (#1452) ([67685be88](https://github.com/extension-js/extension.js/commit/67685be88aa0ea71bad1050fee368d60f976fd8c))
+- Move the templates gate pin to the head (#1448) ([f634d765e](https://github.com/extension-js/extension.js/commit/f634d765e3827ba501285a84302955f79b601738))
+- Refuse notes with an unclosed comment, restore 4.4.0 highlights (#1447) ([a3872a403](https://github.com/extension-js/extension.js/commit/a3872a4034b42249e976e03bf3445b651f2c7103))
+- Re-run release jobs that GitHub never gave a runner (#1445) ([1b40b2133](https://github.com/extension-js/extension.js/commit/1b40b213311fb438c37d6a2a3e81983ec8dba948))
+</details>
+
+Validated before publishing: `extension@4.4.1-canary.485.64abab0`, cut from the same commit, built every buildable sample of [extension-js/corpus](https://github.com/extension-js/corpus) on Chrome, Firefox, Edge and Safari, and passed the [extension-js/templates](https://github.com/extension-js/templates) suite ([run](https://github.com/extension-js/extension.js/actions/runs/46215535866)).
+
 ## 4.4.0 (November 24, 2026)
 
 - **Faster dev rebuilds**, two steps that ran on every rebuild went from about 155 ms to under 30 ms on a large project.
