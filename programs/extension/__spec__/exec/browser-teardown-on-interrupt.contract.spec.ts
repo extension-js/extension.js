@@ -9,7 +9,7 @@ import {join} from 'node:path'
 import {beforeAll, describe, expect, it} from 'vitest'
 import {FORCE_KILL_GRACE_MS} from '../../browsers/browsers-lib/process-teardown'
 import {plantBrowserStandIn} from '../helpers/browser-stand-in'
-import {interruptCli} from '../helpers/console-interrupt'
+import {interruptCli, prepareInterrupt} from '../helpers/console-interrupt'
 import {freshCliHome, startCli} from '../helpers/run-cli'
 import {trackTempFolders} from '../helpers/temp-folders'
 
@@ -104,6 +104,8 @@ async function interruptRun(
     pidFile,
     childPidFile
   })
+  prepareInterrupt(bin)
+
   const session = startCli(
     [
       command,
@@ -136,7 +138,9 @@ async function interruptRun(
 
     const browserPid = read(pidFile)
 
-    run.interrupt = interruptCli(session.child, bin)
+    const sent = interruptCli(session.child, bin).then((interrupt) => {
+      run.interrupt = interrupt
+    })
 
     const browserGone = endedWithin(browserPid, QUIT_CEILING_MS).then(
       (ended) => {
@@ -151,6 +155,7 @@ async function interruptRun(
     }
 
     run.quitMs = Date.now() - asked
+    await sent
     await Promise.race([
       browserGone,
       new Promise((resolvePromise) => setTimeout(resolvePromise, 2_000))
