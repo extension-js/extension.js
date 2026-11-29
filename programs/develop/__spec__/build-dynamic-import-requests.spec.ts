@@ -107,6 +107,55 @@ describe('an import() whose request is not one string', () => {
   }, 120_000)
 })
 
+describe('a new URL() whose request is known only at run time', () => {
+  it('builds the URL at run time and warns of nothing', async () => {
+    const root = project({
+      'background.js':
+        'globalThis.locate = (u) => new URL(u, import.meta.url).href\n'
+    })
+    const result = await build(root)
+
+    expect(result.errors).toBe(0)
+    expect(result.text).not.toContain('Critical dependency')
+    expect(worker(root)).toMatch(/return new URL\(\w+,/)
+    expect(worker(root)).not.toContain('Cannot find module')
+  }, 120_000)
+
+  it('does the same inside a package that starts a worker from it', async () => {
+    const root = project({
+      'node_modules/workerpkg/package.json': JSON.stringify({
+        name: 'workerpkg',
+        version: '1.0.0',
+        type: 'module',
+        exports: {'.': './index.js'}
+      }),
+      'node_modules/workerpkg/index.js':
+        'export const start = (classWorkerURL) => new Worker(new URL(classWorkerURL, import.meta.url), {type: "module"})\n',
+      'background.js':
+        'import {start} from "workerpkg"\nglobalThis.start = start\n'
+    })
+    const result = await build(root)
+
+    expect(result.errors).toBe(0)
+    expect(worker(root)).toMatch(/return new URL\(\w+,/)
+    expect(worker(root)).not.toContain('Cannot find module')
+  }, 120_000)
+
+  it('leaves a require() of a name known only at run time throwing', async () => {
+    const root = project({
+      'optional.cjs':
+        'module.exports = (name) => { try { return require(name) } catch { return null } }\n',
+      'background.js':
+        'import optional from "./optional.cjs"\nglobalThis.optional = optional\nglobalThis.locate = (u) => new URL(u, import.meta.url).href\n'
+    })
+    const result = await build(root)
+
+    expect(result.errors).toBe(0)
+    expect(worker(root)).toMatch(/return new URL\(\w+,/)
+    expect(worker(root)).toContain('Cannot find module')
+  }, 120_000)
+})
+
 const FALLBACK =
   'export const wasm = () => fetch(new URL("core.wasm", import.meta.url))\n'
 

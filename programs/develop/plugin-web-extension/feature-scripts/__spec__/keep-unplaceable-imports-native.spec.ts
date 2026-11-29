@@ -1,7 +1,9 @@
 import {describe, expect, it} from 'vitest'
 import {
   EMPTY_CONTEXT_OPENING,
-  emptyContextBodies
+  EMPTY_SYNC_CONTEXT_OPENING,
+  emptyContextBodies,
+  syncContextIdAt
 } from '../steps/keep-unplaceable-imports-native'
 
 describe('the stand-in the bundler writes for an import it cannot place', () => {
@@ -25,5 +27,30 @@ describe('the stand-in the bundler writes for an import it cannot place', () => 
     ).toEqual([])
 
     expect(emptyContextBodies('')).toEqual([])
+  })
+})
+
+describe('the stand-in for a request read at once', () => {
+  const standIn = (id: string) =>
+    `${EMPTY_SYNC_CONTEXT_OPENING}\n  var e = new Error("Cannot find module '" + req + "'");\n  throw e;\n}\n` +
+    '__rspack_empty_context.keys = () => ([]);\n' +
+    '__rspack_empty_context.resolve = __rspack_empty_context;\n' +
+    `__rspack_empty_context.id = ${id};\n`
+
+  it('is told from the import one, and names the module it stands for', () => {
+    const text = `${standIn('291')}var gap = 1\n${standIn('"./src sync"')}`
+    const bodies = emptyContextBodies(text, EMPTY_SYNC_CONTEXT_OPENING)
+
+    expect(emptyContextBodies(text)).toEqual([])
+    expect(bodies.map((at) => syncContextIdAt(text, at))).toEqual([
+      '291',
+      './src sync'
+    ])
+  })
+
+  it('names nothing when no id line follows', () => {
+    expect(syncContextIdAt(`${EMPTY_SYNC_CONTEXT_OPENING} }`, 0)).toBe(
+      undefined
+    )
   })
 })
