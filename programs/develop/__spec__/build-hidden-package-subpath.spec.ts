@@ -28,7 +28,7 @@ const ALIAS_CONFIG = [
 ].join('\n')
 
 // A fake package named like the real one, written here. Nothing is installed.
-function project(config?: string) {
+function project(config?: string, extra: Record<string, string> = {}) {
   const root = fs.realpathSync(tempFolder('extjs-hidden-subpath-'))
 
   const files: Record<string, string> = {
@@ -51,7 +51,8 @@ function project(config?: string) {
       version: '1.0.0',
       background: {service_worker: 'background.js'}
     }),
-    ...(config ? {'extension.config.js': config} : {})
+    ...(config ? {'extension.config.js': config} : {}),
+    ...extra
   }
 
   writeProjectFiles(root, files)
@@ -89,8 +90,54 @@ describe('an import of a file the package exports field hides', () => {
     expect(result.thrown).toBe('Error: Build failed with errors')
     expect(result.printed).toContain(
       '⏵⏵⏵ Build error in ./background.js 1:1-57.\n' +
-        `    × Package subpath './dist/esm/ffmpeg-core.js' is not defined by "exports" in ${path.join(root, 'node_modules/@ffmpeg/core/package.json')}\n`
+        `    × Package subpath './dist/esm/ffmpeg-core.js' is not defined by "exports" in ${path.join(root, 'node_modules/@ffmpeg/core/package.json')}\n` +
+        '    │ The package does not export this file, so only an alias reaches it. In extension.config.js, set ' +
+        `config.resolve.alias['${REQUEST}'] = path.resolve(__dirname, 'node_modules/${REQUEST}') from the config hook.\n`
     )
+  }, 120_000)
+
+  it('names the import the package exports the same file under', async () => {
+    const root = project(undefined, {
+      'node_modules/@ffmpeg/core/package.json': JSON.stringify({
+        name: '@ffmpeg/core',
+        version: '1.0.0',
+        exports: {
+          '.': './index.js',
+          './core': {import: './dist/esm/ffmpeg-core.js'}
+        }
+      })
+    })
+    const result = await build(root)
+
+    expect(result.thrown).toBe('Error: Build failed with errors')
+    expect(result.printed.join('\n')).toContain(
+      'The package exports this file as @ffmpeg/core/core. Import that name instead.'
+    )
+  }, 120_000)
+
+  it('resolves a package root that carries a query through its exports', async () => {
+    const root = project(undefined, {
+      'background.js':
+        'import core from "@ffmpeg/core?url"\nconsole.log(core)\n'
+    })
+    const result = await build(root)
+
+    expect(result.thrown).toBeUndefined()
+    expect(result.errors).toBe(0)
+
+    const worker = fs.readFileSync(
+      path.join(root, 'dist', 'chrome', 'background', 'service_worker.js'),
+      'utf8'
+    )
+    const emitted = /assets\/[\w.-]+\.js/.exec(worker)?.[0]
+
+    expect(emitted).toBeDefined()
+    expect(
+      fs.readFileSync(
+        path.join(root, 'dist', 'chrome', String(emitted)),
+        'utf8'
+      )
+    ).toContain('main')
   }, 120_000)
 
   it('builds once extension.config.js sets an alias to the file', async () => {

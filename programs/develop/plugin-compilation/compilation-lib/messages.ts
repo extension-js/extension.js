@@ -396,6 +396,32 @@ export function nodeBuiltinHasNoStandIn(
   return `${head}\n${stubs}${nodeBuiltinStandInHint(builtin)}\n${upstream}`
 }
 
+// The upstream text names the exports field and stops, which reads as a
+// broken dependency. The answer is another import name or an alias.
+export function packageSubpathIsHidden(
+  upstream: string,
+  request: string,
+  exportedAs: readonly string[]
+) {
+  if (exportedAs.length > 0) {
+    const names = exportedAs.map((name) => colors.yellow(name)).join(' or ')
+
+    return (
+      `${upstream.trimEnd()}\n` +
+      `The package exports this file as ${names}. Import that name instead.`
+    )
+  }
+
+  return (
+    `${upstream.trimEnd()}\n` +
+    `The package does not export this file, so only an alias reaches it. In ` +
+    `${colors.yellow('extension.config.js')}, set ` +
+    `${colors.yellow(
+      `config.resolve.alias['${request}'] = path.resolve(__dirname, 'node_modules/${request}')`
+    )} from the ${colors.yellow('config')} hook.`
+  )
+}
+
 // A require() the bundler could not resolve, left verbatim in the output.
 export function unresolvedBareRequire(
   request: string,
