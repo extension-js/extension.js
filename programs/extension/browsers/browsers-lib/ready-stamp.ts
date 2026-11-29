@@ -452,7 +452,7 @@ export function stampReadyBrowserLaunch(
   })
 
   for (const [which, pid] of undated) {
-    void late
+    const dated: Promise<void> = late
       .startedAt(pid)
       .then((startedAt) => {
         if (!startedAt) return
@@ -462,7 +462,18 @@ export function stampReadyBrowserLaunch(
         })
       })
       .catch(() => {})
+      .finally(() => pendingLateStamps.delete(dated))
+
+    pendingLateStamps.add(dated)
   }
+}
+
+const pendingLateStamps = new Set<Promise<void>>()
+
+// Resolves once no late date is still being read. The reader is a process of
+// its own on Windows, and it holds the folders its environment names open.
+export async function lateStampsSettled(): Promise<void> {
+  await Promise.allSettled([...pendingLateStamps])
 }
 
 // Whether the runtime inside the guest has connected for THIS run. The dev
