@@ -28,6 +28,17 @@ import {
 
 // No process can carry this pid, so a kill that slipped past the fake's own
 // teardown would name nothing, on Windows included.
+// A launch dates its pid a moment later on Windows and writes that into the
+// session folder, which makes a removal that meets the write answer ENOTEMPTY.
+function removeSessionRoot(root: string) {
+  fs.rmSync(root, {
+    recursive: true,
+    force: true,
+    maxRetries: 10,
+    retryDelay: 100
+  })
+}
+
 export const FAKE_BROWSER_PID = 2 ** 30
 
 // Variables a launch reads to find a browser or to change what it runs. The
@@ -547,7 +558,7 @@ export async function fakeChromium(
       teardown.retire(child)
       await closeServer(server)
       vi.unstubAllEnvs()
-      fs.rmSync(root, {recursive: true, force: true})
+      removeSessionRoot(root)
     }
   }
 }
@@ -848,7 +859,7 @@ export async function fakeFirefox(
       teardown.retire(child)
       await closeRdp()
       vi.unstubAllEnvs()
-      fs.rmSync(root, {recursive: true, force: true})
+      removeSessionRoot(root)
     }
   }
 }
