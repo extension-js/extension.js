@@ -414,16 +414,15 @@ export function packageSubpathIsHidden(
   }
 
   // Written for the module type the config file is read as, so it runs as
-  // pasted: a module has no __dirname.
+  // pasted: a module has no __dirname. A spread would read as an ellipsis.
   const lines = config.esm
     ? [
         "import {fileURLToPath} from 'node:url'",
         'export default {',
         '  config(config) {',
-        '    config.resolve.alias = {',
-        '      ...config.resolve.alias,',
+        '    config.resolve.alias = Object.assign({}, config.resolve.alias, {',
         `      '${request}': fileURLToPath(new URL('./${config.fileFromConfig}', import.meta.url))`,
-        '    }',
+        '    })',
         '    return config',
         '  }',
         '}'
@@ -432,10 +431,9 @@ export function packageSubpathIsHidden(
         "const path = require('node:path')",
         'module.exports = {',
         '  config(config) {',
-        '    config.resolve.alias = {',
-        '      ...config.resolve.alias,',
+        '    config.resolve.alias = Object.assign({}, config.resolve.alias, {',
         `      '${request}': path.resolve(__dirname, '${config.fileFromConfig}')`,
-        '    }',
+        '    })',
         '    return config',
         '  }',
         '}'

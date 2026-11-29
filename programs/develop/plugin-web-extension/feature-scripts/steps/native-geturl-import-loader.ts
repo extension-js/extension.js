@@ -32,9 +32,8 @@ const GETURL_ARG = /\bruntime\s*\.\s*getURL\s*\(/
 const VITE_IGNORE = /@vite-ignore\b/
 const HAS_STRING = /["'`]/
 // Whether a file can hold a call this loader keeps native, read before the
-// slower scan and by the rule that picks files out of node_modules.
-export const MAY_NEED_NATIVE_IMPORT =
-  /@vite-ignore\b|\bimport\s*\(\s*(?:\/\*[\s\S]{0,200}?\*\/\s*)*[A-Za-z_$]/
+// slower scan.
+const MAY_NEED_NATIVE_IMPORT = /\bimport\s*\(/
 
 const BARE_IDENTIFIER = /^[A-Za-z_$][\w$]*$/
 // `urls.mod` and deeper: the URL is parked on an object rather than a variable.

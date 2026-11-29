@@ -100,7 +100,14 @@ describe('a lock folder Windows reports as refused while it is being removed', (
       throw refusal()
     })
 
+    const startedAt = Date.now()
+
     expect(() => acquireLockNow(lockDir, 60_000)).toThrow(/EPERM/)
-    expect(made).toHaveBeenCalledTimes(20)
+
+    // It tries again for half a second, by the clock and with a pause
+    // between tries, then lets the refusal through.
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(500)
+    expect(made.mock.calls.length).toBeGreaterThan(20)
+    expect(made.mock.calls.length).toBeLessThan(200)
   })
 })

@@ -146,12 +146,20 @@ function removeStaleLock(lockDir: string, seams: LockSeams): boolean {
   return true
 }
 
-const MID_REMOVAL_ATTEMPTS = 20
+const MID_REMOVAL_WAIT_MS = 500
+const MID_REMOVAL_STEP_MS = 5
+
+function pause(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
 
 // Windows answers EPERM for a folder that is mid-removal, and the folder can
-// be gone by the time anyone looks. A parent that refuses says it every time.
+// be gone by the time anyone looks. A removal ends within a few milliseconds,
+// where a parent that refuses says it every time, so the wait is by the clock.
 function makeLockDir(lockDir: string): void {
-  for (let attempt = 1; ; attempt++) {
+  const giveUpAt = Date.now() + MID_REMOVAL_WAIT_MS
+
+  for (;;) {
     try {
       fs.mkdirSync(lockDir)
 
@@ -160,7 +168,9 @@ function makeLockDir(lockDir: string): void {
       const code = (error as NodeJS.ErrnoException).code
       const midRemoval = code === 'EPERM' && !fs.existsSync(lockDir)
 
-      if (!midRemoval || attempt >= MID_REMOVAL_ATTEMPTS) throw error
+      if (!midRemoval || Date.now() >= giveUpAt) throw error
+
+      pause(MID_REMOVAL_STEP_MS)
     }
   }
 }

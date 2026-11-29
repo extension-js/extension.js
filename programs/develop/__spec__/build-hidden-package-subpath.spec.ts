@@ -95,10 +95,9 @@ describe('an import of a file the package exports field hides', () => {
         "    │ const path = require('node:path')\n" +
         '    │ module.exports = {\n' +
         '    │   config(config) {\n' +
-        '    │     config.resolve.alias = {\n' +
-        '    │       ...config.resolve.alias,\n' +
+        '    │     config.resolve.alias = Object.assign({}, config.resolve.alias, {\n' +
         `    │       '${REQUEST}': path.resolve(__dirname, 'node_modules/${REQUEST}')\n` +
-        '    │     }\n' +
+        '    │     })\n' +
         '    │     return config\n' +
         '    │   }\n' +
         '    │ }\n'
