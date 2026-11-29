@@ -140,24 +140,22 @@ describe('build with a user chunks selector on the default cache groups', () => 
     }
   }, 120_000)
 
-  it('a user chunks function that spans the background warns for it only', async () => {
+  // The worker builds in a layer of its own, so a module it shares with a
+  // page by name is its own copy, and no cache group can take it away.
+  it('a user chunks function that spans the background leaves the worker whole', async () => {
     const root = project('every-chunk')
     const summary = await build(root)
     expect(summary.errors_count).toBe(0)
 
     const distDir = path.join(root, 'dist', 'chrome')
     expect(fs.existsSync(path.join(distDir, 'shared', 'commons.js'))).toBe(true)
-    const warnings = splitWarnings(summary)
-    expect(warnings).toHaveLength(1)
-    expect(warnings[0]).toContain(
-      'background/service_worker is split into 2 initial files, but the background registration loads only background/service_worker.js'
-    )
-
-    expect(warnings[0]).toContain('NOT LOADED shared/commons.js')
-    expect(warnings[0]).toContain('the background script never starts')
-    expect(warnings[0]).toContain(
-      'https://extension.js.org/docs/features/rspack-configuration#share-a-module-between-entries'
-    )
+    expect(splitWarnings(summary)).toHaveLength(0)
+    expect(
+      fs.readFileSync(
+        path.join(distDir, 'background', 'service_worker.js'),
+        'utf8'
+      )
+    ).toContain('SHARED_MARK_5e2c')
 
     for (const page of ['action', 'options']) {
       const html = fs.readFileSync(

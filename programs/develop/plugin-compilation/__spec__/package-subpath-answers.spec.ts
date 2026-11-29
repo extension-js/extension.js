@@ -1,6 +1,12 @@
+import * as fs from 'node:fs'
+import * as path from 'node:path'
 import {describe, expect, it} from 'vitest'
-import {exportedNamesOf} from '../hidden-package-subpath'
+import {trackTempFolders} from '../../__spec__/helpers/temp-folders'
+import {configFileShape, exportedNamesOf} from '../hidden-package-subpath'
+
 import {placePackageRootQuery} from '../package-root-query'
+
+const tempFolder = trackTempFolders()
 
 describe('the names a package exports a hidden file under', () => {
   const pkg = {
@@ -21,6 +27,10 @@ describe('the names a package exports a hidden file under', () => {
     expect(exportedNamesOf(pkg, './dist/esm/ffmpeg-core.js')).toEqual([
       '@ffmpeg/core'
     ])
+  })
+
+  it('names nothing for the file a key gives only to a require', () => {
+    expect(exportedNamesOf(pkg, './dist/umd/x.js')).toEqual([])
   })
 
   it('names nothing for a file only a pattern or no key reaches', () => {
@@ -77,5 +87,51 @@ describe('a package root import that carries a query', () => {
         throw new Error('no')
       })
     ).toBe(undefined)
+  })
+})
+
+describe('the config file an alias goes in', () => {
+  const folder = (files: Record<string, string>) => {
+    const root = fs.realpathSync(tempFolder('extjs-config-shape-'))
+
+    for (const [name, text] of Object.entries(files)) {
+      fs.writeFileSync(path.join(root, name), text)
+    }
+
+    return root
+  }
+
+  it('is a module when the package says so, and names the file to create', () => {
+    const root = folder({'package.json': '{"type":"module"}'})
+
+    expect(configFileShape(root)).toEqual({
+      name: 'extension.config.js',
+      dir: root,
+      esm: true
+    })
+  })
+
+  it('is CommonJS without a type, whatever the extension of a sibling', () => {
+    const root = folder({'package.json': '{}', 'extension.config.js': ''})
+
+    expect(configFileShape(root).esm).toBe(false)
+  })
+
+  it('follows the extension over the package type', () => {
+    const cjs = folder({
+      'package.json': '{"type":"module"}',
+      'extension.config.cjs': ''
+    })
+    const mjs = folder({'package.json': '{}', 'extension.config.mjs': ''})
+
+    expect(configFileShape(cjs)).toMatchObject({
+      name: 'extension.config.cjs',
+      esm: false
+    })
+
+    expect(configFileShape(mjs)).toMatchObject({
+      name: 'extension.config.mjs',
+      esm: true
+    })
   })
 })

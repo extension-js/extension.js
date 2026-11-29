@@ -27,7 +27,10 @@ import {
   getUserJsConfigFile,
   getUserTypeScriptConfigFile
 } from '../lib/user-tsconfig'
-import {EXTENSIONJS_CONTENT_SCRIPT_LAYER} from '../plugin-web-extension/feature-scripts/contracts'
+import {
+  EXTENSIONJS_BACKGROUND_LAYER,
+  EXTENSIONJS_CONTENT_SCRIPT_LAYER
+} from '../plugin-web-extension/feature-scripts/contracts'
 import {getAssetsFromHtml} from '../plugin-web-extension/shared/html-assets'
 import {htmlPageEntries} from '../plugin-web-extension/shared/html-page-entries'
 import {getResolvedManifestFieldsData} from '../plugin-web-extension/shared/manifest-fields'
@@ -56,9 +59,7 @@ import {maybeUseSvelte} from './js-tools/svelte'
 import {ensureTypeScriptConfig} from './js-tools/typescript'
 import {maybeUseVue} from './js-tools/vue'
 
-// What a service worker or a background scripts list runs, at any depth. It
-// has no component tree to refresh, so refresh code stays out of this layer.
-export const EXTENSIONJS_BACKGROUND_LAYER = 'extensionjs-background'
+export {EXTENSIONJS_BACKGROUND_LAYER}
 
 // A .vue file, or a block vue-loader names after it (`Button.vue.ts`).
 const VUE_BLOCK = /\.vue(\.[cm]?[jt]sx?)?$/

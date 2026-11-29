@@ -11,6 +11,7 @@ import {
   claimDebugPortNear,
   type DebugPortClaim
 } from '../browsers-lib/debug-port-claim'
+import {lateStampsSettled} from '../browsers-lib/ready-stamp'
 import {
   type ChromiumLaunchDependencies,
   type ChromiumLocatorName,
@@ -28,15 +29,31 @@ import {
 
 // No process can carry this pid, so a kill that slipped past the fake's own
 // teardown would name nothing, on Windows included.
-// A launch dates its pid a moment later on Windows and writes that into the
-// session folder, which makes a removal that meets the write answer ENOTEMPTY.
+// A launch dates its pid a moment later on Windows through a process of its
+// own, which holds the fake AppData folders open until it ends. close() waits
+// for it, and an error here names what is left should anything else hold on.
 function removeSessionRoot(root: string) {
-  fs.rmSync(root, {
-    recursive: true,
-    force: true,
-    maxRetries: 10,
-    retryDelay: 100
-  })
+  try {
+    fs.rmSync(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100
+    })
+  } catch (error) {
+    let left: string[] = []
+
+    try {
+      left = fs.readdirSync(root, {recursive: true}).map(String)
+    } catch {
+      // The folder went away after all, and the list stays empty.
+    }
+
+    throw new Error(
+      `${(error as Error).message}, left inside: ${JSON.stringify(left)}`,
+      {cause: error}
+    )
+  }
 }
 
 export const FAKE_BROWSER_PID = 2 ** 30
@@ -558,6 +575,7 @@ export async function fakeChromium(
       teardown.retire(child)
       await closeServer(server)
       vi.unstubAllEnvs()
+      await lateStampsSettled()
       removeSessionRoot(root)
     }
   }
@@ -859,6 +877,7 @@ export async function fakeFirefox(
       teardown.retire(child)
       await closeRdp()
       vi.unstubAllEnvs()
+      await lateStampsSettled()
       removeSessionRoot(root)
     }
   }

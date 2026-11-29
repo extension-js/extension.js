@@ -19,10 +19,12 @@ import {
   resolveScriptEntryPath
 } from '../../shared/script-entry-path'
 import {
+  EXTENSIONJS_BACKGROUND_LAYER,
   EXTENSIONJS_CONTENT_SCRIPT_LAYER,
   parseCanonicalContentScriptEntryIndex
 } from '../contracts'
 import * as messages from '../messages'
+import {exactly} from '../scripts-lib/path-conditions'
 import {
   getCssEntries,
   getScriptEntries,
@@ -156,6 +158,13 @@ export class AddScripts {
   }
 
   public apply(compiler: Compiler): void {
+    // With no chunk to put them in, an import() that names a folder of
+    // modules has to carry them in the worker file, or the bundler panics.
+    compiler.options.module?.rules?.push({
+      issuerLayer: exactly(EXTENSIONJS_BACKGROUND_LAYER),
+      parser: {dynamicImportMode: 'eager'}
+    })
+
     const bridgeScripts = AddContentScriptWrapper.getBridgeScripts(
       this.manifestPath,
       this.browser
@@ -373,7 +382,8 @@ export class AddScripts {
             chunkLoading: workerChunkLoading,
             // A Chromium service worker can fetch a script only while it
             // installs, so what import() names ships inside the worker file.
-            asyncChunks: false
+            asyncChunks: false,
+            layer: EXTENSIONJS_BACKGROUND_LAYER
           }
         : {
             import: finalEntryImports,

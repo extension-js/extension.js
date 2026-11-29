@@ -4,7 +4,10 @@ import {type Compiler, rspack} from '@rspack/core'
 import {afterEach, describe, expect, it} from 'vitest'
 import {trackTempFolders} from '../../../__spec__/helpers/temp-folders'
 import type {DevOptions, FilepathList} from '../../../types'
-import {EXTENSIONJS_CONTENT_SCRIPT_LAYER} from '../contracts'
+import {
+  EXTENSIONJS_BACKGROUND_LAYER,
+  EXTENSIONJS_CONTENT_SCRIPT_LAYER
+} from '../contracts'
 import {AddScripts} from '../steps/add-scripts'
 import {CompileMainWorldScripts} from '../steps/compile-main-world-scripts'
 
@@ -84,6 +87,7 @@ const ROWS: Row[] = [
     named: 'src/named.js',
     field: 'background.service_worker',
     output: 'background/service_worker.js',
+    layer: EXTENSIONJS_BACKGROUND_LAYER,
     text: script
   },
   {

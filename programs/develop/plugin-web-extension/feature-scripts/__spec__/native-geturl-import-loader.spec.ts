@@ -22,15 +22,51 @@ describe('native-geturl-import-loader', () => {
     expect(out.match(/webpackIgnore/g)).toHaveLength(2)
   })
 
-  it('leaves static-specifier and bare dynamic imports alone', () => {
+  it('leaves an import whose request holds a string to the bundler', () => {
     const source = [
       "import x from './x.js'",
       "import('./lazy.js').then(console.log)",
-      'import(someVariable)',
+      "import('./locales/' + name + '.js')",
+      "import(name + '.js')",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the source under test is a template
+      'import(`./pages/${name}.js`)',
+      "import(String('./local.js'))",
       'const y = import.meta.url',
       ''
     ].join('\n')
     expect(annotateGetURLDynamicImports(source)).toBe(source)
+  })
+
+  it('keeps an import native when its request has no string in it', () => {
+    expect(annotateGetURLDynamicImports('import(someVariable)\n')).toBe(
+      'import(/* webpackIgnore: true */ someVariable)\n'
+    )
+
+    expect(
+      annotateGetURLDynamicImports('const m = await import(config.urls[0])\n')
+    ).toBe('const m = await import(/* webpackIgnore: true */ config.urls[0])\n')
+
+    expect(
+      annotateGetURLDynamicImports("import(url, {with: {type: 'json'}})\n")
+    ).toBe("import(/* webpackIgnore: true */ url, {with: {type: 'json'}})\n")
+  })
+
+  it('keeps an import native when it carries the Vite ignore comment', () => {
+    expect(
+      annotateGetURLDynamicImports(
+        'self.core = (await import(/* @vite-ignore */ _coreURL)).default\n'
+      )
+    ).toBe(
+      'self.core = (await import(/* webpackIgnore: true */ /* @vite-ignore */ _coreURL)).default\n'
+    )
+
+    expect(
+      annotateGetURLDynamicImports(
+        "import(/* @vite-ignore */ base + '/plugin.js')\n"
+      )
+    ).toBe(
+      "import(/* webpackIgnore: true */ /* @vite-ignore */ base + '/plugin.js')\n"
+    )
   })
 
   it('annotates an import of an identifier bound to runtime.getURL', () => {
@@ -47,11 +83,6 @@ describe('native-geturl-import-loader', () => {
       "let u\nu = browser.runtime.getURL('x.js')\nimport(u)\n"
     )
     expect(out.match(/webpackIgnore/g)).toHaveLength(1)
-  })
-
-  it('leaves an identifier bound to a non-getURL value alone', () => {
-    const source = 'const other = location.href\nimport(other)\n'
-    expect(annotateGetURLDynamicImports(source)).toBe(source)
   })
 
   it('is idempotent and respects an existing webpackIgnore', () => {
@@ -87,6 +118,12 @@ describe('native-geturl-import-loader', () => {
     const out = annotateGetURLDynamicImports(source)
     expect(out).toContain(
       "import(/* webpackIgnore: true */ chrome.runtime.getURL('mod.js'))"
+    )
+  })
+
+  it('loader entry rewrites a file with no getURL in it', () => {
+    expect(loader.call({}, 'import(/* @vite-ignore */ url)\n')).toBe(
+      'import(/* webpackIgnore: true */ /* @vite-ignore */ url)\n'
     )
   })
 
