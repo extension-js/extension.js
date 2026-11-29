@@ -188,3 +188,84 @@ describe('a file shipped through ?url that reads a sibling at run time', () => {
     expect(result.text).toContain("loads 'core.wasm' at runtime")
   }, 120_000)
 })
+
+describe('a module shipped through ?url that imports files beside it', () => {
+  const WORKER =
+    'import {NAME} from "./const.js"\nimport "./errors.js"\nself.postMessage(NAME)\n'
+
+  it('names the imports that were not shipped, for a package file', async () => {
+    const root = project({
+      'node_modules/workerpkg/package.json': JSON.stringify({
+        name: 'workerpkg',
+        version: '1.0.0',
+        type: 'module',
+        exports: {'./worker': './dist/worker.js'}
+      }),
+      'node_modules/workerpkg/dist/worker.js': WORKER,
+      'node_modules/workerpkg/dist/const.js': 'export const NAME = "w"\n',
+      'node_modules/workerpkg/dist/errors.js': 'export {}\n',
+      'background.js':
+        'import url from "workerpkg/worker?url"\nnew Worker(url, {type: "module"})\n'
+    })
+    const result = await build(root)
+    const [shipped] = fs
+      .readdirSync(path.join(root, 'dist', 'chrome', 'assets'))
+      .filter((file) => file.startsWith('worker.'))
+
+    expect(result.errors).toBe(0)
+    expect(result.text).toContain(
+      `Runtime-risk: assets/${shipped} was imported with ?url, which ships that one file as it is. It imports './const.js', './errors.js', and those files aren't in the output.`
+    )
+
+    expect(result.text).toContain('NOT FOUND assets/const.js')
+    expect(result.text).toContain('NOT FOUND assets/errors.js')
+    expect(result.text).toContain(
+      "new Worker(new URL('<file>', import.meta.url), {type: 'module'})"
+    )
+  }, 120_000)
+
+  it('names the one import of a project file', async () => {
+    const root = project({
+      'vendor/helper.js':
+        'import {n} from "./dep.js"\nexport const go = () => n\n',
+      'vendor/dep.js': 'export const n = 1\n',
+      'background.js':
+        'import url from "./vendor/helper.js?url"\nconsole.log(url)\n'
+    })
+    const result = await build(root)
+
+    expect(result.text).toContain(
+      "It imports './dep.js', and that file isn't in the output."
+    )
+  }, 120_000)
+
+  it('says nothing of a module that imports nothing beside it', async () => {
+    const root = project({
+      'vendor/alone.js': 'import "some-package"\nexport const go = () => 1\n',
+      'background.js':
+        'import url from "./vendor/alone.js?url"\nconsole.log(url)\n'
+    })
+    const result = await build(root)
+
+    expect(result.text).not.toContain('was imported with ?url')
+  }, 120_000)
+})
+
+describe('a warning about a file shipped under a content hash', () => {
+  it('names the file as the output holds it', async () => {
+    const root = project({
+      'vendor/core.js': FALLBACK,
+      'background.js':
+        'import core from "./vendor/core.js?url"\nconsole.log(core)\n'
+    })
+    const result = await build(root)
+    const [shipped] = fs
+      .readdirSync(path.join(root, 'dist', 'chrome', 'assets'))
+      .filter((file) => file.startsWith('core.'))
+    const named = /assets\/core\.[0-9a-f]+\.js/g
+
+    expect([...new Set(result.text.match(named))]).toEqual([
+      `assets/${shipped}`
+    ])
+  }, 120_000)
+})
