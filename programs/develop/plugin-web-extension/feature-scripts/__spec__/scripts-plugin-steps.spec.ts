@@ -181,6 +181,7 @@ function functionConditions(rule: Rule | null, at = 'rule'): string[] {
 const EVERY_BUILD = [
   'compilation:BaseUriRuntimeModule',
   'compilation:shared:resolve-classic-concat',
+  'contextModuleFactory:scripts:keep-unplaceable-imports-native',
   'initialize:scripts:add-content-script-wrapper',
   'initialize:scripts:keep-geturl-imports-native',
   'thisCompilation:TraceRuntimeLoadedFiles',

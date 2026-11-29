@@ -91,7 +91,7 @@ describe('an import of a file the package exports field hides', () => {
     expect(result.printed).toContain(
       '⏵⏵⏵ Build error in ./background.js 1:1-57.\n' +
         `    × Package subpath './dist/esm/ffmpeg-core.js' is not defined by "exports" in ${path.join(root, 'node_modules/@ffmpeg/core/package.json')}\n` +
-        "    │ An import does not reach this file through the package's exports, so only an alias does. In extension.config.js:\n" +
+        "    │ An import does not reach this file through the package's exports, so only an alias does. Create extension.config.js with:\n" +
         "    │ const path = require('node:path')\n" +
         '    │ module.exports = {\n' +
         '    │   config(config) {\n' +
@@ -130,6 +130,90 @@ describe('an import of a file the package exports field hides', () => {
 
     expect(result.thrown).toBeUndefined()
     expect(result.errors).toBe(0)
+  }, 120_000)
+
+  const hintLines = (printed: string[]) => {
+    const lines = String(
+      printed.find((text) => text.includes('alias does'))
+    ).split('\n')
+
+    return lines
+      .slice(lines.findIndex((line) => line.includes('alias does')) + 1)
+      .map((line) => line.replace(/^ {4}│ ?/, ''))
+      .filter((line) => line !== '')
+  }
+
+  it('gives a config that exports settings a member to add, and it builds', async () => {
+    const root = project(
+      'module.exports = {\n  browser: {chrome: {preferences: {}}}\n}\n'
+    )
+    const refused = await build(root)
+    const [importLine, ...member] = hintLines(refused.printed)
+
+    expect(refused.printed.join('\n')).toContain(
+      'add the first line at the top and the rest inside the object it exports:'
+    )
+
+    expect(member[0]).toBe('config(config) {')
+
+    // A config this process already loaded stays loaded, so the edited file
+    // goes in a project of its own, as a second run of the CLI would read it.
+    const result = await build(
+      project(
+        `${importLine}\nmodule.exports = {\n  browser: {chrome: {preferences: {}}},\n${member.join('\n')}\n}\n`
+      )
+    )
+
+    expect(result.thrown).toBeUndefined()
+    expect(result.errors).toBe(0)
+  }, 120_000)
+
+  it('gives a config that has the hook only the lines to put in it', async () => {
+    const root = project(
+      'module.exports = {\n  config(config) {\n    return config\n  }\n}\n'
+    )
+    const refused = await build(root)
+    const [importLine, ...assignment] = hintLines(refused.printed)
+
+    expect(refused.printed.join('\n')).toContain(
+      'add the first line at the top and the rest inside the config hook, before it returns:'
+    )
+
+    expect(assignment[0]).toBe(
+      'config.resolve.alias = Object.assign({}, config.resolve.alias, {'
+    )
+
+    const result = await build(
+      project(
+        `${importLine}\nmodule.exports = {\n  config(config) {\n${assignment.join('\n')}\n    return config\n  }\n}\n`
+      )
+    )
+
+    expect(result.thrown).toBeUndefined()
+    expect(result.errors).toBe(0)
+  }, 120_000)
+
+  it('puts every alias of one build in the first block', async () => {
+    const other = '@ffmpeg/core/dist/esm/other.js'
+    const root = project(undefined, {
+      [`node_modules/${other}`]: 'export default "OTHER"\n',
+      'background.js': `import core from "${REQUEST}"\nimport other from "${other}"\nconsole.log(core, other)\n`
+    })
+    const result = await build(root)
+    const text = result.printed.join('\n')
+
+    expect(text.match(/Create extension\.config\.js with:/g)).toHaveLength(1)
+    const block = hintLines(result.printed).join('\n')
+
+    for (const request of [REQUEST, other]) {
+      expect(block).toContain(
+        `'${request}': path.resolve(__dirname, 'node_modules/${request}')`
+      )
+    }
+
+    expect(
+      text.match(/Only an alias reaches this file too\. The lines for/g)
+    ).toHaveLength(1)
   }, 120_000)
 
   it('keeps the query on the name it suggests', async () => {

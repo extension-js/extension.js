@@ -90,26 +90,45 @@ interface ConfigFileShape {
   name: string
   dir: string
   esm: boolean
+  // Whether the file is on disk, and whether it already has a config hook.
+  exists: boolean
+  hasHook: boolean
 }
+
+const CONFIG_HOOK = /(?:^|[\s,{])config\s*(?:\(|:)/m
 
 // The config file the alias goes in, and whether it is read as a module.
 // With none on disk the answer is the file the project would create.
 export function configFileShape(projectPath: string): ConfigFileShape {
   const candidates = projectPath ? projectConfigCandidatePaths(projectPath) : []
-  const file =
-    candidates.find((candidate) => fs.existsSync(candidate)) ||
-    path.join(projectPath, 'extension.config.js')
+  const found = candidates.find((candidate) => fs.existsSync(candidate))
+  const file = found || path.join(projectPath, 'extension.config.js')
   const dir = path.dirname(file)
   const name = path.basename(file)
+  const text = found ? readText(found) : ''
+  const shape = {
+    name,
+    dir,
+    exists: Boolean(found),
+    hasHook: CONFIG_HOOK.test(text)
+  }
 
-  if (name.endsWith('.mjs')) return {name, dir, esm: true}
-  if (name.endsWith('.cjs')) return {name, dir, esm: false}
+  if (name.endsWith('.mjs')) return {...shape, esm: true}
+  if (name.endsWith('.cjs')) return {...shape, esm: false}
 
   const ownType = readPackageJson(path.join(dir, 'package.json')).type
   const type =
     ownType ?? readPackageJson(path.join(projectPath, 'package.json')).type
 
-  return {name, dir, esm: type === 'module'}
+  return {...shape, esm: type === 'module'}
+}
+
+function readText(file: string): string {
+  try {
+    return fs.readFileSync(file, 'utf8')
+  } catch {
+    return ''
+  }
 }
 
 function readPackageJson(file: string): {
@@ -158,12 +177,12 @@ export class HiddenPackageSubpathPlugin {
       (compilation: Compilation) => {
         const ErrorCtor = compiler.rspack?.WebpackError || Error
         const errors = compilation.errors as unknown as BuildError[]
-
-        for (let index = 0; index < errors.length; index++) {
-          const error = errors[index]
+        const config = configFileShape(String(compiler.options.context || ''))
+        const refusals = errors.flatMap((error, index) => {
           const upstream = String(error?.message || '')
           const match = SUBPATH_NOT_EXPORTED.exec(upstream.replace(ANSI, ''))
-          if (!match) continue
+
+          if (!match) return []
 
           const [, subpath, packageJsonPath] = match
           const packageJson = readPackageJson(packageJsonPath)
@@ -172,25 +191,58 @@ export class HiddenPackageSubpathPlugin {
             path.basename(path.dirname(packageJsonPath))
           const request = path.posix.join(name, subpath)
           const query = queries.get(request) || ''
-          const config = configFileShape(String(compiler.options.context || ''))
-          const file = path.join(path.dirname(packageJsonPath), subpath)
-          const next = new ErrorCtor(
-            messages.packageSubpathIsHidden(
+
+          return [
+            {
+              index,
+              error,
               // The printer adds its own mark, a second one would stand beside it.
-              upstream.replace(LEADING_MARK, ''),
+              upstream: upstream.replace(LEADING_MARK, ''),
               request,
-              exportedNamesOf(packageJson, subpath).map(
+              exportedAs: exportedNamesOf(packageJson, subpath).map(
                 (exported) => `${exported}${query}`
               ),
-              {
-                name: config.name,
-                esm: config.esm,
-                fileFromConfig: path
-                  .relative(config.dir, file)
-                  .split(path.sep)
-                  .join('/')
-              }
-            )
+              fileFromConfig: path
+                .relative(
+                  config.dir,
+                  path.join(path.dirname(packageJsonPath), subpath)
+                )
+                .split(path.sep)
+                .join('/')
+            }
+          ]
+        })
+
+        // One build can refuse several files, and two whole configs cannot
+        // both be pasted, so the first refusal carries every alias.
+        const aliased = refusals.filter(
+          (refusal) => refusal.exportedAs.length === 0
+        )
+        const aliases = [
+          ...new Map(
+            aliased.map((refusal) => [refusal.request, refusal.fileFromConfig])
+          )
+        ].map(([request, fileFromConfig]) => ({request, fileFromConfig}))
+
+        for (const refusal of refusals) {
+          const {error} = refusal
+          const next = new ErrorCtor(
+            refusal.exportedAs.length > 0
+              ? messages.packageSubpathIsExportedAs(
+                  refusal.upstream,
+                  refusal.exportedAs
+                )
+              : refusal === aliased[0]
+                ? messages.packageSubpathNeedsAlias(
+                    refusal.upstream,
+                    config,
+                    aliases
+                  )
+                : messages.packageSubpathAliasIsAbove(
+                    refusal.upstream,
+                    config.name,
+                    aliased[0].request
+                  )
           ) as BuildError
 
           next.name = error.name
@@ -198,7 +250,7 @@ export class HiddenPackageSubpathPlugin {
           if (error.loc) next.loc = error.loc
           if (error.file) next.file = error.file
 
-          errors.splice(index, 1, next)
+          errors.splice(refusal.index, 1, next)
         }
 
         queries.clear()

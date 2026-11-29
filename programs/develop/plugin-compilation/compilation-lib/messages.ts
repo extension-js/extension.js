@@ -398,52 +398,93 @@ export function nodeBuiltinHasNoStandIn(
 
 // The upstream text names the exports field and stops, which reads as a
 // broken dependency. The answer is another import name or an alias.
-export function packageSubpathIsHidden(
+export function packageSubpathIsExportedAs(
   upstream: string,
-  request: string,
-  exportedAs: readonly string[],
-  config: {name: string; esm: boolean; fileFromConfig: string}
+  exportedAs: readonly string[]
 ) {
-  if (exportedAs.length > 0) {
-    const names = exportedAs.map((name) => colors.yellow(name)).join(' or ')
+  const names = exportedAs.map((name) => colors.yellow(name)).join(' or ')
 
-    return (
-      `${upstream.trimEnd()}\n` +
-      `The package exports this file as ${names}. Import that name instead.`
-    )
-  }
+  return (
+    `${upstream.trimEnd()}\n` +
+    `The package exports this file as ${names}. Import that name instead.`
+  )
+}
 
-  // Written for the module type the config file is read as, so it runs as
-  // pasted: a module has no __dirname. A spread would read as an ellipsis.
-  const lines = config.esm
+interface AliasConfigFile {
+  name: string
+  esm: boolean
+  exists: boolean
+  hasHook: boolean
+}
+
+// Written for the module type the config file is read as, so it runs as
+// pasted: a module has no __dirname. A spread would read as an ellipsis.
+export function packageSubpathNeedsAlias(
+  upstream: string,
+  config: AliasConfigFile,
+  aliases: ReadonlyArray<{request: string; fileFromConfig: string}>
+) {
+  const importLine = config.esm
+    ? "import {fileURLToPath} from 'node:url'"
+    : "const path = require('node:path')"
+  const target = (file: string) =>
+    config.esm
+      ? `fileURLToPath(new URL('./${file}', import.meta.url))`
+      : `path.resolve(__dirname, '${file}')`
+  const assignment = (indent: string) => [
+    `${indent}config.resolve.alias = Object.assign({}, config.resolve.alias, {`,
+    ...aliases.map(
+      ({request, fileFromConfig}, index) =>
+        `${indent}  '${request}': ${target(fileFromConfig)}` +
+        (index < aliases.length - 1 ? ',' : '')
+    ),
+    `${indent}})`
+  ]
+  const hook = (indent: string) => [
+    `${indent}config(config) {`,
+    ...assignment(`${indent}  `),
+    `${indent}  return config`,
+    `${indent}}`
+  ]
+  const where = colors.yellow(config.name)
+  const [intro, lines] = !config.exists
     ? [
-        "import {fileURLToPath} from 'node:url'",
-        'export default {',
-        '  config(config) {',
-        '    config.resolve.alias = Object.assign({}, config.resolve.alias, {',
-        `      '${request}': fileURLToPath(new URL('./${config.fileFromConfig}', import.meta.url))`,
-        '    })',
-        '    return config',
-        '  }',
-        '}'
+        `Create ${where} with:`,
+        [
+          importLine,
+          config.esm ? 'export default {' : 'module.exports = {',
+          ...hook('  '),
+          '}'
+        ]
       ]
-    : [
-        "const path = require('node:path')",
-        'module.exports = {',
-        '  config(config) {',
-        '    config.resolve.alias = Object.assign({}, config.resolve.alias, {',
-        `      '${request}': path.resolve(__dirname, '${config.fileFromConfig}')`,
-        '    })',
-        '    return config',
-        '  }',
-        '}'
-      ]
+    : config.hasHook
+      ? [
+          `In ${where}, add the first line at the top and the rest inside the config hook, before it returns:`,
+          [importLine, ...assignment('')]
+        ]
+      : [
+          `In ${where}, add the first line at the top and the rest inside the object it exports:`,
+          [importLine, ...hook('')]
+        ]
 
   return (
     `${upstream.trimEnd()}\n` +
     `An import does not reach this file through the package's exports, so ` +
-    `only an alias does. In ${colors.yellow(config.name)}:\n` +
+    `only an alias does. ${intro}\n` +
     lines.map((line) => colors.yellow(line)).join('\n')
+  )
+}
+
+export function packageSubpathAliasIsAbove(
+  upstream: string,
+  configName: string,
+  firstRequest: string
+) {
+  return (
+    `${upstream.trimEnd()}\n` +
+    `Only an alias reaches this file too. The lines for ` +
+    `${colors.yellow(configName)} printed with ${colors.yellow(firstRequest)} ` +
+    `carry it.`
   )
 }
 

@@ -107,7 +107,9 @@ describe('the config file an alias goes in', () => {
     expect(configFileShape(root)).toEqual({
       name: 'extension.config.js',
       dir: root,
-      esm: true
+      esm: true,
+      exists: false,
+      hasHook: false
     })
   })
 
@@ -132,6 +134,32 @@ describe('the config file an alias goes in', () => {
     expect(configFileShape(mjs)).toMatchObject({
       name: 'extension.config.mjs',
       esm: true
+    })
+  })
+
+  it('says whether the file is there and already has a config hook', () => {
+    const settings = folder({
+      'package.json': '{}',
+      'extension.config.js': 'module.exports = {browser: {chrome: {}}}\n'
+    })
+    const method = folder({
+      'package.json': '{}',
+      'extension.config.js': 'module.exports = {\n  config(config) {}\n}\n'
+    })
+    const property = folder({
+      'package.json': '{}',
+      'extension.config.js': 'module.exports = {config: (c) => c}\n'
+    })
+
+    expect(configFileShape(settings)).toMatchObject({
+      exists: true,
+      hasHook: false
+    })
+
+    expect(configFileShape(method)).toMatchObject({exists: true, hasHook: true})
+    expect(configFileShape(property)).toMatchObject({
+      exists: true,
+      hasHook: true
     })
   })
 })
