@@ -218,6 +218,7 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "manifestGoneDuringSession: function(2)",
     "noEntrypointsDetected: function(1)",
     "nodeBuiltinHasNoStandIn: function(4)",
+    "packageSubpathIsHidden: function(3)",
     "projectConfigChangedRestartRequired: function(1)",
     "unresolvedBareRequire: function(3)",
     "zipLeftOut: function(2)",

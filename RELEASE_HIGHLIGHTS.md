@@ -39,4 +39,7 @@
 
 ## Also
 
+- `import url from 'pkg?url'` now resolves a package that has an `exports` map, where it failed with `Package subpath './?url' is not defined`.
+- An import of a file a package's `exports` field hides now says what to do: the name the package exports that file under, or the alias to set in `extension.config.js`.
+
 ## Upgrade notes
