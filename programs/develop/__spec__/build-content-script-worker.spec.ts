@@ -133,17 +133,19 @@ describe('a worker spelled in a content script', () => {
     expect(workerFiles, files.join(',')).not.toHaveLength(0)
     expect(read(contentScript)).not.toContain('WORKER_BODY_MARK_4f1c')
 
-    // The content script asks the runtime for one of those files by chunk id,
-    // which is how the emitted URL reaches the worker at all.
-    const chunkIds = workerFiles.map((file) =>
-      file.split(/[\\/]/).pop()?.replace(/\.js$/, '')
+    // The content script asks the runtime for one of those files, which is
+    // how the emitted URL reaches the worker at all. A production build names
+    // a project worker after its file, so the runtime maps a chunk to that name.
+    const names = workerFiles.map((file) =>
+      String(file.split(/[\\/]/).pop()).replace(/\.js$/, '')
     )
+    expect(names.join(',')).toMatch(/^worker\.[0-9a-f]{8}/)
     expect(
-      chunkIds.some((id) =>
-        new RegExp(`\\.u\\(${id}\\)`).test(read(contentScript))
-      ),
-      chunkIds.join(',')
+      names.some((name) => read(contentScript).includes(name)),
+      names.join(',')
     ).toBe(true)
+
+    expect(read(contentScript)).toMatch(/\.u\(\d+\)/)
 
     const warnings = workerWarnings(summary)
     expect(warnings, warnings.join('\n')).toHaveLength(1)

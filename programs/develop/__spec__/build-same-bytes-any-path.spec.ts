@@ -328,6 +328,43 @@ describe('a production build gives the same bytes from any path', () => {
     }
   }
 
+  it('two workers keep their file names whatever the folder is called', async () => {
+    // The bundler orders unnamed worker files by a hash of an absolute path,
+    // so several folder names are built: one alone could agree by luck.
+    const builds = []
+
+    for (const name of ['a', 'B', '0x', 'renamed', 'zz', 'm1']) {
+      const root = project(projectFolder(name), 3)
+
+      fs.writeFileSync(
+        path.join(root, 'first.worker.js'),
+        "self.postMessage('FIRST_WORKER')\n"
+      )
+
+      fs.writeFileSync(
+        path.join(root, 'second.worker.js'),
+        "self.postMessage('SECOND_WORKER ' + self.name)\n"
+      )
+
+      fs.appendFileSync(
+        path.join(root, 'options.js'),
+        "new Worker(new URL('./first.worker.js', import.meta.url))\n" +
+          "new Worker(new URL('./second.worker.js', import.meta.url), {type: 'module'})\n"
+      )
+
+      builds.push(await build(root, 'chrome'))
+    }
+
+    const [first, ...others] = builds
+    const workers = Object.keys(first.files).filter((file) =>
+      /^(first|second)-worker\.[0-9a-f]{8}\.js$/.test(file)
+    )
+
+    expect(workers).toHaveLength(2)
+
+    for (const other of others) expect(other.files).toEqual(first.files)
+  }, 300_000)
+
   it('a zip of built files records no build time', async () => {
     const built = await build(project(projectFolder(), 3), 'chrome')
     const times = zipEntryTimes(built.zip)
