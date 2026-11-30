@@ -311,6 +311,35 @@ interface HeldWarning {
   source: string
 }
 
+function withoutQuery(file: string): string {
+  return file.replace(/[?#].*$/, '')
+}
+
+function sameFileBytes(one: string, other: string): boolean {
+  const first = readFileOrUndefined(one)
+  const second = readFileOrUndefined(other)
+
+  return Boolean(first && second && first.equals(second))
+}
+
+// The scripts the project asked to ship as they are, by their path on disk.
+function shippedAsItIs(compilation: Compilation): string[] {
+  const files: string[] = []
+
+  // A stand-in compilation in a unit spec lists no modules.
+  for (const module of compilation.modules ?? []) {
+    const {type, resource} = module as {type?: string; resource?: string}
+
+    if (type !== 'asset/resource' || !resource) continue
+
+    const file = withoutQuery(resource)
+
+    if (/\.m?js$/i.test(file)) files.push(file)
+  }
+
+  return files.sort()
+}
+
 function readFileOrUndefined(file: string): Buffer | undefined {
   try {
     return fs.readFileSync(file)
@@ -598,14 +627,30 @@ export class TraceRuntimeLoadedFiles {
       .filter((asset) => /\.m?js$/i.test(asset.name) && sourceFilenameOf(asset))
       .map((asset) => ({
         name: unixify(asset.name),
-        file: path.resolve(context, sourceFilenameOf(asset)),
+        file: path.resolve(context, withoutQuery(sourceFilenameOf(asset))),
         text: asset.source.source().toString()
       }))
-    const seen = new Map(queue.map((entry) => [entry.name, entry.file]))
+
+    // Two files of one name and the same bytes ship as one asset, which names
+    // one of them only. The other has imports of its own to ship or refuse.
+    for (const file of shippedAsItIs(run.compilation)) {
+      if (queue.some((entry) => entry.file === file)) continue
+
+      const twin = queue.find(
+        (entry) =>
+          path.basename(entry.file) === path.basename(file) &&
+          sameFileBytes(entry.file, file)
+      )
+
+      if (twin) queue.push({...twin, file})
+    }
+
+    const shippedFrom = new Map(queue.map((entry) => [entry.name, entry.file]))
 
     for (let entry = queue.shift(); entry; entry = queue.shift()) {
       const folder = path.posix.dirname(entry.name)
-      const missing: string[] = []
+      const unshipped: messages.UnshippedImport[] = []
+      const taken: messages.TakenImport[] = []
 
       // Only an import the module cannot load without: one made in a call is
       // a fallback the page may never take, as a threaded core's worker has.
@@ -617,23 +662,33 @@ export class TraceRuntimeLoadedFiles {
         const name = path.posix.join(folder, literal)
         const file = path.resolve(path.dirname(entry.file), literal)
 
-        if (seen.get(name) === file) continue
+        if (shippedFrom.get(name) === file) continue
 
-        const bytes =
-          name.startsWith('../') || run.hasAsset(name)
-            ? undefined
-            : readFileOrUndefined(file)
+        if (name.startsWith('../')) {
+          unshipped.push({literal, aboveRoot: true})
 
-        // A file another module already put there is not ours to replace.
+          continue
+        }
+
+        const bytes = readFileOrUndefined(file)
+
         if (!bytes) {
-          if (!run.hasAsset(name) || !sameBytes(run, name, file)) {
-            missing.push(literal)
+          unshipped.push({literal, notOnDisk: file})
+
+          continue
+        }
+
+        // A name another file already has is not ours to replace, and with
+        // other bytes there this module would run that file in place of its own.
+        if (run.hasAsset(name)) {
+          if (!sameBytes(run, name, file)) {
+            taken.push({literal, name, by: shippedFrom.get(name)})
           }
 
           continue
         }
 
-        seen.set(name, file)
+        shippedFrom.set(name, file)
         run.emit(name, new sources.RawSource(bytes))
         run.watch(file)
 
@@ -642,17 +697,28 @@ export class TraceRuntimeLoadedFiles {
         }
       }
 
-      if (missing.length === 0) continue
+      const module = path.basename(entry.file)
 
-      run.warn(
-        'UrlModuleShippedWithoutImports',
-        entry.name,
-        messages.urlModuleShippedWithoutImports(
+      if (unshipped.length > 0) {
+        run.warn(
+          'UrlModuleShippedWithoutImports',
           entry.name,
-          missing,
-          missing.map((literal) => path.posix.join(folder, literal))
+          messages.urlModuleImportsNotShipped(entry.name, module, unshipped)
         )
-      )
+      }
+
+      if (taken.length > 0) {
+        run.fail(
+          'UrlModuleImportNameTaken',
+          entry.name,
+          messages.urlModuleImportNameTaken(
+            entry.name,
+            module,
+            entry.file,
+            taken
+          )
+        )
+      }
     }
   }
 
