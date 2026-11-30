@@ -94,6 +94,20 @@ describe('a lock folder Windows reports as refused while it is being removed', (
     lock?.release()
   })
 
+  it('reads a refusal that outlasts the wait as held when the parent makes other folders', () => {
+    const lockDir = path.join(scratch, 'lock')
+    const real = fs.mkdirSync.bind(fs)
+
+    vi.spyOn(fs, 'mkdirSync').mockImplementation(((...args: unknown[]) => {
+      if (args[0] === lockDir) throw refusal()
+
+      return (real as (...a: unknown[]) => unknown)(...args)
+    }) as typeof fs.mkdirSync)
+
+    expect(acquireLockNow(lockDir, 60_000)).toBeNull()
+    expect(fs.readdirSync(scratch)).toEqual([])
+  })
+
   it('throws the refusal of a parent that never lets the folder be made', () => {
     const lockDir = path.join(scratch, 'lock')
     const made = vi.spyOn(fs, 'mkdirSync').mockImplementation(() => {

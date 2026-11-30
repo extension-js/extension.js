@@ -175,6 +175,22 @@ function makeLockDir(lockDir: string): void {
   }
 }
 
+// A process that keeps taking and dropping the lock can refuse every try of
+// the wait. A parent that makes another folder is not the one refusing, so
+// the lock is held, where a parent that refuses that too is the real fault.
+function parentLetsFoldersBeMade(lockDir: string): boolean {
+  const probe = `${lockDir}.probe-${process.pid}-${randomUUID()}`
+
+  try {
+    fs.mkdirSync(probe)
+    fs.rmdirSync(probe)
+
+    return true
+  } catch {
+    return false
+  }
+}
+
 function take(
   lockDir: string,
   timeoutMs: number,
@@ -185,7 +201,9 @@ function take(
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code
     const held =
-      code === 'EEXIST' || (code === 'EPERM' && fs.existsSync(lockDir))
+      code === 'EEXIST' ||
+      (code === 'EPERM' &&
+        (fs.existsSync(lockDir) || parentLetsFoldersBeMade(lockDir)))
 
     if (!held) throw error
 
