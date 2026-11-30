@@ -18,9 +18,22 @@ const SUBPATH_NOT_EXPORTED =
 const LEADING_MARK = /^\s*×\s*/
 
 type BuildError = Error & {
-  module?: unknown
-  loc?: unknown
+  module?: {identifier?: () => string}
+  loc?: {start?: {line?: number; column?: number}}
   file?: string
+}
+
+// The bundler lists its errors in an order that changes between runs.
+// Read by importing file and line, two runs print the same text.
+function inSourceOrder(a: BuildError, b: BuildError): number {
+  const fileOf = (error: BuildError) =>
+    String(error.module?.identifier?.() || error.file || '')
+
+  return (
+    fileOf(a).localeCompare(fileOf(b)) ||
+    (a.loc?.start?.line ?? 0) - (b.loc?.start?.line ?? 0) ||
+    (a.loc?.start?.column ?? 0) - (b.loc?.start?.column ?? 0)
+  )
 }
 
 // The conditions an import statement in a browser bundle is resolved with.
@@ -178,7 +191,7 @@ export class HiddenPackageSubpathPlugin {
         const ErrorCtor = compiler.rspack?.WebpackError || Error
         const errors = compilation.errors as unknown as BuildError[]
         const config = configFileShape(String(compiler.options.context || ''))
-        const refusals = errors.flatMap((error, index) => {
+        const found = errors.flatMap((error, index) => {
           const upstream = String(error?.message || '')
           const match = SUBPATH_NOT_EXPORTED.exec(upstream.replace(ANSI, ''))
 
@@ -212,6 +225,12 @@ export class HiddenPackageSubpathPlugin {
             }
           ]
         })
+
+        // Each refusal takes a place a refusal already had, in source order.
+        const places = found.map((refusal) => refusal.index)
+        const refusals = [...found]
+          .sort((a, b) => inSourceOrder(a.error, b.error))
+          .map((refusal, at) => ({...refusal, index: places[at]}))
 
         // One build can refuse several files, and two whole configs cannot
         // both be pasted, so the first refusal carries every alias.

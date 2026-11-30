@@ -304,7 +304,8 @@ interface ApplyContext {
   onWithheld?: () => void
 }
 
-interface HeldWarning {
+interface HeldReport {
+  to: 'warnings' | 'errors'
   name: string
   file: string
   message: string
@@ -450,7 +451,7 @@ export class TraceRuntimeLoadedFiles {
             stage: Compilation.PROCESS_ASSETS_STAGE_REPORT
           },
           async () => {
-            for (const run of held.splice(0)) run.sayHeldWarnings()
+            for (const run of held.splice(0)) run.sayHeldReports()
           }
         )
       }
@@ -2389,38 +2390,47 @@ class TraceRun {
   }
 
   // A file shipped under a content hash is renamed once the output is final,
-  // so a warning about one waits and is said with the name on disk.
-  readonly heldWarnings: HeldWarning[] = []
+  // so a report about one waits and is said with the name on disk.
+  readonly heldReports: HeldReport[] = []
 
   warn(name: string, file: string, message: string) {
+    this.say('warnings', name, file, message)
+  }
+
+  fail(name: string, file: string, message: string) {
+    this.say('errors', name, file, message)
+  }
+
+  private say(
+    to: HeldReport['to'],
+    name: string,
+    file: string,
+    message: string
+  ) {
     const source = sourceFilenameOf(this.compilation.getAsset(file))
 
     if (source) {
-      this.heldWarnings.push({name, file, message, source})
+      this.heldReports.push({to, name, file, message, source})
 
       return
     }
 
-    this.compilation.warnings.push(this.report(name, file, message))
+    this.compilation[to].push(this.report(name, file, message))
   }
 
-  sayHeldWarnings() {
+  sayHeldReports() {
     const assets = this.compilation.getAssets()
 
-    for (const held of this.heldWarnings.splice(0)) {
+    for (const held of this.heldReports.splice(0)) {
       const now = this.compilation.getAsset(held.file)
         ? []
         : assets.filter((asset) => sourceFilenameOf(asset) === held.source)
       const file = now.length === 1 ? now[0].name : held.file
 
-      this.compilation.warnings.push(
+      this.compilation[held.to].push(
         this.report(held.name, file, held.message.split(held.file).join(file))
       )
     }
-  }
-
-  fail(name: string, file: string, message: string) {
-    this.compilation.errors.push(this.report(name, file, message))
   }
 
   private report(name: string, file: string, message: string) {
