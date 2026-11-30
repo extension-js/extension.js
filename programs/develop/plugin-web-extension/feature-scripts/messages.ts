@@ -334,21 +334,56 @@ export function staticImportDependencyMissing(
   return lines.join('\n')
 }
 
-export function urlModuleShippedWithoutImports(
-  assetName: string,
-  literals: readonly string[],
-  expectedPaths: readonly string[]
-) {
-  const names = literals.map((literal) => `'${literal}'`).join(', ')
-  const one = literals.length === 1
+export interface UnshippedImport {
+  literal: string
+  // The path the import names, when no file is there.
+  notOnDisk?: string
+  // The import climbs past the extension's root, where nothing ships.
+  aboveRoot?: boolean
+}
 
+export interface TakenImport {
+  literal: string
+  name: string
+  // The file that has the name, when this pass shipped it.
+  by?: string
+}
+
+function shipFromPublicHint(module: string) {
+  return `Copy the folder of ${colors.blue(module)} into ${colors.blue('public/')}, for example as ${colors.blue('public/vendor/')}, and load it with ${colors.blue(`chrome.runtime.getURL('vendor/${module}')`)}. Files in ${colors.blue('public/')} keep their names and places.`
+}
+
+export function urlModuleImportsNotShipped(
+  assetName: string,
+  module: string,
+  imports: readonly UnshippedImport[]
+) {
   return [
-    `${assetName} ships as it is, from a ${colors.blue('?url')} import or a ${colors.blue('new URL()')}, and imports ${names}, which the build could not ship beside it: ${one ? 'the file is' : 'the files are'} missing, or another file already has that name in the output.`,
-    ...expectedPaths.map(
-      (expected) => `${colors.gray('NOT FOUND')} ${colors.underline(expected)}`
+    `${assetName} ships as it is, from a ${colors.blue('?url')} import or a ${colors.blue('new URL()')}. The build ships what it imports beside it, and could not for ${imports.length === 1 ? 'one import' : 'these imports'}:`,
+    ...imports.map(({literal, notOnDisk}) =>
+      notOnDisk
+        ? `'${literal}' is not on disk. ${colors.gray('NOT FOUND')} ${colors.underline(notOnDisk)}`
+        : `'${literal}' points above the extension's root, where no file ships.`
     ),
     `The module fails to load at runtime.`,
-    `Copy the module and the files it imports into ${colors.blue('public/')}, where each keeps its name, and load it with ${colors.blue("chrome.runtime.getURL('<path in public>')")}.`
+    shipFromPublicHint(module)
+  ].join('\n')
+}
+
+export function urlModuleImportNameTaken(
+  assetName: string,
+  module: string,
+  moduleFile: string,
+  imports: readonly TakenImport[]
+) {
+  return [
+    `${assetName} ships as it is, from ${colors.underline(moduleFile)}, with what it imports beside it. Another file already has the name of ${imports.length === 1 ? 'one import' : 'these imports'}:`,
+    ...imports.map(
+      ({literal, name, by}) =>
+        `'${literal}' would ship as ${colors.blue(name)}, which holds ${by ? colors.underline(by) : 'another file of this build'}.`
+    ),
+    `One of the two modules would run the other's file, so the build stops here.`,
+    shipFromPublicHint(module)
   ].join('\n')
 }
 

@@ -43,7 +43,14 @@ async function build(root: string) {
       mode: 'production'
     })
 
-    return {text: printed.join('\n'), errors: summary.errors_count}
+    return {
+      text: printed.join('\n'),
+      errors: summary.errors_count,
+      stopped: false
+    }
+  } catch {
+    // A build with errors throws, after it printed them.
+    return {text: printed.join('\n'), errors: 0, stopped: true}
   } finally {
     for (const spy of spies) spy.mockRestore()
   }
@@ -259,7 +266,7 @@ describe('a module shipped through ?url that imports files beside it', () => {
     expect(assets(root)).not.toContain('core.js')
   }, 120_000)
 
-  it('warns when an import is not on disk', async () => {
+  it('warns when an import is not on disk, with the path it looked at', async () => {
     const root = project({
       'vendor/helper.js':
         'import {n} from "./gone.js"\nexport const go = () => n\n',
@@ -269,15 +276,34 @@ describe('a module shipped through ?url that imports files beside it', () => {
     const result = await build(root)
     const [shipped] = assets(root).filter((name) => name.startsWith('helper.'))
 
+    expect(result.errors).toBe(0)
     expect(result.text).toContain(
-      `Runtime-risk: assets/${shipped} ships as it is, from a ?url import or a new URL(), and imports './gone.js', which the build could not ship beside it: the file is missing, or another file already has that name in the output.`
+      `Runtime-risk: assets/${shipped} ships as it is, from a ?url import or a new URL(). The build ships what it imports beside it, and could not for one import:`
     )
 
-    expect(result.text).toContain('NOT FOUND assets/gone.js')
-    expect(result.text).toContain("chrome.runtime.getURL('<path in public>')")
+    expect(result.text).toContain(
+      `'./gone.js' is not on disk. NOT FOUND ${path.join(fs.realpathSync(root), 'vendor', 'gone.js')}`
+    )
+
+    expect(result.text).toContain("chrome.runtime.getURL('vendor/helper.js')")
   }, 120_000)
 
-  it('warns when two modules import different files of one name', async () => {
+  it('warns when an import climbs above the extension root', async () => {
+    const root = project({
+      'vendor/helper.js':
+        'import {n} from "../../up.js"\nexport const go = () => n\n',
+      'up.js': 'export const n = 1\n',
+      'background.js':
+        'import url from "./vendor/helper.js?url"\nconsole.log(url)\n'
+    })
+    const result = await build(root)
+
+    expect(result.text).toContain(
+      "'../../up.js' points above the extension's root, where no file ships."
+    )
+  }, 120_000)
+
+  it('stops the build when two modules need different files of one name', async () => {
     const root = project({
       'one/a.js': 'import "./const.js"\nexport const a = 1\n',
       'one/const.js': 'export const ONE = 1\n',
@@ -288,10 +314,48 @@ describe('a module shipped through ?url that imports files beside it', () => {
     })
     const result = await build(root)
 
-    expect(result.text.match(/ships as it is/g)).toHaveLength(1)
-    expect(['export const ONE = 1\n', 'export const TWO = 2\n']).toContain(
-      asset(root, 'const.js')
+    expect(result.stopped).toBe(true)
+    expect(result.text).toContain(
+      "'./const.js' would ship as assets/const.js, which holds"
     )
+
+    expect(result.text).toContain(
+      "One of the two modules would run the other's file, so the build stops here."
+    )
+  }, 120_000)
+
+  it('stops it too when the two modules have the same bytes and ship as one', async () => {
+    const same = 'import {N} from "./const.js"\nself.postMessage(N)\n'
+    const root = project({
+      'one/w.js': same,
+      'one/const.js': 'export const N = "one"\n',
+      'two/w.js': same,
+      'two/const.js': 'export const N = "two"\n',
+      'background.js':
+        'import a from "./one/w.js?url"\nimport b from "./two/w.js?url"\nconsole.log(a, b)\n'
+    })
+    const result = await build(root)
+
+    expect(result.stopped).toBe(true)
+    expect(result.text).toContain(
+      "'./const.js' would ship as assets/const.js, which holds"
+    )
+  }, 120_000)
+
+  it('ships one copy when two modules import the same bytes under one name', async () => {
+    const root = project({
+      'one/a.js': 'import "./const.js"\nexport const a = 1\n',
+      'one/const.js': 'export const SAME = 1\n',
+      'two/b.js': 'import "./const.js"\nexport const b = 2\n',
+      'two/const.js': 'export const SAME = 1\n',
+      'background.js':
+        'import a from "./one/a.js?url"\nimport b from "./two/b.js?url"\nconsole.log(a, b)\n'
+    })
+    const result = await build(root)
+
+    expect(result.stopped).toBe(false)
+    expect(result.text).not.toContain('ships as it is')
+    expect(asset(root, 'const.js')).toBe('export const SAME = 1\n')
   }, 120_000)
 
   it('ships them for a module named in new URL() too', async () => {
