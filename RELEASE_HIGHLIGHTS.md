@@ -46,6 +46,8 @@
 - `new Worker(new URL(url, import.meta.url))` with a URL only known at run time builds that URL, in your code and inside packages, so `@ffmpeg/ffmpeg`'s `load({classWorkerURL})` starts its worker. It compiled into a call that always threw "Cannot find module".
 - A JavaScript module imported with `?url` ships with the files it imports beside it, so `@ffmpeg/ffmpeg/worker?url` works as `classWorkerURL`. It shipped alone and failed silently in the browser. When a file cannot be shipped, the build says which.
 - A warning about a file shipped under a content hash names the file as the output holds it.
+- A worker your code starts with `new Worker(new URL('./file', import.meta.url))` gets a file named after it in a production build, such as `sqlite-worker.da2b9732.js`. Two worker files could swap their numbered names when the same project was built in another folder, so a rebuild did not match byte for byte.
+- A build stops when two modules shipped through `?url` each import a different file with the same name, since one would run the other's code.
 - The alias hint for a hidden package file fits the `extension.config.js` you already have: only the lines to add, and every alias of one build in one block.
 - A package file imported with `?url` no longer draws a "file isn't in the output" warning for what it reads beside itself.
 

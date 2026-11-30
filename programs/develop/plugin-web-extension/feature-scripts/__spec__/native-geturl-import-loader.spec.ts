@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest'
 import loader, {
-  annotateGetURLDynamicImports
+  annotateGetURLDynamicImports,
+  nameBundledWorkers
 } from '../steps/native-geturl-import-loader'
 
 describe('native-geturl-import-loader', () => {
@@ -130,5 +131,65 @@ describe('native-geturl-import-loader', () => {
   it('loader entry fast-paths files without getURL untouched', () => {
     const source = "import('./plain.js')\n"
     expect(loader.call({}, source)).toBe(source)
+  })
+})
+
+describe('names for the workers the build bundles', () => {
+  const named = (source: string, file = 'src/page.js') =>
+    nameBundledWorkers(source, file)
+
+  it('names a worker after its file and where it is started', () => {
+    const out = named(
+      "const w = new Worker(new URL('./jobs/sqlite-worker.ts', import.meta.url), {type: 'module'})\n"
+    )
+
+    expect(out).toMatch(
+      /new Worker\(\/\* webpackChunkName: "sqlite-worker\.[0-9a-f]{8}" \*\/ new URL\('\.\/jobs\/sqlite-worker\.ts'/
+    )
+  })
+
+  it('gives the same name from any folder, and another per file or place', () => {
+    const source =
+      "new Worker(new URL('./a.js', import.meta.url))\nnew SharedWorker(new URL('./a.js', import.meta.url))\n"
+    const names = (text: string) =>
+      [...text.matchAll(/webpackChunkName: "([^"]+)"/g)].map((m) => m[1])
+    const here = names(named(source))
+
+    expect(names(named(source))).toEqual(here)
+    expect(new Set(here).size).toBe(2)
+    expect(names(named(source, 'src/other.js'))).not.toEqual(here)
+  })
+
+  it('never starts a name with a character an extension file may not', () => {
+    const out = named(
+      "new Worker(new URL('./_private.worker.js', import.meta.url))\n"
+    )
+
+    expect(out).toMatch(/webpackChunkName: "private-worker\.[0-9a-f]{8}"/)
+  })
+
+  it('leaves alone what the author named, kept out, or did not bundle', () => {
+    for (const source of [
+      "new Worker(new URL('./a.js', import.meta.url), {name: 'mine'})\n",
+      'new Worker(/* webpackChunkName: "mine" */ new URL(\'./a.js\', import.meta.url))\n',
+      "new Worker(/* webpackIgnore: true */ new URL('./a.js', import.meta.url))\n",
+      'new Worker(url)\n',
+      "// new Worker(new URL('./a.js', import.meta.url))\n",
+      'const text = "new Worker(new URL(\'./a.js\', import.meta.url))"\n'
+    ]) {
+      expect(named(source)).toBe(source)
+    }
+  })
+
+  it('names in a production build only', () => {
+    const source = "new Worker(new URL('./a.js', import.meta.url))\n"
+    const run = (mode: string) =>
+      loader.call(
+        {mode, rootContext: '/project', resourcePath: '/project/src/page.js'},
+        source
+      )
+
+    expect(run('development')).toBe(source)
+    expect(run('production')).toContain('webpackChunkName: "a.')
   })
 })

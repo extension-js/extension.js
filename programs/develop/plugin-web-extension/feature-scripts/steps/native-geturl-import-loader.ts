@@ -6,6 +6,8 @@
 // ╚══════╝ ╚═════╝╚═╝  ╚═╝╚═╝╚═╝        ╚═╝   ╚══════╝
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
+import {createHash} from 'node:crypto'
+import * as path from 'node:path'
 import {inputOrIdentityMap} from '../../../lib/loader-source-maps'
 
 /**
@@ -242,10 +244,120 @@ export function annotateGetURLDynamicImports(source: string): string {
   return out + source.slice(last)
 }
 
+// The same length as the source, with comments and the insides of strings
+// blanked, so a search reads code only and its offsets fit the source.
+function blankNonCode(source: string): string {
+  const out = source.split('')
+  const n = source.length
+  let prevSignificant = ''
+
+  const blank = (from: number, to: number) => {
+    for (let k = from; k < to && k < n; k++) {
+      if (out[k] !== '\n') out[k] = ' '
+    }
+  }
+
+  for (let i = 0; i < n; ) {
+    const char = source[i]
+    const next = source[i + 1]
+
+    if (char === '/' && (next === '/' || next === '*')) {
+      const end =
+        next === '/' ? source.indexOf('\n', i) : source.indexOf('*/', i + 2)
+      const stop = end === -1 ? n : next === '/' ? end : end + 2
+
+      blank(i, stop)
+      i = stop
+      continue
+    }
+
+    if (char === '"' || char === "'" || char === '`') {
+      const close = skipString(source, i, n)
+
+      blank(i + 1, close)
+      i = close + 1
+      prevSignificant = char
+      continue
+    }
+
+    if (char === '/' && regexCanStart(prevSignificant)) {
+      const close = skipRegex(source, i, n)
+
+      blank(i + 1, close)
+      i = close + 1
+      prevSignificant = '/'
+      continue
+    }
+
+    if (!/\s/.test(char)) prevSignificant = char
+
+    i++
+  }
+
+  return out.join('')
+}
+
+const NEW_WORKER = /\bnew\s+(?:Shared)?Worker\s*\(/g
+const BUNDLED_WORKER = /^\s*new\s+URL\s*\(/
+const WORKER_FILE = /^\s*new\s+URL\s*\(\s*(["'`])([^"'`$]+)\1/
+
+// The bundler orders unnamed worker files by a hash of the absolute path of
+// the file that starts them, so the same project built in another folder
+// swapped their numbers. A name read from project paths alone orders them.
+export function nameBundledWorkers(source: string, fileFromRoot: string) {
+  const code = blankNonCode(source)
+  const insertions: Array<[number, string]> = []
+  let index = 0
+
+  for (const match of code.matchAll(NEW_WORKER)) {
+    const open = match.index + match[0].length - 1
+    const masked = readBalancedArgs(code, open)
+
+    if (masked == null || !BUNDLED_WORKER.test(masked)) continue
+
+    index += 1
+
+    const args = source.slice(open + 1, open + 1 + masked.length)
+    const options = masked.slice(firstArgument(masked).length)
+
+    // The author named it, or kept it out of the bundle.
+    if (
+      /webpackChunkName|webpackIgnore/.test(args) ||
+      /\bname\s*:/.test(options)
+    ) {
+      continue
+    }
+
+    const file = WORKER_FILE.exec(args)?.[2] ?? ''
+    const base =
+      path.posix
+        .basename(file)
+        .replace(/\.[^.]*$/, '')
+        .replace(/[^A-Za-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'worker'
+    const hash = createHash('sha256')
+      .update(`${fileFromRoot}\n${index}`)
+      .digest('hex')
+      .slice(0, 8)
+
+    insertions.push([open + 1, `/* webpackChunkName: "${base}.${hash}" */ `])
+  }
+
+  let out = source
+
+  for (const [at, text] of insertions.reverse()) {
+    out = out.slice(0, at) + text + out.slice(at)
+  }
+
+  return out
+}
+
 export default function nativeGetURLImportLoader(
   this: {
     callback?: (error: Error | null, content: string, map?: unknown) => void
     resourcePath?: string
+    rootContext?: string
+    mode?: string
   },
   source: string,
   inputSourceMap?: unknown
@@ -258,16 +370,32 @@ export default function nativeGetURLImportLoader(
       /runtime\s*\.\s*getURL/.test(source) ||
       MAY_NEED_NATIVE_IMPORT.test(source)
     )
-  const out = untouched ? source : annotateGetURLDynamicImports(source)
+  const kept = untouched ? source : annotateGetURLDynamicImports(source)
+  // A dev session keeps the bundler's own names, which its reload reads.
+  const names =
+    this?.mode === 'production' &&
+    this.resourcePath &&
+    this.rootContext &&
+    source.includes('Worker')
+  const out = names
+    ? nameBundledWorkers(
+        kept,
+        path
+          .relative(String(this.rootContext), String(this.resourcePath))
+          .split(path.sep)
+          .join('/')
+      )
+    : kept
 
   if (typeof this?.callback === 'function') {
-    const map = untouched
-      ? inputSourceMap
-      : inputOrIdentityMap(
-          inputSourceMap,
-          String(this.resourcePath || ''),
-          source
-        )
+    const map =
+      out === source
+        ? inputSourceMap
+        : inputOrIdentityMap(
+            inputSourceMap,
+            String(this.resourcePath || ''),
+            source
+          )
     this.callback(null, out, map)
 
     return undefined
