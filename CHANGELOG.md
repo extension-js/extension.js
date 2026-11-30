@@ -2,6 +2,45 @@
 
 ## Unreleased
 
+## 4.4.2 (November 30, 2026)
+
+<details>
+<summary>Also in 4.4.2 (11)</summary>
+
+- `import url from 'pkg?url'` now resolves a package that has an `exports` map, where it failed with `Package subpath './?url' is not defined`.
+- An import of a file a package's `exports` field hides now says what to do: the name the package exports that file under, query kept, or an alias written for the module type of your `extension.config.js`.
+- `import(url)` with a URL only known at run time stays a native import, in your code and inside packages such as `@ffmpeg/ffmpeg`, where it compiled into a call that always threw "Cannot find module".
+- A service worker that imports from a folder by name, as in ``import(`./locales/${name}.js`)``, builds again with those files inside the worker. Since 4.2.0 it crashed the build.
+- `new Worker(new URL(url, import.meta.url))` with a URL only known at run time builds that URL, in your code and inside packages, so `@ffmpeg/ffmpeg`'s `load({classWorkerURL})` starts its worker. It compiled into a call that always threw "Cannot find module".
+- A JavaScript module imported with `?url` ships with the files it imports beside it, so `@ffmpeg/ffmpeg/worker?url` works as `classWorkerURL`. It shipped alone and failed silently in the browser. When a file cannot be shipped, the build says which.
+- A warning about a file shipped under a content hash names the file as the output holds it.
+- A worker your code starts with `new Worker(new URL('./file', import.meta.url))` gets a file named after it in a production build, such as `sqlite-worker.da2b9732.js`. Two worker files could swap their numbered names when the same project was built in another folder, so a rebuild did not match byte for byte.
+- A build stops when two modules shipped through `?url` each import a different file with the same name, since one would run the other's code.
+- The alias hint for a hidden package file fits the `extension.config.js` you already have: only the lines to add, and every alias of one build in one block.
+- A package file imported with `?url` no longer draws a "file isn't in the output" warning for what it reads beside itself.
+
+</details>
+
+### Fixes
+
+- Stop the build when two ?url modules need different files of one name (#1491) ([05c393899](https://github.com/extension-js/extension.js/commit/05c393899958aa9fdbdc2a72e42540a86519013c))
+- Resolve a package root with a query, say how to reach a hidden file (#1484) ([82599b8f6](https://github.com/extension-js/extension.js/commit/82599b8f665f93497669b1682b42445bdaf8424e))
+
+<details>
+<summary>Other changes (8)</summary>
+
+- Name the final file in a collision error, order alias errors by line (#1495) ([48b4532ff](https://github.com/extension-js/extension.js/commit/48b4532ff1baa780329c881049c1548569eebf35))
+- Name a project worker's file so a rebuild in another folder matches (#1494) ([77e2ffafa](https://github.com/extension-js/extension.js/commit/77e2ffafa9b363ea71a937baa56119cdb95d6581))
+- Read a lock refusal that outlasts the wait as held, not as a fault (#1492) ([6b0b94d5c](https://github.com/extension-js/extension.js/commit/6b0b94d5c0d7be900c9f284078a4aeb830c785e8))
+- Ship what a ?url module imports beside it, count static imports only (#1490) ([568c5cf9d](https://github.com/extension-js/extension.js/commit/568c5cf9da383e66b638107bc48c5282f8c3b977))
+- Warn when a ?url module ships without its imports, name final files (#1489) ([aeda1f0bf](https://github.com/extension-js/extension.js/commit/aeda1f0bfe84c21e91e8019b36142382e9caccae))
+- Time a Windows quit from the Ctrl+C, not from the sender's compile (#1488) ([b798b81d7](https://github.com/extension-js/extension.js/commit/b798b81d798b7bb1be9e53fc0f97eedf44460312))
+- Build a run-time new URL as written, fit the alias hint to the config (#1486) ([e5f8eb33a](https://github.com/extension-js/extension.js/commit/e5f8eb33a4f54d4b1c5deaa36844ec9cadef2a8a))
+- Keep unplaceable imports native, fix the worker panic and alias hint (#1485) ([93cd555fc](https://github.com/extension-js/extension.js/commit/93cd555fcda93bef5d74c49a971de978f72b1346))
+</details>
+
+Validated before publishing: `extension@4.4.2-canary.493.48b4532`, cut from the same commit, built every buildable sample of [extension-js/corpus](https://github.com/extension-js/corpus) on Chrome, Firefox, Edge and Safari, and passed the [extension-js/templates](https://github.com/extension-js/templates) suite ([run](https://github.com/extension-js/extension.js/actions/runs/46473051701)).
+
 ## 4.4.1 (November 29, 2026)
 
 - **Chrome keeps your extension on**: a session on a kept profile no longer ends with the extension turned off, because developer mode is now switched on in the live browser, and the warning names the reason when Chrome itself turned the extension off.
