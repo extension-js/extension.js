@@ -214,6 +214,18 @@ describe('an import of a file the package exports field hides', () => {
     expect(
       text.match(/Only an alias reaches this file too\. The lines for/g)
     ).toHaveLength(1)
+
+    expect(block.indexOf(`'${REQUEST}'`)).toBeLessThan(
+      block.indexOf(`'${other}'`)
+    )
+
+    expect(text.indexOf('Create extension.config.js with:')).toBeLessThan(
+      text.indexOf('Only an alias reaches this file too.')
+    )
+
+    expect(text.indexOf('background.js 1:1')).toBeLessThan(
+      text.indexOf('background.js 2:1')
+    )
   }, 120_000)
 
   it('keeps the query on the name it suggests', async () => {

@@ -340,6 +340,16 @@ describe('a module shipped through ?url that imports files beside it', () => {
     expect(result.text).toContain(
       "'./const.js' would ship as assets/const.js, which holds"
     )
+
+    fs.writeFileSync(
+      path.join(root, 'two/const.js'),
+      'export const N = "one"\n'
+    )
+
+    await build(root)
+    const [shipped] = assets(root).filter((name) => name.startsWith('w.'))
+
+    expect(result.text).toContain(`assets/${shipped} ships as it is, from`)
   }, 120_000)
 
   it('ships one copy when two modules import the same bytes under one name', async () => {
