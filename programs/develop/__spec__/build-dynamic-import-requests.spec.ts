@@ -192,39 +192,46 @@ describe('a file shipped through ?url that reads a sibling at run time', () => {
 describe('a module shipped through ?url that imports files beside it', () => {
   const WORKER =
     'import {NAME} from "./const.js"\nimport "./errors.js"\nself.postMessage(NAME)\n'
+  const assets = (root: string) =>
+    fs.readdirSync(path.join(root, 'dist', 'chrome', 'assets')).sort()
+  const asset = (root: string, name: string) =>
+    fs.readFileSync(path.join(root, 'dist', 'chrome', 'assets', name), 'utf8')
+  const packageJson = JSON.stringify({
+    name: 'workerpkg',
+    version: '1.0.0',
+    type: 'module',
+    exports: {'./worker': './dist/worker.js'}
+  })
 
-  it('names the imports that were not shipped, for a package file', async () => {
+  it('ships what a package worker imports, and what those import', async () => {
     const root = project({
-      'node_modules/workerpkg/package.json': JSON.stringify({
-        name: 'workerpkg',
-        version: '1.0.0',
-        type: 'module',
-        exports: {'./worker': './dist/worker.js'}
-      }),
+      'node_modules/workerpkg/package.json': packageJson,
       'node_modules/workerpkg/dist/worker.js': WORKER,
-      'node_modules/workerpkg/dist/const.js': 'export const NAME = "w"\n',
+      'node_modules/workerpkg/dist/const.js':
+        'export {NAME} from "./deep/name.js"\n',
+      'node_modules/workerpkg/dist/deep/name.js': 'export const NAME = "w"\n',
       'node_modules/workerpkg/dist/errors.js': 'export {}\n',
       'background.js':
         'import url from "workerpkg/worker?url"\nnew Worker(url, {type: "module"})\n'
     })
     const result = await build(root)
-    const [shipped] = fs
-      .readdirSync(path.join(root, 'dist', 'chrome', 'assets'))
-      .filter((file) => file.startsWith('worker.'))
 
     expect(result.errors).toBe(0)
-    expect(result.text).toContain(
-      `Runtime-risk: assets/${shipped} was imported with ?url, which ships that one file as it is. It imports './const.js', './errors.js', and those files aren't in the output.`
+    expect(result.text).not.toContain('ships as it is')
+    expect(assets(root).filter((name) => !name.startsWith('worker.'))).toEqual([
+      'const.js',
+      'deep',
+      'errors.js'
+    ])
+
+    expect(asset(root, 'const.js')).toBe(
+      'export {NAME} from "./deep/name.js"\n'
     )
 
-    expect(result.text).toContain('NOT FOUND assets/const.js')
-    expect(result.text).toContain('NOT FOUND assets/errors.js')
-    expect(result.text).toContain(
-      "new Worker(new URL('<file>', import.meta.url), {type: 'module'})"
-    )
+    expect(asset(root, 'deep/name.js')).toBe('export const NAME = "w"\n')
   }, 120_000)
 
-  it('names the one import of a project file', async () => {
+  it('ships the one import of a project file', async () => {
     const root = project({
       'vendor/helper.js':
         'import {n} from "./dep.js"\nexport const go = () => n\n',
@@ -234,8 +241,73 @@ describe('a module shipped through ?url that imports files beside it', () => {
     })
     const result = await build(root)
 
+    expect(result.text).not.toContain('ships as it is')
+    expect(asset(root, 'dep.js')).toBe('export const n = 1\n')
+  }, 120_000)
+
+  it('leaves an import made in a call alone, as a fallback may never run', async () => {
+    const root = project({
+      'vendor/threaded.js':
+        'export const load = (url) => url ? import(url) : import("./core.js")\n',
+      'vendor/core.js': 'export default 1\n',
+      'background.js':
+        'import url from "./vendor/threaded.js?url"\nconsole.log(url)\n'
+    })
+    const result = await build(root)
+
+    expect(result.text).not.toContain('ships as it is')
+    expect(assets(root)).not.toContain('core.js')
+  }, 120_000)
+
+  it('warns when an import is not on disk', async () => {
+    const root = project({
+      'vendor/helper.js':
+        'import {n} from "./gone.js"\nexport const go = () => n\n',
+      'background.js':
+        'import url from "./vendor/helper.js?url"\nconsole.log(url)\n'
+    })
+    const result = await build(root)
+    const [shipped] = assets(root).filter((name) => name.startsWith('helper.'))
+
     expect(result.text).toContain(
-      "It imports './dep.js', and that file isn't in the output."
+      `Runtime-risk: assets/${shipped} ships as it is, from a ?url import or a new URL(), and imports './gone.js', which the build could not ship beside it: the file is missing, or another file already has that name in the output.`
+    )
+
+    expect(result.text).toContain('NOT FOUND assets/gone.js')
+    expect(result.text).toContain("chrome.runtime.getURL('<path in public>')")
+  }, 120_000)
+
+  it('warns when two modules import different files of one name', async () => {
+    const root = project({
+      'one/a.js': 'import "./const.js"\nexport const a = 1\n',
+      'one/const.js': 'export const ONE = 1\n',
+      'two/b.js': 'import "./const.js"\nexport const b = 2\n',
+      'two/const.js': 'export const TWO = 2\n',
+      'background.js':
+        'import a from "./one/a.js?url"\nimport b from "./two/b.js?url"\nconsole.log(a, b)\n'
+    })
+    const result = await build(root)
+
+    expect(result.text.match(/ships as it is/g)).toHaveLength(1)
+    expect(['export const ONE = 1\n', 'export const TWO = 2\n']).toContain(
+      asset(root, 'const.js')
+    )
+  }, 120_000)
+
+  it('ships them for a module named in new URL() too', async () => {
+    const root = project({
+      'node_modules/workerpkg/package.json': packageJson,
+      'node_modules/workerpkg/dist/worker.js': WORKER,
+      'node_modules/workerpkg/dist/const.js': 'export const NAME = "w"\n',
+      'node_modules/workerpkg/dist/errors.js': 'export {}\n',
+      'background.js':
+        'globalThis.url = new URL("workerpkg/worker", import.meta.url).href\n'
+    })
+    const result = await build(root)
+
+    expect(result.text).not.toContain('ships as it is')
+    expect(assets(root)).toEqual(
+      expect.arrayContaining(['const.js', 'errors.js'])
     )
   }, 120_000)
 
@@ -247,7 +319,7 @@ describe('a module shipped through ?url that imports files beside it', () => {
     })
     const result = await build(root)
 
-    expect(result.text).not.toContain('was imported with ?url')
+    expect(result.text).not.toContain('ships as it is')
   }, 120_000)
 })
 

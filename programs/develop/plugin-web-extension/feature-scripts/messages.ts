@@ -340,14 +340,15 @@ export function urlModuleShippedWithoutImports(
   expectedPaths: readonly string[]
 ) {
   const names = literals.map((literal) => `'${literal}'`).join(', ')
+  const one = literals.length === 1
 
   return [
-    `${assetName} was imported with ${colors.blue('?url')}, which ships that one file as it is. It imports ${names}, and ${literals.length === 1 ? "that file isn't" : "those files aren't"} in the output.`,
+    `${assetName} ships as it is, from a ${colors.blue('?url')} import or a ${colors.blue('new URL()')}, and imports ${names}, which the build could not ship beside it: ${one ? 'the file is' : 'the files are'} missing, or another file already has that name in the output.`,
     ...expectedPaths.map(
       (expected) => `${colors.gray('NOT FOUND')} ${colors.underline(expected)}`
     ),
-    `The module fails to load at runtime, and a worker started from it never runs.`,
-    `To ship a worker with what it imports, name its file in ${colors.blue("new Worker(new URL('<file>', import.meta.url), {type: 'module'})")} and the build bundles it.`
+    `The module fails to load at runtime.`,
+    `Copy the module and the files it imports into ${colors.blue('public/')}, where each keeps its name, and load it with ${colors.blue("chrome.runtime.getURL('<path in public>')")}.`
   ].join('\n')
 }
 
