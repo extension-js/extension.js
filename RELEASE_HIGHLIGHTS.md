@@ -44,7 +44,7 @@
 - `import(url)` with a URL only known at run time stays a native import, in your code and inside packages such as `@ffmpeg/ffmpeg`, where it compiled into a call that always threw "Cannot find module".
 - A service worker that imports from a folder by name, as in ``import(`./locales/${name}.js`)``, builds again with those files inside the worker. Since 4.2.0 it crashed the build.
 - `new Worker(new URL(url, import.meta.url))` with a URL only known at run time builds that URL, in your code and inside packages, so `@ffmpeg/ffmpeg`'s `load({classWorkerURL})` starts its worker. It compiled into a call that always threw "Cannot find module".
-- A JavaScript module imported with `?url` that imports files beside it now draws a build warning naming each missing file. It shipped alone and failed silently in the browser, so a worker started from it never ran.
+- A JavaScript module imported with `?url` ships with the files it imports beside it, so `@ffmpeg/ffmpeg/worker?url` works as `classWorkerURL`. It shipped alone and failed silently in the browser. When a file cannot be shipped, the build says which.
 - A warning about a file shipped under a content hash names the file as the output holds it.
 - The alias hint for a hidden package file fits the `extension.config.js` you already have: only the lines to add, and every alias of one build in one block.
 - A package file imported with `?url` no longer draws a "file isn't in the output" warning for what it reads beside itself.

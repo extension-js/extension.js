@@ -311,6 +311,21 @@ interface HeldWarning {
   source: string
 }
 
+function readFileOrUndefined(file: string): Buffer | undefined {
+  try {
+    return fs.readFileSync(file)
+  } catch {
+    return undefined
+  }
+}
+
+function sameBytes(run: TraceRun, name: string, file: string): boolean {
+  const there = run.compilation.getAsset(name)?.source.buffer()
+  const ours = readFileOrUndefined(file)
+
+  return Boolean(there && ours && there.equals(ours))
+}
+
 function sourceFilenameOf(asset: object | undefined): string {
   const {info} = (asset ?? {}) as {info?: {sourceFilename?: unknown}}
 
@@ -379,7 +394,7 @@ export class TraceRuntimeLoadedFiles {
 
                 this.traceWorkerImportScripts(run, only)
                 this.traceInjectedFilePayloads(run, only)
-                if (!only) this.sayUrlModulesWithoutTheirImports(run)
+                if (!only) this.shipUrlModuleImports(run)
 
                 this.traceFetchedFiles(run, only)
                 this.traceGetURLFiles(run, only)
@@ -574,30 +589,66 @@ export class TraceRuntimeLoadedFiles {
     }
   }
 
-  // `?url` ships one file as it is. A module among them asks the browser for
-  // the files it imports, beside its hashed copy, where none was written.
-  private sayUrlModulesWithoutTheirImports(run: TraceRun) {
-    for (const asset of run.compilation.getAssets()) {
-      if (!/\.m?js$/i.test(asset.name) || !sourceFilenameOf(asset)) continue
+  // `?url` ships one file under a hashed name. A module among them asks the
+  // browser for what it imports beside that copy, so those files ship there too.
+  private shipUrlModuleImports(run: TraceRun) {
+    const context = String(run.compiler.options.context || run.manifestDir)
+    const queue = run.compilation
+      .getAssets()
+      .filter((asset) => /\.m?js$/i.test(asset.name) && sourceFilenameOf(asset))
+      .map((asset) => ({
+        name: unixify(asset.name),
+        file: path.resolve(context, sourceFilenameOf(asset)),
+        text: asset.source.source().toString()
+      }))
+    const seen = new Map(queue.map((entry) => [entry.name, entry.file]))
 
-      const folder = path.posix.dirname(unixify(asset.name))
-      const missing = [
-        ...new Set(
-          extractStaticImportLiterals(asset.source.source().toString())
-        )
-      ].filter(
-        (literal) =>
-          !literal.startsWith('/') &&
-          !run.compilation.getAsset(path.posix.join(folder, literal))
-      )
+    for (let entry = queue.shift(); entry; entry = queue.shift()) {
+      const folder = path.posix.dirname(entry.name)
+      const missing: string[] = []
+
+      // Only an import the module cannot load without: one made in a call is
+      // a fallback the page may never take, as a threaded core's worker has.
+      for (const literal of new Set(
+        extractStaticImportLiterals(entry.text, {calls: false})
+      )) {
+        if (literal.startsWith('/')) continue
+
+        const name = path.posix.join(folder, literal)
+        const file = path.resolve(path.dirname(entry.file), literal)
+
+        if (seen.get(name) === file) continue
+
+        const bytes =
+          name.startsWith('../') || run.hasAsset(name)
+            ? undefined
+            : readFileOrUndefined(file)
+
+        // A file another module already put there is not ours to replace.
+        if (!bytes) {
+          if (!run.hasAsset(name) || !sameBytes(run, name, file)) {
+            missing.push(literal)
+          }
+
+          continue
+        }
+
+        seen.set(name, file)
+        run.emit(name, new sources.RawSource(bytes))
+        run.watch(file)
+
+        if (/\.m?js$/i.test(name)) {
+          queue.push({name, file, text: bytes.toString('utf8')})
+        }
+      }
 
       if (missing.length === 0) continue
 
       run.warn(
         'UrlModuleShippedWithoutImports',
-        asset.name,
+        entry.name,
         messages.urlModuleShippedWithoutImports(
-          asset.name,
+          entry.name,
           missing,
           missing.map((literal) => path.posix.join(folder, literal))
         )
@@ -3303,7 +3354,10 @@ function extractHtmlSubresourceLiterals(html: string): string[] {
 
 // Extract module specifiers a raw (unbundled) ES module resolves against its
 // own URL: static/dynamic imports and re-exports of ./ ../ or /-anchored files.
-function extractStaticImportLiterals(source: string): string[] {
+function extractStaticImportLiterals(
+  source: string,
+  options: {calls: boolean} = {calls: true}
+): string[] {
   const code = blankComments(source)
   const literals: string[] = []
   const isFileSpecifier = (spec: string) =>
@@ -3319,6 +3373,8 @@ function extractStaticImportLiterals(source: string): string[] {
     const spec = unescapeStringBody(match[2])
     if (isFileSpecifier(spec)) literals.push(spec)
   }
+
+  if (!options.calls) return literals
 
   // Literal dynamic import("./x.js") inside the copied module.
   const dynamicRe = /\bimport\s*\(/g
