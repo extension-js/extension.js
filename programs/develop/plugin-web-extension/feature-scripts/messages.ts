@@ -334,6 +334,23 @@ export function staticImportDependencyMissing(
   return lines.join('\n')
 }
 
+export function urlModuleShippedWithoutImports(
+  assetName: string,
+  literals: readonly string[],
+  expectedPaths: readonly string[]
+) {
+  const names = literals.map((literal) => `'${literal}'`).join(', ')
+
+  return [
+    `${assetName} was imported with ${colors.blue('?url')}, which ships that one file as it is. It imports ${names}, and ${literals.length === 1 ? "that file isn't" : "those files aren't"} in the output.`,
+    ...expectedPaths.map(
+      (expected) => `${colors.gray('NOT FOUND')} ${colors.underline(expected)}`
+    ),
+    `The module fails to load at runtime, and a worker started from it never runs.`,
+    `To ship a worker with what it imports, name its file in ${colors.blue("new Worker(new URL('<file>', import.meta.url), {type: 'module'})")} and the build bundles it.`
+  ].join('\n')
+}
+
 export function buildConstantNeverDefined(
   file: string,
   name: string,

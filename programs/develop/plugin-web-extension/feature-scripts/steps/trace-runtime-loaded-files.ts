@@ -304,14 +304,24 @@ interface ApplyContext {
   onWithheld?: () => void
 }
 
+interface HeldWarning {
+  name: string
+  file: string
+  message: string
+  source: string
+}
+
+function sourceFilenameOf(asset: object | undefined): string {
+  const {info} = (asset ?? {}) as {info?: {sourceFilename?: unknown}}
+
+  return String(info?.sourceFilename || '')
+}
+
 // A package file the project imported with `?url` ships as it is, under a
 // hashed name the project hands on. What it reads beside itself is the
 // package's own fallback, which the project's explicit URLs replace.
 function isPackageFileShippedAsBytes(asset: object): boolean {
-  const {info} = asset as {info?: {sourceFilename?: unknown}}
-  const source = String(info?.sourceFilename || '')
-
-  return /(?:^|[\\/])node_modules[\\/]/.test(source)
+  return /(?:^|[\\/])node_modules[\\/]/.test(sourceFilenameOf(asset))
 }
 
 export class TraceRuntimeLoadedFiles {
@@ -338,6 +348,8 @@ export class TraceRuntimeLoadedFiles {
       (compilation) => {
         // SUMMARIZE runs after minification: copied files stay verbatim
         // (classic scripts share globals) and the scan sees final user bundles.
+        const held: TraceRun[] = []
+
         compilation.hooks.processAssets.tapPromise(
           {
             name: TraceRuntimeLoadedFiles.name,
@@ -354,6 +366,8 @@ export class TraceRuntimeLoadedFiles {
               kept,
               this.onScan
             )
+
+            held.push(run)
             // Sources that need the bundler are compiled once per round, then
             // their output is scanned like any other bundle, since a compiled
             // file can itself load further files at runtime.
@@ -365,6 +379,8 @@ export class TraceRuntimeLoadedFiles {
 
                 this.traceWorkerImportScripts(run, only)
                 this.traceInjectedFilePayloads(run, only)
+                if (!only) this.sayUrlModulesWithoutTheirImports(run)
+
                 this.traceFetchedFiles(run, only)
                 this.traceGetURLFiles(run, only)
                 this.keepAuthoredPagePaths(run, only)
@@ -380,6 +396,17 @@ export class TraceRuntimeLoadedFiles {
               forgetBlankedSources()
               kept?.sweep()
             }
+          }
+        )
+
+        // After the content hashes are final, so the names are the output's.
+        compilation.hooks.processAssets.tapPromise(
+          {
+            name: TraceRuntimeLoadedFiles.name,
+            stage: Compilation.PROCESS_ASSETS_STAGE_REPORT
+          },
+          async () => {
+            for (const run of held.splice(0)) run.sayHeldWarnings()
           }
         )
       }
@@ -544,6 +571,37 @@ export class TraceRuntimeLoadedFiles {
       }
 
       pending = next
+    }
+  }
+
+  // `?url` ships one file as it is. A module among them asks the browser for
+  // the files it imports, beside its hashed copy, where none was written.
+  private sayUrlModulesWithoutTheirImports(run: TraceRun) {
+    for (const asset of run.compilation.getAssets()) {
+      if (!/\.m?js$/i.test(asset.name) || !sourceFilenameOf(asset)) continue
+
+      const folder = path.posix.dirname(unixify(asset.name))
+      const missing = [
+        ...new Set(
+          extractStaticImportLiterals(asset.source.source().toString())
+        )
+      ].filter(
+        (literal) =>
+          !literal.startsWith('/') &&
+          !run.compilation.getAsset(path.posix.join(folder, literal))
+      )
+
+      if (missing.length === 0) continue
+
+      run.warn(
+        'UrlModuleShippedWithoutImports',
+        asset.name,
+        messages.urlModuleShippedWithoutImports(
+          asset.name,
+          missing,
+          missing.map((literal) => path.posix.join(folder, literal))
+        )
+      )
     }
   }
 
@@ -2213,8 +2271,35 @@ class TraceRun {
     }
   }
 
+  // A file shipped under a content hash is renamed once the output is final,
+  // so a warning about one waits and is said with the name on disk.
+  readonly heldWarnings: HeldWarning[] = []
+
   warn(name: string, file: string, message: string) {
+    const source = sourceFilenameOf(this.compilation.getAsset(file))
+
+    if (source) {
+      this.heldWarnings.push({name, file, message, source})
+
+      return
+    }
+
     this.compilation.warnings.push(this.report(name, file, message))
+  }
+
+  sayHeldWarnings() {
+    const assets = this.compilation.getAssets()
+
+    for (const held of this.heldWarnings.splice(0)) {
+      const now = this.compilation.getAsset(held.file)
+        ? []
+        : assets.filter((asset) => sourceFilenameOf(asset) === held.source)
+      const file = now.length === 1 ? now[0].name : held.file
+
+      this.compilation.warnings.push(
+        this.report(held.name, file, held.message.split(held.file).join(file))
+      )
+    }
   }
 
   fail(name: string, file: string, message: string) {
