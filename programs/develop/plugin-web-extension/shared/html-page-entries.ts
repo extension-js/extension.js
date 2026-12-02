@@ -10,7 +10,10 @@ import {omitDevOnlyEntries} from '../../lib/special-folders/folders-config'
 import type {DevOptions, FilepathList} from '../../types'
 import {discoverWebAccessiblePages} from '../feature-web-resources/web-resources-lib/declared-pages'
 import {discoverDevtoolsPanelPages} from './discover-devtools-panels'
-import {discoverRuntimeSurfacePages} from './discover-runtime-surfaces'
+import {
+  discoverRuntimeSurfacePages,
+  discoverWebkitOpenedDroppedPages
+} from './discover-runtime-surfaces'
 import {settingsOverridesStartupPages} from './manifest-path-assets'
 import {omitOwnedPages} from './omit-owned-pages'
 
@@ -25,7 +28,8 @@ interface HtmlPageEntriesOptions {
 }
 
 // Every HTML page the build compiles as a page entry, in one place: the
-// manifest's own pages, the pages a script opens at runtime, devtools panels,
+// manifest's own pages, the pages a script opens at runtime (a Safari build
+// included, for a page only a key it drops named), devtools panels,
 // web-accessible pages, startup pages and the pages/ folder. The HTML plugin
 // emits this list and the JS plugin reads the same list to find each page's
 // <script type="module">, so a module script on a page only a script names
@@ -51,6 +55,12 @@ export function htmlPageEntries(options: HtmlPageEntriesOptions): FilepathList {
   return {
     ...forThisMode(
       discoverRuntimeSurfacePages(manifestPath, manifestScripts, manifestHtml)
+    ),
+    ...discoverWebkitOpenedDroppedPages(
+      manifestPath,
+      browser,
+      manifestScripts,
+      manifestHtml
     ),
     ...discoverWebAccessiblePages(manifestPath, browser, projectPath),
     ...ownedPages,

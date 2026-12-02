@@ -413,6 +413,23 @@ describe('TraceRuntimeLoadedFiles pages a WebKit build dropped', () => {
     expect(message).toContain('pages/')
   })
 
+  it('stays silent on safari once the build kept the page a script opens', async () => {
+    const projectDir = createTempProject(files, manifest)
+    const compiled = '<!doctype html><script src="/sidebar/index.js"></script>'
+    const {compilation, emitted} = await runTrace(
+      projectDir,
+      {
+        'background/service_worker.js': background,
+        'sidebar/index.html': compiled,
+        'sidebar/index.js': 'console.log("panel")'
+      },
+      'safari'
+    )
+
+    expect(compilation.warnings).toHaveLength(0)
+    expect(emitted.get('sidebar/index.html')?.source.source()).toBe(compiled)
+  })
+
   it('stays silent on chrome, where the page ships under its key', async () => {
     const projectDir = createTempProject(files, manifest)
     const {compilation} = await runTrace(

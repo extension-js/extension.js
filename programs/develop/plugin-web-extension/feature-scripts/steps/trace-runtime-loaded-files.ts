@@ -1041,8 +1041,8 @@ export class TraceRuntimeLoadedFiles {
   private traceGetURLFiles(run: TraceRun, only?: Set<string>) {
     const manifest = this.manifestOf(run)
     const declaredSurfaces = manifestDeclaredSourcePaths(manifest)
-    // A WebKit build emits no page for a key its filter drops, so a literal
-    // that still opens one names a file Safari cannot find.
+    // A WebKit build emits no page for a key its filter drops unless a script
+    // opens it, so a literal the entry scan missed names a missing file.
     const droppedPages = new Map(
       isWebkitBasedBrowser(String(this.browser))
         ? webkitDroppedSurfacePages(
@@ -1278,7 +1278,8 @@ export class TraceRuntimeLoadedFiles {
           const droppedOwner = droppedPages.get(distRel)
 
           if (droppedOwner) {
-            if (item.kind === 'js') {
+            // A page a script opens keeps compiling; only its key goes.
+            if (item.kind === 'js' && !run.hasAsset(distRel)) {
               run.warn(
                 'WebkitDroppedPageOpened',
                 assetName,

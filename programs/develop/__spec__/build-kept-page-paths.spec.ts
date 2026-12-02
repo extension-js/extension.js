@@ -28,7 +28,7 @@ function project(files: Record<string, string>) {
 async function build(
   root: string,
   mode: 'production' | 'development' = 'production',
-  browser: 'chrome' | 'firefox' = 'chrome'
+  browser: 'chrome' | 'firefox' | 'safari' = 'chrome'
 ) {
   return buildProject(root, {
     browser,
@@ -362,4 +362,59 @@ describe('a pages/ folder page a script names through getURL', () => {
       }, 180_000)
     }
   }
+})
+
+describe('a page only a key Safari drops names', () => {
+  const FILES = {
+    'manifest.json': JSON.stringify({
+      manifest_version: 3,
+      name: 'dropped-page',
+      version: '1.0.0',
+      background: {service_worker: 'background.js'},
+      side_panel: {default_path: 'sidebar/index.html'}
+    }),
+    'background.js': 'console.log("background")\n',
+    'sidebar/index.html':
+      '<!doctype html><html><head><meta charset="utf-8">' +
+      '<link rel="stylesheet" href="./styles.css"></head>' +
+      '<body><p>SIDEBAR_PAGE</p><script src="./scripts.ts"></script></body></html>\n',
+    'sidebar/scripts.ts':
+      "const mark: string = 'RAN_SIDEBAR'\ndocument.title = mark\n",
+    'sidebar/styles.css': 'p { color: red }\n'
+  }
+
+  it('ships with its script and sheet when the background opens it', async () => {
+    const root = project({
+      ...FILES,
+      'background.js':
+        'const url = chrome.runtime.getURL("sidebar/index.html")\n' +
+        'chrome.action.onClicked.addListener(() => chrome.tabs.create({url}))\n'
+    })
+    const summary = (await build(root, 'production', 'safari')) as {
+      warnings?: string[]
+    }
+
+    expect(manifestOf(root, 'safari')).not.toHaveProperty('side_panel')
+
+    const page = read(root, 'sidebar/index.html', 'safari')
+
+    expect(page).toContain('SIDEBAR_PAGE')
+    expect(page).toContain('src="/sidebar/index.js"')
+    expect(page).toContain('href="/sidebar/index.css"')
+    expect(read(root, 'sidebar/index.js', 'safari')).toContain('RAN_SIDEBAR')
+    expect(read(root, 'sidebar/index.css', 'safari')).toContain('color')
+    expect(
+      (summary?.warnings || []).filter((text) =>
+        text.includes('emitted no such page')
+      )
+    ).toEqual([])
+  }, 180_000)
+
+  it('stays out of the build when no script opens it', async () => {
+    const root = project(FILES)
+    await build(root, 'production', 'safari')
+
+    expect(manifestOf(root, 'safari')).not.toHaveProperty('side_panel')
+    expect(fs.existsSync(dist(root, 'sidebar', 'safari'))).toBe(false)
+  }, 180_000)
 })
