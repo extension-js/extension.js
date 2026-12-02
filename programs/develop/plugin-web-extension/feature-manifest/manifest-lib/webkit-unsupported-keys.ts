@@ -118,8 +118,8 @@ function pagePath(value: unknown): string | null {
   return /\.html?$/i.test(clean) ? clean : null
 }
 
-// The pages a dropped key named. The build emits none of them, and the
-// reference that still opens one at runtime is what the tracer warns about.
+// The pages a dropped key named. The build emits only those a script opens,
+// and an open the entry scan could not see is what the tracer warns about.
 export function webkitDroppedSurfacePages(
   manifest: Record<string, unknown> | undefined
 ): WebkitDroppedPage[] {
