@@ -43,7 +43,7 @@ function literalsFrom(
 
 function openedPageLiterals(source: string): string[] {
   return [
-    ...extractGetURLLiterals(source),
+    ...extractGetURLLiterals(source, true),
     ...extractRuntimeSurfaceLiterals(source)
   ]
 }
@@ -86,9 +86,8 @@ export function discoverRuntimeSurfacePages(
   return pages
 }
 
-// Safari drops side_panel, sidebar_action and sandbox, and with them the pages
-// they named. A page the extension's own scripts still open, such as a
-// sidebar opened in a tab, keeps compiling at the path the script asks for.
+// Safari drops side_panel, sidebar_action and sandbox with the pages they
+// named. A page a script still opens keeps compiling at the path it asks for.
 export function discoverWebkitOpenedDroppedPages(
   manifestPath: string,
   browser: DevOptions['browser'],

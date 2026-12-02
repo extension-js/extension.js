@@ -3238,8 +3238,12 @@ function surfaceAddress(
 
 // Extract string-literal getURL arguments. Matching on `runtime.getURL(`
 // keeps user-defined getURL functions out while surviving minification.
-export function extractGetURLLiterals(source: string): string[] {
+export function extractGetURLLiterals(
+  source: string,
+  constants = false
+): string[] {
   const code = blankComments(source)
+  const lookup = constants ? literalLookup(code) : undefined
   const literals: string[] = []
   const callRe = /\bruntime\s*\.\s*getURL\s*\(/g
 
@@ -3251,7 +3255,11 @@ export function extractGetURLLiterals(source: string): string[] {
 
     const [first] = splitTopLevelArgs(args)
     const literal = first == null ? null : pureStringLiteral(first)
+
     if (literal != null) literals.push(literal)
+    else if (lookup && first != null) {
+      literals.push(...(constantStrings(lookup, first, match.index) ?? []))
+    }
   }
 
   return literals

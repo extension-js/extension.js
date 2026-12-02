@@ -410,6 +410,25 @@ describe('a page only a key Safari drops names', () => {
     ).toEqual([])
   }, 180_000)
 
+  it('ships when the path the background opens is held in a constant', async () => {
+    const root = project({
+      ...FILES,
+      'background.js':
+        'const page = "sidebar/index.html"\n' +
+        'chrome.tabs.create({url: chrome.runtime.getURL(page)})\n'
+    })
+    const summary = (await build(root, 'production', 'safari')) as {
+      warnings?: string[]
+    }
+
+    expect(read(root, 'sidebar/index.html', 'safari')).toContain('SIDEBAR_PAGE')
+    expect(
+      (summary?.warnings || []).filter((text) =>
+        text.includes('emitted no such page')
+      )
+    ).toEqual([])
+  }, 180_000)
+
   it('stays out of the build when no script opens it', async () => {
     const root = project(FILES)
     await build(root, 'production', 'safari')
