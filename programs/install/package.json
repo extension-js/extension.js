@@ -54,7 +54,7 @@
     "firefox"
   ],
   "dependencies": {
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^7.1.2",
     "pintor": "0.3.0"
   },
   "devDependencies": {

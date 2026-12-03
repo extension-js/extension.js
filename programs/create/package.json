@@ -77,7 +77,7 @@
   ],
   "dependencies": {
     "axios": "^1.20.0",
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^7.1.2",
     "fflate": "^0.8.3",
     "go-git-it": "^5.1.5",
     "pintor": "0.3.0",
