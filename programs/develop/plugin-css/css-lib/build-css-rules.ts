@@ -208,7 +208,7 @@ export async function buildCssRules(
       if (missingTool) {
         ;(use as Array<Record<string, unknown>>).push({
           loader: resolveDevelopDistFile('preprocessor-passthrough-loader'),
-          options: {install}
+          options: {install, fail: mode === 'production'}
         })
       }
 

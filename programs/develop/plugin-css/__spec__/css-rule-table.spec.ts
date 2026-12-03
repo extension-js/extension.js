@@ -43,7 +43,8 @@ type Item = {loader: string; options?: Record<string, unknown>}
 function expectedRules(
   root: string,
   tools: {postcss?: Item; sass?: Item; less?: Item},
-  browser: Browser = 'chrome'
+  browser: Browser = 'chrome',
+  mode: Mode = 'production'
 ) {
   const manifestPath = path.join(root, 'manifest.json')
   const gecko = browser === 'firefox'
@@ -74,8 +75,9 @@ function expectedRules(
   const guard = {loader: dist('css-parse-guard-loader')}
   const passthrough = {
     loader: dist('preprocessor-passthrough-loader'),
-    // The install command is asked for only when a warning prints.
-    options: {install: expect.any(Function)}
+    // The install command is asked for only when a report prints, and only
+    // a production build fails on it.
+    options: {install: expect.any(Function), fail: mode === 'production'}
   }
   const post = tools.postcss ? [guard, tools.postcss] : []
 
@@ -263,7 +265,9 @@ describe('the rules CssPlugin adds, per language and surface', () => {
   it.each(MODES)('%s, plain CSS: no preprocessor, no PostCSS', async (mode) => {
     const root = makeProject({})
 
-    expect(await configureCss(root, mode)).toEqual(expectedRules(root, {}))
+    expect(await configureCss(root, mode)).toEqual(
+      expectedRules(root, {}, 'chrome', mode)
+    )
   })
 
   it.each(
@@ -291,7 +295,7 @@ describe('the rules CssPlugin adds, per language and surface', () => {
     }
 
     expect(await configureCss(root, mode)).toEqual(
-      expectedRules(root, {postcss})
+      expectedRules(root, {postcss}, 'chrome', mode)
     )
   })
 

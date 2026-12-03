@@ -351,6 +351,36 @@ describe('JsFrameworksPlugin SWC rules', () => {
   })
 })
 
+describe('JsFrameworksPlugin and a framework that is not installed', () => {
+  const missingRules = (compiler: Awaited<ReturnType<typeof configure>>) =>
+    rulesOf(compiler)
+      .filter((rule) =>
+        JSON.stringify(rule.use ?? '').includes('missing-framework-loader')
+      )
+      .map((rule) => String(rule.test))
+
+  it('hands .svelte and .vue files to the rule that names the package', async () => {
+    const root = makeProject({'manifest.json': MANIFEST})
+
+    expect(missingRules(await configure(root))).toEqual([
+      String(/\.svelte$/),
+      String(/\.vue$/)
+    ])
+  })
+
+  it('leaves an installed framework and a rule the user wrote alone', async () => {
+    const root = makeProject({
+      'package.json': {dependencies: {svelte: '99.0.0'}},
+      'manifest.json': MANIFEST
+    })
+    const compiler = await configure(root, {
+      rules: [{test: /\.vue$/, loader: fromDevelop.resolve('vue-loader')}]
+    })
+
+    expect(missingRules(compiler)).toEqual([])
+  })
+})
+
 describe('JsFrameworksPlugin and user rules', () => {
   it('merges into the vue-loader rule the user already configured instead of adding a second', async () => {
     const root = vueProject()

@@ -25,6 +25,21 @@ export function vueTwoSingleFileComponent(version: string, files: string[]) {
   )
 }
 
+export function frameworkNotInstalled(
+  resourcePath: string,
+  framework: 'svelte' | 'vue',
+  install: string
+) {
+  const name = framework === 'svelte' ? 'Svelte' : 'Vue'
+
+  return [
+    `This ${name} file was not compiled.`,
+    `${colors.gray('PATH')} ${colors.underline(resourcePath)}`,
+    `The ${colors.blue(framework)} package isn't installed in this project.`,
+    `Install it to build this file: ${colors.blue(install)}`
+  ].join('\n')
+}
+
 export function creatingTSConfig() {
   return `${prefix('info')} Creating a default tsconfig.json…`
 }

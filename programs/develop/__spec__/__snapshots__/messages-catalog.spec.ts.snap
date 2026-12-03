@@ -250,6 +250,7 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "postCssConfigPluginsShape: function(2)",
     "postCssConfigUnreadable: function(2)",
     "postCssPluginNotResolved: function(3)",
+    "preprocessorMissing: function(3)",
     "preprocessorShippedUncompiled: function(3)",
     "stylesheetRuleTypeReplaced: function(2)",
     "tailwindNotInstalled: function(2)",
@@ -258,6 +259,7 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
   ],
   "plugin-js-frameworks/js-frameworks-lib/messages.ts": [
     "creatingTSConfig: function(0)",
+    "frameworkNotInstalled: function(3)",
     "isUsingCustomLoader: function(1)",
     "isUsingIntegration: function(1)",
     "jsFrameworksBabelConfig: function(1)",

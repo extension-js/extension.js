@@ -9,10 +9,15 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type {Compiler, RuleSetRule, SwcLoaderOptions} from '@rspack/core'
+import {resolveDevelopDistFile} from '../lib/develop-context'
+import {usesSvelte, usesVue} from '../lib/framework-detect'
 import {readManifest} from '../lib/manifest/source-manifest'
 import {filterKeysForThisBrowser} from '../lib/manifest-utils'
 import {debugLine, isDebug} from '../lib/messaging'
-import {ensureOptionalPackageResolved} from '../lib/optional-deps-resolver'
+import {
+  ensureOptionalPackageResolved,
+  formatInstallHint
+} from '../lib/optional-deps-resolver'
 import {toResourceKey} from '../lib/resource-path'
 import {NOT_RAW_RESOURCE_QUERY, RAW_RESOURCE_QUERY} from '../lib/resource-query'
 import {setupInOrder} from '../lib/setup-in-order'
@@ -443,6 +448,34 @@ export class JsFrameworksPlugin {
       ? [...compiler.options.module.rules]
       : []
 
+    // A component file whose framework is not installed fails naming the
+    // package, where the script parser would only report its first "<".
+    const missingFrameworkRules = (['svelte', 'vue'] as const)
+      .filter(
+        (framework) =>
+          !(framework === 'svelte' ? usesSvelte : usesVue)(projectPath) &&
+          !existingRules.some(
+            (rule) =>
+              !!rule &&
+              typeof rule === 'object' &&
+              rule.test instanceof RegExp &&
+              rule.test.test(`component.${framework}`)
+          )
+      )
+      .map((framework) => ({
+        test: new RegExp(`\\.${framework}$`),
+        type: 'javascript/auto',
+        use: [
+          {
+            loader: resolveDevelopDistFile('missing-framework-loader'),
+            options: {
+              framework,
+              install: () => formatInstallHint(projectPath, [framework])
+            }
+          }
+        ]
+      }))
+
     let vueLoadersToAdd = maybeInstallVue?.loaders || []
 
     if (maybeInstallVue?.loaders?.length) {
@@ -657,6 +690,7 @@ export class JsFrameworksPlugin {
       // Solid's compiler sees the JSX before swc gets the plain output.
       ...(maybeInstallSolid?.loaders || []),
       ...(maybeInstallSvelte?.loaders || []),
+      ...missingFrameworkRules,
       ...(babelRules as RuleSetRule[]),
       ...existingRules
     ].filter(Boolean)

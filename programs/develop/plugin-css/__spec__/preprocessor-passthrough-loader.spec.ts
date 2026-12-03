@@ -7,21 +7,29 @@ import preprocessorPassthroughLoader from '../preprocessor-passthrough-loader'
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-9;]*m/g
 
-function run(resourcePath: string, source: string, rootContext?: string) {
+function run(
+  resourcePath: string,
+  source: string,
+  rootContext?: string,
+  fail?: boolean
+) {
   const warnings: Error[] = []
+  const errors: Error[] = []
   const result = preprocessorPassthroughLoader.call(
     {
       resourcePath,
       rootContext,
       getOptions: () => ({
-        install: (tool: 'sass' | 'less') => `pnpm add -D ${tool}`
+        install: (tool: 'sass' | 'less') => `pnpm add -D ${tool}`,
+        fail
       }),
-      emitWarning: (w: Error) => warnings.push(w)
+      emitWarning: (w: Error) => warnings.push(w),
+      _compilation: {errors}
     } as unknown as ThisParameterType<typeof preprocessorPassthroughLoader>,
     source
   )
 
-  return {result, warnings}
+  return {result, warnings, errors}
 }
 
 describe('preprocessor-passthrough-loader', () => {
@@ -59,6 +67,36 @@ describe('preprocessor-passthrough-loader', () => {
     expect(result).toBe('.a\n  color: red')
     expect(warnings.length).toBe(1)
     expect(String(warnings[0])).toMatch(/The sass package isn't installed/)
+  })
+
+  it('fails a production build with the package to install', () => {
+    for (const [file, tool] of [
+      ['/project/popup/styles.scss', 'sass'],
+      ['/project/popup/styles.less', 'less']
+    ]) {
+      const {warnings, errors} = run(
+        file,
+        '.a { color: red; }',
+        '/project',
+        true
+      )
+      const lines = errors[0].message.replace(ANSI, '').split('\n')
+
+      expect(warnings).toEqual([])
+      expect(errors.length).toBe(1)
+      expect(errors[0].name).toBe('CssPreprocessorMissing')
+      expect(lines[1]).toBe(
+        `PATH popup/styles.${tool === 'sass' ? 'scss' : 'less'}`
+      )
+
+      expect(lines[2]).toBe(
+        `The ${tool} package isn't installed in this project.`
+      )
+
+      expect(lines.at(-1)).toBe(
+        `Install it to build this file: pnpm add -D ${tool}`
+      )
+    }
   })
 
   it('ships LESS verbatim with an install-less warning', () => {

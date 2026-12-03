@@ -84,6 +84,7 @@ export class CssPlugin {
 
   // Setup failures found while building the rules, said once per compiler.
   private readonly setupWarnings: string[] = []
+  private readonly setupErrors: string[] = []
 
   // The compiler's one reader of the PostCSS config, kept to read it again.
   private postCss: PostCssCompilerReader | undefined
@@ -122,9 +123,9 @@ export class CssPlugin {
 
     // A reading that repeats what the one before it said adds nothing, in
     // this compiler or in the one a dev session opened before it.
-    this.postCss = postCssReaderForOneCompiler((message) => {
+    this.postCss = postCssReaderForOneCompiler((message, fail) => {
       reportStyleDiagnostic(projectPath, message, (told) =>
-        this.setupWarnings.push(told)
+        (fail ? this.setupErrors : this.setupWarnings).push(told)
       )
     })
 
@@ -582,6 +583,13 @@ export class CssPlugin {
         // that the session needs a restart.
         warning.name = 'CssSetupNotApplied'
         c.warnings.push(warning)
+      }
+
+      for (const message of this.setupErrors.splice(0)) {
+        const error = new compiler.rspack.WebpackError(message)
+
+        error.name = 'CssSetupToolMissing'
+        c.errors.push(error)
       }
     })
   }
