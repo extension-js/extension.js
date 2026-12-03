@@ -38,14 +38,30 @@ function stub(bin, name, body) {
   })
 }
 
+// The jobs of canary run 47182016484, as `gh api` prints them for the step.
+const GREEN_CANARY_RUN = [
+  'skipped\tcorpus-target',
+  'skipped\tcorpus-gate',
+  'skipped\ttemplates-gate',
+  'success\tpublish',
+  'success\tcorpus-published / gate',
+  'success\tcorpus-published / safari',
+  'success\ttemplates-published / setup',
+  'success\ttemplates-published / build-safari',
+  'success\ttemplates-published / e2e-firefox',
+  'success\ttemplates-published / CI passed'
+]
+
 // npm, gh, git and sleep are stand-ins that read a state folder: the canary
-// shows up on npm at the call numbered `appearsAt` (0 for never), and the
-// dispatched run answers `runState` once `gh run list` names it.
+// shows up on npm at the call numbered `appearsAt` (0 for never), the
+// dispatched run answers `runState` once `gh run list` names it, and
+// `gh api` prints `jobs` for the run it is asked about.
 function findCanary({
   appearsAt = 1,
   runId = '77',
   runState = 'in_progress ',
-  skip = 'false'
+  skip = 'false',
+  jobs = /** @type {string[]} */ ([])
 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-gates-'))
   const bin = path.join(dir, 'bin')
@@ -55,6 +71,7 @@ function findCanary({
   fs.writeFileSync(output, '')
   fs.writeFileSync(path.join(dir, 'calls'), '0')
   fs.writeFileSync(path.join(dir, 'gh.log'), '')
+  fs.writeFileSync(path.join(dir, 'jobs'), jobs.map((l) => `${l}\n`).join(''))
   stub(bin, 'git', 'exit 0')
   stub(bin, 'sleep', 'exit 0')
   stub(
@@ -75,7 +92,8 @@ fi`
 case "$1 $2" in
   "run list") printf '%s' "${runId}" ;;
   "run view") printf '%s' "${runState}" ;;
-esac`
+esac
+if [ "$1" = "api" ]; then cat "${dir}/jobs"; fi`
   )
 
   const script = path.join(dir, 'find.sh')
@@ -112,7 +130,71 @@ test('reads the canary of the commit when npm already has it, and dispatches not
 
   assert.equal(result.status, 0, result.stderr)
   assert.equal(result.outputs, `canary=${CANARY}`)
-  assert.equal(result.log, '')
+  assert.doesNotMatch(result.log, /workflow run/)
+  assert.match(result.stdout, /The gates run against/)
+})
+
+test('a canary run that read the corpus and the templates green stands for the gates', () => {
+  const result = findCanary({appearsAt: 1, jobs: GREEN_CANARY_RUN})
+
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(
+    result.outputs,
+    [
+      `canary=${CANARY}`,
+      'proved=true',
+      'proof=https://github.com/o/r/actions/runs/77'
+    ].join('\n')
+  )
+
+  assert.doesNotMatch(result.log, /workflow run/)
+  assert.match(
+    result.log,
+    new RegExp(`run list .*--commit ${SHA} --status success`)
+  )
+
+  assert.match(result.log, /api repos\/o\/r\/actions\/runs\/77\/jobs/)
+})
+
+test('the gates run when the canary run proves less than they would', () => {
+  const without = (name) =>
+    GREEN_CANARY_RUN.filter((line) => !line.endsWith(`\t${name}`))
+  const failed = (name) =>
+    GREEN_CANARY_RUN.map((line) =>
+      line.endsWith(`\t${name}`) ? `failure\t${name}` : line
+    )
+  const unproved = {
+    'no reading after the publish': ['success\tpublish'],
+    'no Safari reading, as on a next or stable run': without(
+      'corpus-published / safari'
+    ),
+    'no templates verdict': without('templates-published / CI passed'),
+    'a failed templates job': failed('templates-published / e2e-firefox'),
+    'a cancelled corpus job': GREEN_CANARY_RUN.map((line) =>
+      line.replace(
+        'success\tcorpus-published / gate',
+        'cancelled\tcorpus-published / gate'
+      )
+    ),
+    'a publish that did not succeed': failed('publish'),
+    'no run of the commit at all': []
+  }
+
+  for (const [name, jobs] of Object.entries(unproved)) {
+    const result = findCanary({appearsAt: 1, jobs})
+
+    assert.equal(result.status, 0, `${name}: ${result.stderr}`)
+    assert.equal(result.outputs, `canary=${CANARY}`, name)
+  }
+})
+
+test('a canary this run had to cut is never taken as proof', () => {
+  // It is cut with readings off, and its run is not looked up for jobs.
+  const result = findCanary({appearsAt: 4, jobs: GREEN_CANARY_RUN})
+
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.outputs, `canary=${CANARY}`)
+  assert.doesNotMatch(result.log, /api repos/)
 })
 
 test('cuts the canary itself when npm has none, and waits for it', () => {
@@ -180,10 +262,21 @@ test('a stable publishes only after both gates, and both read the same canary', 
     /needs\.corpus-gate\.result == 'success' && needs\.templates-gate\.result == 'success'/
   )
 
+  assert.match(publish.if, /needs\.corpus-target\.outputs\.proved == 'true'/)
+
   for (const id of ['corpus-gate', 'templates-gate']) {
     assert.equal(
       job(release, id).with['cli-version'],
       expr('needs.corpus-target.outputs.canary'),
+      id
+    )
+
+    // A gate is skipped only on the proof the target job found.
+    assert.equal(
+      job(release, id).if,
+      expr(
+        "needs.corpus-target.outputs.canary != '' && needs.corpus-target.outputs.proved != 'true'"
+      ),
       id
     )
   }
