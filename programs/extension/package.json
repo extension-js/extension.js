@@ -119,7 +119,7 @@
     "unique-names-generator": "^4.7.1",
     "vivaldi-location2": "2.1.1",
     "waterfox-location": "2.1.1",
-    "ws": "^8.20.1",
+    "ws": "^8.23.0",
     "wsl-support": "0.1.0",
     "yandex-location": "2.1.1",
     "zen-location": "1.0.0"
