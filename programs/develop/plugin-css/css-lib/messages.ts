@@ -46,8 +46,19 @@ export function missingSassDependency(install: string) {
 export function postCssPluginNotResolved(
   pluginName: string,
   projectPath: string,
-  install: string
+  install: string,
+  fail = false
 ) {
+  // A production build stops on it, so nothing was skipped to keep going.
+  if (fail) {
+    return [
+      `Couldn't resolve the PostCSS plugin ${colors.blue(pluginName)}.`,
+      'The styles it generates would be missing from the output.',
+      `${colors.gray('PATH')} ${colors.underline(projectPath)}`,
+      `Install it in your project: ${colors.blue(install)}`
+    ].join('\n')
+  }
+
   return [
     `${prefix('warn')} Couldn't resolve the PostCSS plugin ${colors.blue(pluginName)}.`,
     'The plugin was skipped so the build can continue.',
@@ -95,6 +106,22 @@ export function preprocessorShippedUncompiled(
   ].join('\n')
 }
 
+export function preprocessorMissing(
+  resourcePath: string,
+  tool: 'sass' | 'less',
+  install: string
+) {
+  const language = tool === 'sass' ? 'Sass/SCSS' : 'Less'
+
+  return [
+    `This ${language} file was not compiled.`,
+    `${colors.gray('PATH')} ${colors.underline(resourcePath)}`,
+    `The ${colors.blue(tool)} package isn't installed in this project.`,
+    `Shipping the raw ${language} source would leave those surfaces unstyled.`,
+    `Install it to build this file: ${colors.blue(install)}`
+  ].join('\n')
+}
+
 function reasonOf(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
@@ -114,7 +141,20 @@ export function tailwindSetupFailed(
 }
 
 // `fix` is the command that puts the plugin in the project.
-export function tailwindNotInstalled(projectPath: string, fix: string) {
+export function tailwindNotInstalled(
+  projectPath: string,
+  fix: string,
+  fail = false
+) {
+  if (fail) {
+    return [
+      `Couldn't find the Tailwind PostCSS plugin in this project.`,
+      `${colors.gray('PATH')} ${colors.underline(projectPath)}`,
+      'Tailwind classes would be missing from the output CSS.',
+      `Install it in your project: ${colors.blue(fix)}`
+    ].join('\n')
+  }
+
   return [
     `${prefix('warn')} Couldn't find the Tailwind PostCSS plugin in this project, so the build ran without it.`,
     `${colors.gray('PATH')} ${colors.underline(projectPath)}`,

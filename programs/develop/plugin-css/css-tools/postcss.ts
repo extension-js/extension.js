@@ -993,7 +993,7 @@ function withSetupFilesWatched(
 // One compiler builds 24 style rules from one config. Its reader loads the
 // config once per project and mode, and a new compiler starts a new reader.
 export function postCssReaderForOneCompiler(
-  warn?: (message: string) => void
+  warn?: (message: string, fail?: boolean) => void
 ): PostCssCompilerReader {
   const read = new Map<
     string,
@@ -1082,10 +1082,17 @@ export async function maybeUsePostCss(
   let fileConfigObject: AnyModule
   // Inside a compiler a finding goes onto the build it belongs to. A caller
   // with no build to put it on prints it.
-  const report = (message: string, print?: (message: string) => void) =>
+  const report = (
+    message: string,
+    print?: (message: string) => void,
+    fail?: boolean
+  ) =>
     opts.warn
-      ? opts.warn(message)
+      ? opts.warn(message, fail)
       : reportStyleDiagnostic(projectPath, message, print)
+  // A production build fails on Tailwind the project names and lacks: its
+  // output would ship without the styles Tailwind writes.
+  const failOnMissing = opts.mode === 'production'
 
   if (foundPostCssConfig && !packageJsonConfigWins) {
     try {
@@ -1343,8 +1350,10 @@ export async function maybeUsePostCss(
       opts.warn?.(
         messages.tailwindNotInstalled(
           projectPath,
-          tailwindInstallFix(projectPath, declaredTailwindMajor)
-        )
+          tailwindInstallFix(projectPath, declaredTailwindMajor),
+          failOnMissing
+        ),
+        failOnMissing
       )
     }
   }
@@ -1392,13 +1401,19 @@ export async function maybeUsePostCss(
       // Said above, with the command that installs it.
       if (tailwindMissing && TAILWIND_PLUGIN_IDS.includes(pluginName)) continue
 
+      // Tailwind writes the sheet's rules, so a build without it ships
+      // unstyled. Any other plugin only refines rules that still ship.
+      const fail = failOnMissing && TAILWIND_PLUGIN_IDS.includes(pluginName)
+
       report(
         messages.postCssPluginNotResolved(
           pluginName,
           projectPath,
-          formatInstallHint(projectPath, [pluginName])
+          formatInstallHint(projectPath, [pluginName]),
+          fail
         ),
-        console.error
+        console.error,
+        fail
       )
     }
 

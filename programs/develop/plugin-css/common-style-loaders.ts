@@ -24,7 +24,7 @@ export interface StyleLoaderOptions {
   loaderOptions?: Record<string, unknown>
   postCss?: PostCssRuleReader
   // Hears a setup failure the build survives, to say it once per compiler.
-  warn?: (message: string) => void
+  warn?: (message: string, fail?: boolean) => void
   // Runs on what the preprocessor wrote, ahead of PostCSS.
   afterPreprocessor?: {loader: string; options?: Record<string, unknown>}
 }

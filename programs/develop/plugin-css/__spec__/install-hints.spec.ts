@@ -76,7 +76,8 @@ describe.each([
           resourcePath: path.join(root, file),
           rootContext: root,
           getOptions: () => passthrough?.options ?? {install: () => ''},
-          emitWarning: (warning: Error) => warnings.push(warning)
+          emitWarning: (warning: Error) => warnings.push(warning),
+          emitError: (error: Error) => warnings.push(error)
         },
         ''
       )
