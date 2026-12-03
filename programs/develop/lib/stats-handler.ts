@@ -162,11 +162,28 @@ export function humanizeCaseMismatchBlocks(
 const MESSAGE_HEAD_PATTERN = /^[⚠×]\s/
 const LEADING_SPACE_PATTERN = new RegExp(`^((?:${ANSI_PATTERN.source})*)\\s+`)
 
+// The glyph and severity word a report of ours opens with, which the header
+// above it already gave.
+const PAINT = `(?:${ANSI_PATTERN.source})*`
+const OWN_SEVERITY = `${PAINT}⏵⏵⏵${PAINT}(?: (?:Warning|Error):)? `
+const HEAD_SEVERITY_PATTERN = new RegExp(`([⚠×]${PAINT}\\s)${OWN_SEVERITY}`)
+
 function messageOfHead(line: string): string {
   return line
     .slice(line.indexOf(' in ') + ' in '.length)
     .replace(LEADING_SPACE_PATTERN, '$1')
+    .replace(HEAD_SEVERITY_PATTERN, '$1')
 }
+
+// The bundler heads a loader's report with the loader's absolute path, which
+// names a folder inside the installed package and nothing in the project.
+const LOADER_HEAD_PATTERN =
+  /^\s*[⚠×]\s+Module (?:Warning|Error) \(from [^\n]*\):\s*$/
+// The first line of that report: its gutter, then the glyph and severity
+// word the header above it already gave.
+const REPORT_HEAD_PATTERN = new RegExp(
+  `^\\s*${PAINT}│${PAINT} ?(?:${OWN_SEVERITY})?`
+)
 
 // The bundler's ERROR/WARNING head lines become standard-anatomy headers; the
 // diagnostic body under them keeps its code frames and squiggles verbatim.
@@ -174,9 +191,22 @@ export function wrapStatsBlocks(raw: string): string {
   const lines = String(raw || '').split('\n')
   const wrapped: string[] = []
   let inBlock = false
+  let loaderHead = ''
 
   for (const line of lines) {
     const plain = line.replace(ANSI_PATTERN, '')
+
+    if (inBlock && LOADER_HEAD_PATTERN.test(plain)) {
+      loaderHead = line.slice(0, line.indexOf('Module '))
+      continue
+    }
+
+    if (loaderHead) {
+      wrapped.push(`  ${loaderHead}${line.replace(REPORT_HEAD_PATTERN, '')}`)
+      loaderHead = ''
+      continue
+    }
+
     const errorHead = /^ERROR(?: in (.+))?$/.exec(plain)
     const warningHead = /^WARNING(?: in (.+))?$/.exec(plain)
 

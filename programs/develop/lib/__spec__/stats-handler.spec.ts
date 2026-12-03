@@ -44,6 +44,60 @@ describe('wrapStatsBlocks', () => {
     expect(lines[1]).toBe('    × Unexpected token')
   })
 
+  it('reads a loader report without the path of the loader that sent it', () => {
+    const raw = [
+      'WARNING in ./src/content/styles.css',
+      '  ⚠ Module Warning (from /pkg/dist/dead-css-url-loader.mjs??ruleSet[1].rules[14].use[0]):',
+      '  │ ⏵⏵⏵ Warning: An @import is still in this sheet.',
+      '  │ PATH content/styles.css',
+      '',
+      'ERROR in ./src/App.vue',
+      '  × Module Error (from /pkg/dist/some-loader.mjs):',
+      '  │ This file was not compiled.'
+    ].join('\n')
+
+    expect(plain(wrapStatsBlocks(raw)).split('\n')).toEqual([
+      '⏵⏵⏵ Build warning in ./src/content/styles.css.',
+      '    ⚠ An @import is still in this sheet.',
+      '    │ PATH content/styles.css',
+      '',
+      '⏵⏵⏵ Build error in ./src/App.vue.',
+      '    × This file was not compiled.'
+    ])
+  })
+
+  it('says the severity of a report with no file once', () => {
+    const raw = [
+      "WARNING in ⚠ ⏵⏵⏵ Warning: Couldn't resolve the PostCSS plugin x.",
+      '  │ The plugin was skipped so the build can continue.'
+    ].join('\n')
+
+    expect(plain(wrapStatsBlocks(raw)).split('\n')).toEqual([
+      '⏵⏵⏵ Build warning.',
+      "    ⚠ Couldn't resolve the PostCSS plugin x.",
+      '    │ The plugin was skipped so the build can continue.'
+    ])
+  })
+
+  it('reads both the same way when the terminal takes color', () => {
+    const paint = (text: string) => `\u001b[93m${text}\u001b[39m`
+    const raw = [
+      `WARNING in ${paint('⚠')} ${paint('⏵⏵⏵')} Skipped a plugin.`,
+      '',
+      'WARNING in ./a.css',
+      `  ${paint('⚠')} Module Warning (from /pkg/dist/a-loader.mjs):`,
+      `  ${paint('│')} ${paint('⏵⏵⏵')} An @import is still here.`
+    ].join('\n')
+
+    expect(plain(wrapStatsBlocks(raw)).split('\n')).toEqual([
+      '⏵⏵⏵ Build warning.',
+      '    ⚠ Skipped a plugin.',
+      '',
+      '⏵⏵⏵ Build warning in ./a.css.',
+      '    ⚠ An @import is still here.'
+    ])
+  })
+
   it('wraps each block of a multi-error output separately', () => {
     const raw = [
       'ERROR in ./src/a.ts',
