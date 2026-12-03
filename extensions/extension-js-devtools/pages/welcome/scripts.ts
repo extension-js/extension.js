@@ -162,33 +162,60 @@ function renderWelcome(root: HTMLElement) {
   page.append(header, title, description, renderFooter())
   root.replaceChildren(page)
 
-  findExtension()
-    .then(async (extension) => {
-      name.textContent = extension.name || DEFAULT_NAME
-      status.title = [
-        `• Name: ${extension.name}`,
-        `• ID: ${extension.id}`,
-        `• Version: ${extension.version}`
-      ].join('\n')
+  let painting = 0
 
-      description.textContent = extension.description || DEFAULT_DESCRIPTION
-      icon.alt = `${extension.name || 'User extension'} icon`
+  const paint = () => {
+    const turn = ++painting
 
-      const userIconUrl = largestIconUrl(extension)
-      if (!userIconUrl) return
+    findExtension()
+      .then(async (extension) => {
+        if (turn !== painting) return
 
-      if (isFirefox && !userIconUrl.startsWith('data:')) {
-        const dataUrl = await resolveIconInBackground(userIconUrl)
-        if (dataUrl && !iconFailed) icon.src = dataUrl
+        name.textContent = extension.name || DEFAULT_NAME
+        status.title = [
+          `• Name: ${extension.name}`,
+          `• ID: ${extension.id}`,
+          `• Version: ${extension.version}`
+        ].join('\n')
 
-        return
-      }
+        description.textContent = extension.description || DEFAULT_DESCRIPTION
+        icon.alt = `${extension.name || 'User extension'} icon`
 
-      if (!iconFailed) icon.src = userIconUrl
-    })
-    .catch(() => {
-      // Ignore
-    })
+        iconFailed = false
+        const userIconUrl = largestIconUrl(extension)
+
+        if (!userIconUrl) {
+          icon.src = logo
+
+          return
+        }
+
+        if (isFirefox && !userIconUrl.startsWith('data:')) {
+          const dataUrl = await resolveIconInBackground(userIconUrl)
+          if (turn !== painting) return
+
+          icon.src = dataUrl || logo
+
+          return
+        }
+
+        icon.src = userIconUrl
+      })
+      .catch(() => {})
+  }
+
+  paint()
+
+  const management = chrome.management
+
+  for (const event of [
+    management?.onInstalled,
+    management?.onEnabled,
+    management?.onDisabled,
+    management?.onUninstalled
+  ]) {
+    event?.addListener(paint)
+  }
 }
 
 const rootElement = document.getElementById('root')
