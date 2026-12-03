@@ -79,7 +79,20 @@ function resolveRange(currentVersion, fromRef, toRef) {
 
 // Commit collection
 
-/** @returns {{full: string, short: string, subject: string}[]} */
+const RECORD = '\x1e'
+
+/** @typedef {{path: string, before: any, after: any}} Manifest */
+/** @typedef {{full: string, short: string, subject: string, files?: string[], manifests?: Manifest[]}} Commit */
+
+function readJsonAt(ref, file) {
+  try {
+    return JSON.parse(git(['show', `${ref}:${file}`]))
+  } catch {
+    return null
+  }
+}
+
+/** @returns {Commit[]} */
 function getCommits(range) {
   const output = gitOrEmpty([
     'log',
@@ -88,100 +101,179 @@ function getCommits(range) {
     '-E',
     '--invert-grep',
     ...RELEASE_MACHINERY_GREP,
-    '--pretty=format:%H\t%h\t%s'
+    '--name-only',
+    `--pretty=format:${RECORD}%H\t%h\t%s`
   ])
 
   if (!output) return []
 
   return output
-    .split('\n')
-    .map((line) => {
-      const [full, short, ...subjectParts] = line.split('\t')
+    .split(RECORD)
+    .map((record) => {
+      const [head = '', ...rest] = record.split('\n')
+      const [full, short, ...subjectParts] = head.split('\t')
+      const files = rest.map((line) => line.trim()).filter(Boolean)
+      const manifests = files.filter(isPublishedManifest).map((file) => ({
+        path: file,
+        before: readJsonAt(`${full}^`, file),
+        after: readJsonAt(full, file)
+      }))
 
-      return {full, short, subject: subjectParts.join('\t').trim()}
+      return {
+        full,
+        short,
+        subject: subjectParts.join('\t').trim(),
+        files,
+        manifests
+      }
     })
     .filter((commit) => commit.short && commit.subject)
 }
 
-function matchesAny(subject, patterns) {
-  return patterns.some((pattern) => pattern.test(subject))
+// What reaches a user
+
+// The four npm packages, and the two extensions built into extension-develop.
+const SHIPPED_ROOTS = [
+  'programs/extension/',
+  'programs/develop/',
+  'programs/create/',
+  'programs/install/',
+  'extensions/extension-js-devtools/',
+  'extensions/extension-js-theme/'
+]
+
+const NOT_SHIPPED = [
+  /(^|\/)__spec__\//,
+  /(^|\/)__fixtures__\//,
+  /(^|\/)fixtures\//,
+  /\.(spec|test)\.[cm]?[jt]sx?$/,
+  /(^|\/)vitest\.config\.[cm]?[jt]s$/,
+  /(^|\/)rslib\.config\.[cm]?[jt]s$/,
+  /(^|\/)tsconfig[^/]*\.json$/,
+  /(^|\/)turbo\.json$/,
+  /(^|\/)package\.json$/,
+  /\.md$/
+]
+
+// The contract files are copied into extension-develop as they are.
+const SHIPPED_ANYWAY = /^programs\/extension\/__spec__\/contract\/.+(?<!\.ts)$/
+
+const DEPENDENCY_FIELDS = [
+  'dependencies',
+  'optionalDependencies',
+  'peerDependencies'
+]
+
+const SURFACE_FIELDS = ['bin', 'exports', 'main', 'types', 'files', 'engines']
+
+function isPublishedManifest(file) {
+  return /^programs\/(extension|develop|create|install)\/package\.json$/.test(
+    file
+  )
 }
 
-const IGNORED_PATTERNS = [
-  /^Bump .+ from .+ to /i, // Dependabot range bumps
-  /^Bump Extension\.js$/i,
-  /^Update pnpm[- ]lock/i,
-  /^Refresh pnpm-lock/i,
-  /^Remove build-dependencies\.json/i,
-  /^Use pnpm\/action-setup/i,
-  /^Add privacy-safe workflow telemetry/i,
-  /^Add missing @types\//i,
-  /^Combine CLI \+ browser/i,
-  /^Extract programs\//i,
-  /^Rename programs\//i
-]
+function shipsInAPackage(file) {
+  if (SHIPPED_ANYWAY.test(file)) return true
+  if (!SHIPPED_ROOTS.some((root) => file.startsWith(root))) return false
 
-// Order matters: a commit lands in the first category whose patterns match.
-const CATEGORIES = [
-  {
-    key: 'features',
-    title: 'Features',
-    patterns: [
-      /^Add\b/i,
-      /^Introduce\b/i,
-      /^Support\b/i,
-      /^Implement\b/i,
-      /^Enable\b/i,
-      /^Bundle\b/i,
-      /^Expose\b/i,
-      /^Allow\b/i,
-      /^Surface\b/i,
-      /^Forward\b/i,
-      /^Inspect\b/i,
-      /^Enhance\b/i
-    ]
-  },
-  {
-    key: 'fixes',
-    title: 'Fixes',
-    patterns: [
-      /^Fix\b/i,
-      /^Resolve\b/i,
-      /^Patch\b/i,
-      /^Restore\b/i,
-      /^Repair\b/i,
-      /^Correct\b/i,
-      /^Prevent\b/i,
-      /^Guard\b/i,
-      /^Avoid\b/i,
-      /^Stop\b/i,
-      /^Harden\b/i,
-      /^Ensure\b/i,
-      /^Sweep\b/i,
-      /^Gate\b/i,
-      /to patch GHSA/i,
-      /to clear .*advisor/i
-    ]
-  }
-]
+  return !NOT_SHIPPED.some((pattern) => pattern.test(file))
+}
 
-const OTHER_TITLE = 'Other changes'
+function sameJson(a, b) {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+}
 
-/** @param {{full: string, short: string, subject: string}[]} commits */
-function categorize(commits) {
-  /** @type {Record<string, {full: string, short: string, subject: string}[]>} */
-  const buckets = {features: [], fixes: [], other: []}
+/** @param {Manifest} manifest */
+function dependencyMoves(manifest) {
+  const moves = []
 
-  for (const commit of commits) {
-    if (matchesAny(commit.subject, IGNORED_PATTERNS)) continue
+  for (const field of DEPENDENCY_FIELDS) {
+    const before = manifest.before?.[field] || {}
+    const after = manifest.after?.[field] || {}
 
-    const category = CATEGORIES.find((group) =>
-      matchesAny(commit.subject, group.patterns)
-    )
-    buckets[category ? category.key : 'other'].push(commit)
+    for (const name of new Set([
+      ...Object.keys(before),
+      ...Object.keys(after)
+    ])) {
+      if (before[name] === after[name]) continue
+      // A sibling package moves with every release, which the version says.
+      if (/^workspace:/.test(before[name] || after[name])) continue
+
+      moves.push({name, from: before[name], to: after[name]})
+    }
   }
 
-  return buckets
+  return moves
+}
+
+/** @param {Manifest} manifest */
+function surfaceMoved(manifest) {
+  return SURFACE_FIELDS.some(
+    (field) => !sameJson(manifest.before?.[field], manifest.after?.[field])
+  )
+}
+
+// shipped: a published package holds different code or a different surface.
+// dependency: the only change is what a published package installs.
+// internal: nothing a user installs or runs is different.
+/** @param {Commit} commit */
+function classify(commit) {
+  const manifests = commit.manifests || []
+
+  if (
+    (commit.files || []).some(shipsInAPackage) ||
+    manifests.some(surfaceMoved)
+  ) {
+    return 'shipped'
+  }
+
+  return manifests.some((manifest) => dependencyMoves(manifest).length > 0)
+    ? 'dependency'
+    : 'internal'
+}
+
+function plainRange(range) {
+  return String(range).replace(/^[\^~]/, '')
+}
+
+// One entry per package over the whole range, oldest version to newest.
+/** @param {Commit[]} commits newest first, as git log prints them */
+function dependencyChanges(commits) {
+  /** @type {Map<string, {from?: string, to?: string}>} */
+  const byName = new Map()
+
+  for (const commit of [...commits].reverse()) {
+    for (const manifest of commit.manifests || []) {
+      for (const move of dependencyMoves(manifest)) {
+        const seen = byName.get(move.name)
+
+        byName.set(move.name, {
+          from: seen ? seen.from : move.from,
+          to: move.to
+        })
+      }
+    }
+  }
+
+  return [...byName.entries()]
+    .filter(([, move]) => move.from !== move.to)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, move]) => {
+      if (!move.from) return `added ${name} ${plainRange(move.to)}`
+      if (!move.to) return `removed ${name}`
+
+      return `${name} ${plainRange(move.from)} to ${plainRange(move.to)}`
+    })
+}
+
+function anchorVersion(toRef, currentVersion) {
+  const anchor = findAnchor(toRef, currentVersion)
+  if (!anchor) return ''
+
+  const subject = gitOrEmpty(['log', '-1', '--format=%s', anchor])
+  const match = subject.match(/v(\d+\.\d+\.\d+[^\s]*)$/)
+
+  return match ? match[1] : ''
 }
 
 // Removing one comment can join the text around it into a new marker
@@ -255,98 +347,111 @@ function readHighlights(file) {
   return readSection(file, 'Highlights')
 }
 
-// The long tail of a release: printed folded under the highlights, so the
-// top of the notes stays a short list.
+const UPGRADE_TITLE = 'Upgrade notes'
+
+// The long tail of a release is printed folded, so the top of the notes stays
+// a short list. Upgrade notes are printed first and open.
 function readFolded(file, version = '') {
   return [
     {
       title: version ? `Also in ${version}` : 'Also in this release',
       items: readSection(file, 'Also')
     },
-    {title: 'Upgrade notes', items: readSection(file, 'Upgrade notes')}
+    {title: UPGRADE_TITLE, items: readSection(file, UPGRADE_TITLE)}
   ].filter((group) => group.items.length > 0)
 }
 
-function bullet(commit, repoUrl) {
-  const link = repoUrl
-    ? `([${commit.short}](${repoUrl}/commit/${commit.full}))`
-    : `(${commit.short})`
+const NOTHING = '- No user-facing changes.'
 
-  return `- ${commit.subject} ${link}`
+function details(title, items) {
+  const body = items.map((item) => `- ${item}`).join('\n')
+
+  return `<details>\n<summary>${title} (${items.length})</summary>\n\n${body}\n\n</details>`
 }
 
-/** @param {{highlights: any[], folded?: {title: string, items: string[]}[], buckets: any, repoUrl?: string}} options */
-function formatMarkdown({highlights, folded = [], buckets, repoUrl}) {
+// The reader is someone weighing a version bump: what to do first, what is
+// new, what they now install. The commit trail stays one link away.
+/** @param {{highlights: string[], folded?: {title: string, items: string[]}[], commits?: Commit[], dependencies?: string[], compare?: {url: string, from: string}}} options */
+function formatMarkdown({
+  highlights,
+  folded = [],
+  commits = [],
+  dependencies = [],
+  compare
+}) {
   const sections = []
+  const upgrade = folded.find((group) => group.title === UPGRADE_TITLE)
+  const rest = folded.filter((group) => group.title !== UPGRADE_TITLE)
+  const curated = highlights.length > 0 || folded.length > 0
+
+  if (upgrade) {
+    sections.push(
+      `### ${UPGRADE_TITLE}\n\n${upgrade.items.map((item) => `- ${item}`).join('\n')}`
+    )
+  }
 
   if (highlights.length > 0) {
     sections.push(highlights.map((h) => `- ${h}`).join('\n'))
   }
 
-  for (const group of folded) {
-    const body = group.items.map((item) => `- ${item}`).join('\n')
-    sections.push(
-      `<details>\n<summary>${group.title} (${group.items.length})</summary>\n\n${body}\n\n</details>`
-    )
-  }
+  for (const group of rest) sections.push(details(group.title, group.items))
 
-  for (const group of CATEGORIES) {
-    const commits = buckets[group.key]
-    if (commits.length === 0) continue
+  // Nobody wrote this release up, so the commits that ship stand in.
+  if (!curated) {
+    const shipped = commits.filter((commit) => classify(commit) === 'shipped')
 
-    sections.push(
-      `### ${group.title}\n\n` +
-        commits.map((commit) => bullet(commit, repoUrl)).join('\n')
-    )
-  }
-
-  if (buckets.other.length > 0) {
-    const body = buckets.other
-      .map((commit) => bullet(commit, repoUrl))
-      .join('\n')
-    sections.push(
-      `<details>\n<summary>${OTHER_TITLE} (${buckets.other.length})</summary>\n\n${body}\n</details>`
-    )
-  }
-
-  return sections.length > 0 ? sections.join('\n\n') : '- No changes listed.'
-}
-
-function formatDiscord({highlights, buckets, notesUrl}) {
-  const parts = []
-
-  if (highlights.length > 0) {
-    parts.push(highlights.map((h) => `- ${h}`).join('\n'))
-  } else {
-    // No curated highlights: lead with up to 3 features so the ping still says
-    // something concrete instead of just counts.
-    const lead = buckets.features.slice(0, 3)
-
-    if (lead.length > 0) {
-      parts.push(lead.map((commit) => `- ${commit.subject}`).join('\n'))
+    if (shipped.length > 0) {
+      sections.push(shipped.map((commit) => `- ${commit.subject}`).join('\n'))
     }
   }
 
-  const summary = [
-    buckets.features.length ? `${buckets.features.length} features` : '',
-    buckets.fixes.length ? `${buckets.fixes.length} fixes` : '',
-    buckets.other.length ? `${buckets.other.length} other` : ''
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  if (summary) parts.push(summary)
+  if (dependencies.length > 0) {
+    sections.push(`Dependencies: ${dependencies.join(', ')}.`)
+  }
+
+  if (sections.length === 0) return NOTHING
+
+  if (compare) {
+    sections.push(`[All commits since ${compare.from}](${compare.url})`)
+  }
+
+  return sections.join('\n\n')
+}
+
+/** @param {{highlights: string[], also?: string[], upgradeNotes?: string[], commits?: Commit[], notesUrl?: string}} options */
+function formatDiscord({
+  highlights,
+  also = [],
+  upgradeNotes = [],
+  commits = [],
+  notesUrl
+}) {
+  const parts = []
+  const shipped = commits
+    .filter((commit) => classify(commit) === 'shipped')
+    .map((commit) => commit.subject)
+  const lead =
+    highlights.length > 0
+      ? highlights
+      : (also.length > 0 ? also : shipped).slice(0, 3)
+
+  if (lead.length > 0) parts.push(lead.map((line) => `- ${line}`).join('\n'))
+
+  if (upgradeNotes.length > 0) {
+    parts.push('Read the upgrade notes before you update.')
+  }
 
   if (notesUrl) parts.push(`[Full release notes](${notesUrl})`)
 
-  return parts.length > 0 ? parts.join('\n\n') : 'No changes listed.'
+  return parts.length > 0 ? parts.join('\n\n') : 'No user-facing changes.'
 }
 
-function buildTweet({version, highlights, buckets, notesUrl}) {
-  const headline =
-    highlights[0] ||
-    buckets.features[0]?.subject ||
-    buckets.fixes[0]?.subject ||
-    'New release'
+// Empty when nobody wrote a line for the release, and the post is skipped.
+/** @param {{version: string, highlights: string[], also?: string[], notesUrl?: string}} options */
+function buildTweet({version, highlights, also = [], notesUrl}) {
+  const headline = highlights[0] || also[0]
+  if (!headline) return ''
+
   // Strip markdown emphasis/links for plain-text platforms.
   const plain = headline
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -376,9 +481,25 @@ export function generate({
     (currentVersion ? `${repoUrl}/releases/tag/v${currentVersion}` : '')
   const range = resolveRange(currentVersion, fromRef, toRef)
   const commits = getCommits(range)
-  const buckets = categorize(commits)
   const highlights = readHighlights(highlightsFile)
   const folded = readFolded(highlightsFile, currentVersion)
+  const also = readSection(highlightsFile, 'Also')
+  const upgradeNotes = readSection(highlightsFile, UPGRADE_TITLE)
+  const dependencies = dependencyChanges(commits)
+  const previous = fromRef ? '' : anchorVersion(toRef, currentVersion)
+  const compare =
+    previous && currentVersion
+      ? {
+          from: previous,
+          url: `${repoUrl}/compare/v${previous}...v${currentVersion}`
+        }
+      : undefined
+  const tweet = buildTweet({
+    version: currentVersion,
+    highlights,
+    also,
+    notesUrl: resolvedNotesUrl
+  })
 
   if (format === 'json') {
     return JSON.stringify(
@@ -386,23 +507,17 @@ export function generate({
         version: currentVersion || null,
         range,
         notesUrl: resolvedNotesUrl || null,
+        compareUrl: compare?.url || null,
         highlights,
-        also: readSection(highlightsFile, 'Also'),
-        upgradeNotes: readSection(highlightsFile, 'Upgrade notes'),
-        features: buckets.features.map((c) => c.subject),
-        fixes: buckets.fixes.map((c) => c.subject),
-        other: buckets.other.map((c) => c.subject),
-        counts: {
-          features: buckets.features.length,
-          fixes: buckets.fixes.length,
-          other: buckets.other.length
-        },
-        tweet: buildTweet({
-          version: currentVersion,
-          highlights,
-          buckets,
-          notesUrl: resolvedNotesUrl
-        })
+        also,
+        upgradeNotes,
+        dependencies,
+        commits: commits.map((commit) => ({
+          short: commit.short,
+          subject: commit.subject,
+          class: classify(commit)
+        })),
+        tweet
       },
       null,
       2
@@ -410,19 +525,18 @@ export function generate({
   }
 
   if (format === 'discord') {
-    return formatDiscord({highlights, buckets, notesUrl: resolvedNotesUrl})
-  }
-
-  if (format === 'tweet') {
-    return buildTweet({
-      version: currentVersion,
+    return formatDiscord({
       highlights,
-      buckets,
+      also,
+      upgradeNotes,
+      commits,
       notesUrl: resolvedNotesUrl
     })
   }
 
-  return formatMarkdown({highlights, folded, buckets, repoUrl})
+  if (format === 'tweet') return tweet
+
+  return formatMarkdown({highlights, folded, commits, dependencies, compare})
 }
 
 function main() {
@@ -447,14 +561,13 @@ export {
   findAnchor,
   resolveRange,
   getCommits,
-  categorize,
+  classify,
+  dependencyChanges,
   readHighlights,
   readFolded,
   formatMarkdown,
   formatDiscord,
-  buildTweet,
-  IGNORED_PATTERNS,
-  CATEGORIES
+  buildTweet
 }
 
 const invokedDirectly =

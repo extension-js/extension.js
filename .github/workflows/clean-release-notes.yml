@@ -1,5 +1,6 @@
 # One-off workflow to retroactively clean past GitHub release bodies.
-# Removes release-machinery lines from release notes, in both subject styles.
+# A release with a section in CHANGELOG.md gets that section as its body.
+# Any other release loses its release-machinery lines, in both subject styles.
 #
 # Trigger: workflow_dispatch
 # Or: gh workflow run clean-release-notes.yml

@@ -9,7 +9,7 @@ export function moveChangelog(text, version, date, releaseNotes) {
   if (!version) throw new Error('move-changelog: version is required')
   if (!date) throw new Error('move-changelog: date is required')
 
-  const notes = (releaseNotes || '').trim() || '- No changes listed.'
+  const notes = (releaseNotes || '').trim() || '- No user-facing changes.'
   const withHeader = text.includes(HEADER) ? text : `${HEADER}\n\n${text}`
 
   const start = withHeader.indexOf(HEADER)

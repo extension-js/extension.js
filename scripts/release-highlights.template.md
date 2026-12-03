@@ -7,17 +7,25 @@
   relay over the control websocket"). Link to docs where it helps. Keep it to the
   things worth pinging @everyone about.
 
-  ## Also: everything else worth a line, one change per bullet. Printed folded.
+  ## Also: everything else a user can notice, one change per bullet. Printed
+  folded. A change with no line here is not in the notes: once any section has
+  a bullet, no commit subject is printed, only a link to the commits.
 
   ## Upgrade notes: one bullet per thing a user must do or a script must read
-  differently (renamed codes, new exit codes, removed entries). Printed folded.
+  differently (renamed codes, new exit codes, removed entries, a build that
+  now fails). Printed first and open, since it answers "is this bump safe".
 
-  The highlights appear at the TOP of the GitHub Release, the Discord
-  announcement, the website changelog, and the tweet. The two folded lists
-  follow them in the GitHub Release and the changelog only, above the
-  auto-generated commit list.
+  The notes are read by people reviewing a version bump of `extension` in
+  their own project. Leave out what they cannot notice: docs, specs, CI,
+  release scripts, refactors and dev dependency bumps. Runtime dependency
+  changes are added for you as one "Dependencies" line.
 
-  Leave a section empty, or leave it out, to ship without it.
+  The highlights lead the GitHub Release, the Discord announcement, the
+  website changelog and the tweet. Upgrade notes and the folded list appear
+  in the GitHub Release and the changelog only.
+
+  Leave a section empty, or leave it out, to ship without it. With all three
+  empty, the commits that change a published package are listed as written.
   This file is reset to this template automatically after each stable release.
 
   Example:

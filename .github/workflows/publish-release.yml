@@ -470,7 +470,7 @@ jobs:
               year: 'numeric',
               timeZone: 'UTC'
             }).format(new Date());
-            const body = notes ? notes : 'No changes listed.';
+            const body = notes ? notes : 'No user-facing changes.';
             const release = await github.rest.repos.createRelease({
               ...context.repo,
               tag_name: `v${version}`,
