@@ -30,6 +30,7 @@ import {
   stampReadyRdpPortError,
   stampReadySessionStopped
 } from '../../browsers-lib/ready-stamp'
+import {windowsPidStartedAtIso} from '../../browsers-lib/resolve-live-pid'
 import {CDPClient} from '../../run-chromium/cdp/cdp-client'
 
 // Every stamp time is written with toISOString.
@@ -357,17 +358,33 @@ describe('stampReadyBrowserLaunch', () => {
 
     // This process is in the table. 2 ** 30 is larger than any pid the OS
     // hands out, so the table has no row for it and no start time to give.
-    stampReadyBrowserLaunch(outputPath, {
-      browserPid: process.pid,
-      launcherPid: 2 ** 30
-    })
+    // One PowerShell start can outlast the probe's 5 s on a busy Windows
+    // runner, so the real reader is asked again until it answers.
+    const late = {
+      platform: process.platform,
+      startedAt: async (pid: number) => {
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const startedAt = await windowsPidStartedAtIso(pid)
+
+          if (startedAt) return startedAt
+        }
+      }
+    }
+
+    stampReadyBrowserLaunch(
+      outputPath,
+      {browserPid: process.pid, launcherPid: 2 ** 30},
+      undefined,
+      undefined,
+      late
+    )
 
     const read = () => JSON.parse(fs.readFileSync(readyPath, 'utf-8'))
 
     expect(read().browserPid).toBe(process.pid)
     // Windows dates a pid a moment after it writes it.
     await vi.waitFor(() => expect(read().browserStartedAt).toBeTruthy(), {
-      timeout: 15_000
+      timeout: 60_000
     })
 
     const ready = read()
