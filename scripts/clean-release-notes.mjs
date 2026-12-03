@@ -9,7 +9,7 @@
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
 import {execSync} from 'node:child_process'
-import {realpathSync, unlinkSync, writeFileSync} from 'node:fs'
+import {readFileSync, realpathSync, unlinkSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -36,6 +36,28 @@ export function cleanBody(body) {
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
+}
+
+// The changelog section of a version is the release body, word for word. A
+// tag such as v4.4.2 reads "## 4.4.2 (date)", and older tags have no section.
+export function bodyFromChangelog(changelog, tag) {
+  const version = String(tag).replace(/^v/, '')
+  const lines = String(changelog || '').split('\n')
+  const start = lines.findIndex(
+    (line) => line === `## ${version}` || line.startsWith(`## ${version} (`)
+  )
+
+  if (start === -1) return null
+
+  let end = lines.findIndex((line, i) => i > start && line.startsWith('## '))
+  if (end === -1) end = lines.length
+
+  return (
+    lines
+      .slice(start + 1, end)
+      .join('\n')
+      .trim() || null
+  )
 }
 
 function getReleases() {
@@ -93,17 +115,21 @@ async function main() {
   )
 
   const tags = getReleases()
+  const changelog = readFileSync(
+    join(fileURLToPath(new URL('..', import.meta.url)), 'CHANGELOG.md'),
+    'utf8'
+  )
   let updated = 0
 
   for (const tag of tags) {
     const original = getReleaseBody(tag)
-    const cleaned = cleanBody(original)
+    const cleaned = bodyFromChangelog(changelog, tag) || cleanBody(original)
 
     if (cleaned !== (original || '').trim()) {
-      console.log(`${tag}: has lines to remove`)
+      console.log(`${tag}: differs from its cleaned notes`)
 
       if (!DRY_RUN) {
-        if (updateReleaseNotes(tag, cleaned || '- No changes listed.')) {
+        if (updateReleaseNotes(tag, cleaned || '- No user-facing changes.')) {
           console.log(`  → updated`)
           updated++
         }

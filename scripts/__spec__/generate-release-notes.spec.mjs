@@ -9,7 +9,8 @@ import {fileURLToPath} from 'node:url'
 import {
   assertCommentsClosed,
   buildTweet,
-  categorize,
+  classify,
+  dependencyChanges,
   findAnchor,
   formatDiscord,
   formatMarkdown,
@@ -20,59 +21,168 @@ import {
   stripHtmlComments
 } from '../generate-release-notes.mjs'
 
-const commit = (subject, short = 'abc1234') => ({
+const commit = (subject, files = [], manifests = [], short = 'abc1234') => ({
   full: `${short}0000000000000000000000000000000000`,
   short,
-  subject
+  subject,
+  files,
+  manifests
 })
 
-// categorize
+const manifest = (path, before, after) => ({path, before, after})
 
-test('categorize routes commits into features / fixes / other', () => {
-  const buckets = categorize([
-    commit('Add the extension logs command'),
-    commit('Surface real CDP port into ready.json'),
-    commit('Fix the three CI failures'),
-    commit('Bump ws to ^8.20.1 to patch GHSA-58qx-3vcg-4xpx'),
-    commit('Raise perf-budget defaults to 512/512/1024 KiB'),
-    commit('Document publish as a thin wrapper')
-  ])
+// what reaches a user
 
-  assert.deepEqual(
-    buckets.features.map((c) => c.subject),
-    ['Add the extension logs command', 'Surface real CDP port into ready.json']
-  )
-
-  assert.deepEqual(
-    buckets.fixes.map((c) => c.subject),
+test('a commit that changes nothing a package ships is internal', () => {
+  /** @type {[string, string[]][]} */
+  const internal = [
+    ['Link the README to the templates page', ['README.md', 'docs/x.mdx']],
     [
-      'Fix the three CI failures',
-      'Bump ws to ^8.20.1 to patch GHSA-58qx-3vcg-4xpx'
-    ]
-  )
+      'Time a Windows quit from the Ctrl+C, not from the compile',
+      ['programs/extension/__spec__/exec/teardown.contract.spec.ts']
+    ],
+    ['Type the develop specs', ['programs/develop/plugin-css/a.spec.ts']],
+    ['Give each run its own group', ['.github/workflows/ci.yml']],
+    ['Move the gate pin', ['scripts/bump-release-gates.mjs']],
+    ['Add the quit line to the release notes', ['RELEASE_HIGHLIGHTS.md']],
+    ['Say what the package does', ['programs/create/README.md']],
+    ['Run the specs through the wrapper', ['programs/develop/vitest.config.ts']]
+  ]
 
-  assert.deepEqual(
-    buckets.other.map((c) => c.subject),
-    [
-      'Raise perf-budget defaults to 512/512/1024 KiB',
-      'Document publish as a thin wrapper'
-    ]
+  for (const [subject, files] of internal) {
+    assert.equal(classify(commit(subject, files)), 'internal', subject)
+  }
+})
+
+test('a commit that changes shipped source is shipped', () => {
+  const shipped = [
+    'programs/develop/lib/stats-handler.ts',
+    'programs/extension/browsers/index.ts',
+    'programs/create/templates/javascript/manifest.json',
+    'extensions/extension-js-devtools/pages/welcome/scripts.ts',
+    // Copied into extension-develop as it is.
+    'programs/extension/__spec__/contract/ready.schema.json'
+  ]
+
+  for (const file of shipped) {
+    assert.equal(
+      classify(commit('Change', ['README.md', file])),
+      'shipped',
+      file
+    )
+  }
+
+  assert.equal(
+    classify(
+      commit('Change', ['programs/extension/__spec__/contract/x.spec.ts'])
+    ),
+    'internal'
   )
 })
 
-test('categorize drops ignored noise (dep bumps, lockfile churn)', () => {
-  const buckets = categorize([
-    commit('Bump turbo from 2.8.12 to 2.9.14'),
-    commit('Refresh pnpm-lock.yaml for the ws control-bridge dependency'),
-    commit('Bump Extension.js'),
-    commit('Add a real feature')
+test('a published manifest counts by what a user installs', () => {
+  const file = 'programs/develop/package.json'
+  const dev = manifest(
+    file,
+    {devDependencies: {svelte: '^5.50.0'}, scripts: {test: 'vitest run'}},
+    {devDependencies: {svelte: '^5.59.1'}, scripts: {test: 'node run.mjs'}}
+  )
+  const runtime = manifest(
+    file,
+    {dependencies: {ws: '^8.21.0'}},
+    {dependencies: {ws: '^8.23.0'}}
+  )
+  const surface = manifest(
+    file,
+    {engines: {node: '>=20'}},
+    {engines: {node: '>=22'}}
+  )
+
+  assert.equal(classify(commit('Bump Svelte', [file], [dev])), 'internal')
+  // The bump a reader of the notes is looking for.
+  assert.equal(
+    classify(commit('Bump ws from 8.21.0 to 8.23.0', [file], [runtime])),
+    'dependency'
+  )
+
+  assert.equal(classify(commit('Need Node 22', [file], [surface])), 'shipped')
+  assert.equal(
+    classify(
+      commit('Bump the codeql-action group with 3 updates', [
+        '.github/workflows/codeql.yml'
+      ])
+    ),
+    'internal'
+  )
+})
+
+test('dependency changes read as one line per package over the range', () => {
+  const file = 'programs/extension/package.json'
+  // Newest first, as git log prints them.
+  const commits = [
+    commit(
+      'Bump ws again',
+      [file],
+      [
+        manifest(
+          file,
+          {dependencies: {ws: '^8.22.0'}},
+          {dependencies: {ws: '^8.23.0'}}
+        )
+      ]
+    ),
+    commit(
+      'Drop the update check, add semver',
+      [file],
+      [
+        manifest(
+          file,
+          {dependencies: {'update-check': '1.5.4', ws: '^8.22.0'}},
+          {dependencies: {semver: '^7.7.0', ws: '^8.22.0'}}
+        )
+      ]
+    ),
+    commit(
+      'Bump ws',
+      [file],
+      [
+        manifest(
+          file,
+          {dependencies: {ws: '^8.21.0', 'extension-develop': 'workspace:*'}},
+          {dependencies: {ws: '^8.22.0', 'extension-develop': 'workspace:^'}}
+        )
+      ]
+    ),
+    commit(
+      'Try a version and go back',
+      [file],
+      [
+        manifest(
+          file,
+          {dependencies: {less: '4.9.1'}},
+          {dependencies: {less: '4.9.2'}}
+        )
+      ]
+    ),
+    commit(
+      'Try a version',
+      [file],
+      [
+        manifest(
+          file,
+          {dependencies: {less: '4.9.2'}},
+          {dependencies: {less: '4.9.1'}}
+        )
+      ]
+    )
+  ]
+
+  assert.deepEqual(dependencyChanges(commits), [
+    'added semver 7.7.0',
+    'removed update-check',
+    'ws 8.21.0 to 8.23.0'
   ])
-  assert.equal(buckets.features.length, 1)
-  assert.equal(buckets.fixes.length, 0)
-  assert.equal(buckets.other.length, 0)
 })
-
-// readHighlights
 
 test('readHighlights parses bullets and ignores HTML-comment instructions', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'hl-'))
@@ -144,25 +254,48 @@ test('the repo highlights file closes every comment it opens', () => {
 
 // formatters
 
-test('formatMarkdown leads with highlights and folds other changes', () => {
-  const buckets = categorize([
-    commit('Add a feature', 'feat123'),
-    commit('Fix a bug', 'fix4567'),
-    commit('Document a thing', 'doc8901')
-  ])
+const shipped = commit('Keep the Safari page a script opens (#1499)', [
+  'programs/develop/lib/a.ts'
+])
+const internal = commit('Loop the quit hunt in PowerShell (#1471)', [
+  '.github/workflows/windows-quit-hunt.yml'
+])
+
+test('written notes print no commit list, only a link to it', () => {
   const md = formatMarkdown({
     highlights: ['**Big thing**, does X'],
-    buckets,
-    repoUrl: 'https://example.com/repo'
+    commits: [shipped, internal],
+    dependencies: ['ws 8.21.0 to 8.23.0'],
+    compare: {
+      from: '9.9.8',
+      url: 'https://example.com/repo/compare/v9.9.8...v9.9.9'
+    }
   })
-  assert.match(md, /^- \*\*Big thing\*\*, does X/)
-  assert.match(md, /### Features/)
-  assert.match(md, /### Fixes/)
-  assert.match(md, /<details>\n<summary>Other changes \(1\)<\/summary>/)
-  assert.match(md, /\(\[feat123\]\(https:\/\/example\.com\/repo\/commit\//)
+
+  assert.equal(
+    md,
+    [
+      '- **Big thing**, does X',
+      '',
+      'Dependencies: ws 8.21.0 to 8.23.0.',
+      '',
+      '[All commits since 9.9.8](https://example.com/repo/compare/v9.9.8...v9.9.9)'
+    ].join('\n')
+  )
+
+  assert.doesNotMatch(
+    md,
+    /#1499|#1471|commit\/|Other changes|### (Features|Fixes)/
+  )
 })
 
-test('the long tail of a release is printed folded under the highlights', () => {
+test('a release nobody wrote up lists only the commits that ship', () => {
+  const md = formatMarkdown({highlights: [], commits: [shipped, internal]})
+
+  assert.equal(md, '- Keep the Safari page a script opens (#1499)')
+})
+
+test('upgrade notes come first and open, the long tail is folded', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'folded-'))
   const file = path.join(dir, 'RELEASE_HIGHLIGHTS.md')
   writeFileSync(
@@ -192,14 +325,19 @@ test('the long tail of a release is printed folded under the highlights', () => 
     {title: 'Upgrade notes', items: ['Rename the code']}
   ])
 
+  // What to do before the bump is read first, and is not folded away.
   const md = formatMarkdown({
     highlights: readHighlights(file),
     folded,
-    buckets: categorize([commit('Add a feature', 'feat123')])
+    commits: [shipped]
   })
   assert.equal(
-    md.split('\n\n### Features')[0],
+    md,
     [
+      '### Upgrade notes',
+      '',
+      '- Rename the code',
+      '',
       '- **Big thing**, does X',
       '',
       '<details>',
@@ -207,13 +345,6 @@ test('the long tail of a release is printed folded under the highlights', () => 
       '',
       '- A smaller thing',
       '- Another one',
-      '',
-      '</details>',
-      '',
-      '<details>',
-      '<summary>Upgrade notes (1)</summary>',
-      '',
-      '- Rename the code',
       '',
       '</details>'
     ].join('\n')
@@ -229,55 +360,67 @@ test('the long tail of a release is printed folded under the highlights', () => 
   rmSync(dir, {recursive: true, force: true})
 })
 
-test('formatMarkdown returns a placeholder when nothing qualifies', () => {
+test('formatMarkdown says so when nothing reaches a user', () => {
   assert.equal(
-    formatMarkdown({
-      highlights: [],
-      buckets: {features: [], fixes: [], other: []}
-    }),
-    '- No changes listed.'
+    formatMarkdown({highlights: [], commits: [internal]}),
+    '- No user-facing changes.'
   )
 })
 
-test('formatDiscord uses highlights when present, else leads with features', () => {
-  const buckets = categorize([
-    commit('Add feature one'),
-    commit('Add feature two'),
-    commit('Add feature three'),
-    commit('Add feature four'),
-    commit('Fix something')
-  ])
+test('formatDiscord leads with what was written, never with counts', () => {
+  const commits = [shipped, internal]
+  const also = ['One', 'Two', 'Three', 'Four']
 
   const withHl = formatDiscord({
     highlights: ['Curated headline'],
-    buckets,
+    also,
+    upgradeNotes: ['Rename the code'],
+    commits,
     notesUrl: 'https://example.com/notes'
   })
-  assert.match(withHl, /^- Curated headline/)
-  assert.match(withHl, /4 features · 1 fixes/)
-  assert.match(
+  assert.equal(
     withHl,
-    /\[Full release notes\]\(https:\/\/example\.com\/notes\)/
+    [
+      '- Curated headline',
+      '',
+      'Read the upgrade notes before you update.',
+      '',
+      '[Full release notes](https://example.com/notes)'
+    ].join('\n')
   )
 
-  const noHl = formatDiscord({highlights: [], buckets, notesUrl: ''})
-  // Falls back to the first three features, not all four.
-  assert.match(noHl, /- Add feature one/)
-  assert.match(noHl, /- Add feature three/)
-  assert.doesNotMatch(noHl, /- Add feature four/)
+  // A release with no headline still says what it holds, as 4.4.2 did not.
+  const noHl = formatDiscord({highlights: [], also, commits, notesUrl: ''})
+  assert.equal(noHl, '- One\n- Two\n- Three')
+
+  const bare = formatDiscord({highlights: [], commits, notesUrl: ''})
+  assert.equal(bare, '- Keep the Safari page a script opens (#1499)')
+  assert.doesNotMatch(`${withHl}${noHl}${bare}`, /\d+ (features|fixes|other)/)
 })
 
 test('buildTweet strips markdown, caps length, and appends the url', () => {
   const tweet = buildTweet({
     version: '3.19.0',
     highlights: ['**`extension publish`**, share a [build](https://x) via URL'],
-    buckets: {features: [], fixes: [], other: []},
     notesUrl: 'https://example.com/notes'
   })
   assert.match(tweet, /Extension\.js v3\.19\.0 is out!/)
   assert.doesNotMatch(tweet, /[`*]/)
   assert.doesNotMatch(tweet, /\]\(/) // no markdown link syntax
   assert.match(tweet, /https:\/\/example\.com\/notes$/)
+})
+
+test('buildTweet never posts a commit subject', () => {
+  assert.match(
+    buildTweet({
+      version: '4.4.2',
+      highlights: [],
+      also: ['A build stops early']
+    }),
+    /A build stops early$/
+  )
+
+  assert.equal(buildTweet({version: '4.4.2', highlights: [], also: []}), '')
 })
 
 // anchor / range (temp git repo)

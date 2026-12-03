@@ -42,7 +42,7 @@ test('preserves earlier releases', () => {
 
 test('falls back when there are no notes', () => {
   const out = moveChangelog(BASE, '4.0.13', 'July 19, 2026', '   ')
-  assert.ok(out.includes('- No changes listed.'))
+  assert.ok(out.includes('- No user-facing changes.'))
 })
 
 test('requires a version and a date', () => {

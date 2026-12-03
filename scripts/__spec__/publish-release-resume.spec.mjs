@@ -227,8 +227,11 @@ test('writes the corpus line into the notes of a gated stable release only', () 
 
   assert.match(
     corpusReleaseLine(stable),
-    /^Validated before publishing: `extension@4\.1\.40-canary\.458\.001a6a0`.*extension-js\/corpus.*extension-js\/templates.*\(\[run\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/1\)\)\.$/
+    /^Tested before publishing on Chrome, Firefox, Edge and Safari: .*extension-js\/corpus.*extension-js\/templates.*\(\[run\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/1\)\)\.$/
   )
+
+  // The canary's name means nothing to someone reading the notes.
+  assert.doesNotMatch(corpusReleaseLine(stable), /canary/)
 
   assert.equal(
     corpusReleaseLine({
