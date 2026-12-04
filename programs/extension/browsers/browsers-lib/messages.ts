@@ -504,6 +504,33 @@ export function profilePathIsNotADirectory(profilePath: string) {
   )
 }
 
+const SNAP_FREE_INSTALLS = ['chrome', 'chromium', 'edge', 'firefox']
+
+// Thrown before the launch, so it says which paths, why, and both ways on.
+export function snapBrowserCannotRead(
+  browser: string,
+  snapName: string,
+  unreadable: string[]
+) {
+  const name = browserDisplayName(String(browser))
+  const target = browser === 'chromium' ? 'chrome' : browser
+  const otherBrowser = SNAP_FREE_INSTALLS.includes(browser)
+    ? `Or run ${colors.blue(`npx extension install ${target}`)} to use a browser that is not a Snap.`
+    : `Or install ${name} from a package that is not a Snap.`
+
+  return (
+    `${getLoggingPrefix('error')} ${colors.red(`${name} here is the ${snapName} Snap, and it can't read a path this session needs.`)}\n` +
+    unreadable
+      .map(
+        (each) => `${colors.gray('NOT READABLE')} ${colors.underline(each)}\n`
+      )
+      .join('') +
+    `A Snap can't read /tmp or a dot folder of your home folder, it reads the regular folders there.\n` +
+    `Keep the project and the profile in a regular folder of your home folder.\n` +
+    otherBrowser
+  )
+}
+
 export function extensionOutputIsIncomplete(
   browser: string,
   extensionPath: string,

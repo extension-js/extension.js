@@ -13,6 +13,7 @@ import {
 } from '../browsers-lib/debug-port-claim'
 import type {LaunchMachine} from '../browsers-lib/launch-host'
 import {lateStampsSettled} from '../browsers-lib/ready-stamp'
+import type {SnapConfinement} from '../browsers-lib/snap-confinement'
 import {
   type ChromiumLaunchDependencies,
   type ChromiumLocatorName,
@@ -304,14 +305,21 @@ function createProject(root: string, browser: string): FakeProject {
   }
 }
 
-// A temp root no installed browser lives under, with every variable that
-// could point a launch at one cleared or moved inside it.
 // A machine with a display and no WSL, whatever the spec really runs on, so
 // a launch reads the same on a CI runner that has no display.
 function fakeMachine(over: Partial<LaunchMachine> = {}): LaunchMachine {
   return {platform: process.platform, wsl: false, display: true, ...over}
 }
 
+// No stand-in binary is a Snap unless a spec says so.
+const NOT_A_SNAP: SnapConfinement = {
+  nameOf: () => null,
+  canRead: () => true,
+  isShutOutOf: () => false
+}
+
+// A temp root no installed browser lives under, with every variable that
+// could point a launch at one cleared or moved inside it.
 function sealedRoot(prefix: string): string {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
 
@@ -370,6 +378,7 @@ export async function fakeChromium(
     versionLine?: string
     machine?: Partial<LaunchMachine>
     wslLinuxBinary?: string
+    snap?: SnapConfinement
   } = {}
 ): Promise<FakeChromium> {
   const script = options.script ?? {}
@@ -506,6 +515,7 @@ export async function fakeChromium(
     },
     machine: () => fakeMachine(options.machine),
     wslLinuxBinary: () => options.wslLinuxBinary ?? null,
+    snap: options.snap ?? NOT_A_SNAP,
     spawn: async ({binary, launchArgs, stdio}) => {
       spawns.push({binary, args: launchArgs, stdio})
 
@@ -627,6 +637,7 @@ export async function fakeFirefox(
     librewolfRemoteDebugging?: boolean
     machine?: Partial<LaunchMachine>
     wslLinuxBinary?: string
+    snap?: SnapConfinement
   } = {}
 ): Promise<FakeFirefox> {
   const script = options.script ?? {}
@@ -769,6 +780,7 @@ export async function fakeFirefox(
     },
     machine: () => fakeMachine(options.machine),
     wslLinuxBinary: () => options.wslLinuxBinary ?? null,
+    snap: options.snap ?? NOT_A_SNAP,
     spawn: async ({binary, args, stdio}) => {
       spawns.push({binary, args, stdio})
 

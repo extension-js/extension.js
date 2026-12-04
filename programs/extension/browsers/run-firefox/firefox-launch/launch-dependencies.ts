@@ -35,6 +35,10 @@ import {
   pidStartId,
   resolveLiveBrowserPid
 } from '../../browsers-lib/resolve-live-pid'
+import {
+  type SnapConfinement,
+  snapConfinementWith
+} from '../../browsers-lib/snap-confinement'
 import {probeGeckoBinaryVersion} from '../../browsers-lib/version-probe'
 import type {BrowserType} from '../../browsers-types'
 import {stampReadyWhenRdpPortOpens} from './await-rdp-port'
@@ -62,6 +66,8 @@ export interface FirefoxLaunchDependencies {
   // WSL and the display, read once per launch before anything is started.
   machine: () => LaunchMachine
   wslLinuxBinary: () => string | null
+  // Whether the binary is a Snap, and what its confinement lets it read.
+  snap: SnapConfinement
   spawn: typeof spawnFirefoxProcess
   watchSignals: typeof setupFirefoxProcessHandlers
   awaitRdpPort: typeof stampReadyWhenRdpPortOpens
@@ -96,6 +102,7 @@ export const firefoxLaunchDefaults: FirefoxLaunchDependencies = {
   claimPort: (startPort) => claimDebugPortNear(startPort),
   machine: () => readLaunchMachine(),
   wslLinuxBinary: () => resolveWslLinuxBinary(),
+  snap: snapConfinementWith(),
   spawn: spawnFirefoxProcess,
   watchSignals: setupFirefoxProcessHandlers,
   awaitRdpPort: stampReadyWhenRdpPortOpens,

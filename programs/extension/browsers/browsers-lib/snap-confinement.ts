@@ -1,0 +1,234 @@
+// ██████╗ ██████╗  ██████╗ ██╗    ██╗███████╗███████╗██████╗ ███████╗
+// ██╔══██╗██╔══██╗██╔═══██╗██║    ██║██╔════╝██╔════╝██╔══██╗██╔════╝
+// ██████╔╝██████╔╝██║   ██║██║ █╗ ██║███████╗█████╗  ██████╔╝███████╗
+// ██╔══██╗██╔══██╗██║   ██║██║███╗██║╚════██║██╔══╝  ██╔══██╗╚════██║
+// ██████╔╝██║  ██║╚██████╔╝╚███╔███╔╝███████║███████╗██║  ██║███████║
+// ╚═════╝ ╚═╝  ╚═╝ ╚═════╝  ╚══╝╚══╝ ╚══════╝╚══════╝╚═╝  ╚═╝╚══════╝
+// MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
+
+import * as fs from 'node:fs'
+import * as os from 'node:os'
+import * as path from 'node:path'
+import {CODES} from '../../helpers/messaging'
+import * as messages from './messages'
+import {createPathComparisons} from './real-path'
+
+// What the confinement rules read off the machine. A spec hands its own.
+export interface SnapProbes {
+  platform: NodeJS.Platform
+  home: () => string
+  resolveLinks: (target: string) => string
+}
+
+export const snapProbes: SnapProbes = {
+  platform: process.platform,
+  home: () => os.homedir(),
+  resolveLinks: (target) => (fs.realpathSync.native || fs.realpathSync)(target)
+}
+
+const SNAP_COMMAND = /^\/snap\/bin\/([^/.]+)(?:\.[^/]+)?$/
+const SNAP_PROGRAM = /^\/snap\/(?!bin\/)([^/]+)\/[^/]+\//
+
+// /snap/bin/<name> links to the snap command, so the link target says nothing.
+// The program a running Snap shows sits under /snap/<name>/<revision>.
+export function snapNameOf(
+  binaryPath: string | null | undefined,
+  probes: SnapProbes = snapProbes
+): string | null {
+  if (probes.platform !== 'linux') return null
+
+  const binary = String(binaryPath || '').trim()
+  const named = SNAP_COMMAND.exec(binary) || SNAP_PROGRAM.exec(binary)
+
+  return named ? named[1] : null
+}
+
+function placeUnder(root: string, target: string, probes: SnapProbes) {
+  const {realPath} = createPathComparisons(probes.resolveLinks)
+  const relative = path.relative(realPath(root), realPath(target))
+  const inside = !relative.startsWith('..') && !path.isAbsolute(relative)
+
+  return {inside, firstFolder: inside ? relative.split(path.sep)[0] : ''}
+}
+
+// A Snap is known to read the regular folders of the home folder.
+export function snapCanRead(
+  target: string,
+  probes: SnapProbes = snapProbes
+): boolean {
+  const place = placeUnder(probes.home(), target, probes)
+
+  return place.inside && !place.firstFolder.startsWith('.')
+}
+
+// And known to be shut out of a dot folder there and of /tmp, which it sees
+// as a folder of its own. Any other place is not judged.
+export function snapIsShutOutOf(
+  target: string,
+  probes: SnapProbes = snapProbes
+): boolean {
+  const place = placeUnder(probes.home(), target, probes)
+
+  if (place.inside) return place.firstFolder.startsWith('.')
+
+  return placeUnder('/tmp', target, probes).inside
+}
+
+const BUNDLED_COMPANION_DIRS = ['extension-js-devtools', 'extension-js-theme']
+
+function bundledCompanionDir(extensionPath: string): string | null {
+  const parent = path.basename(path.dirname(extensionPath))
+
+  return BUNDLED_COMPANION_DIRS.includes(parent) ? parent : null
+}
+
+// The answers a launch needs, bound to one set of probes.
+export interface SnapConfinement {
+  nameOf: (binaryPath: string | null | undefined) => string | null
+  canRead: (target: string) => boolean
+  isShutOutOf: (target: string) => boolean
+}
+
+export function snapConfinementWith(
+  probes: SnapProbes = snapProbes
+): SnapConfinement {
+  return {
+    nameOf: (binaryPath) => snapNameOf(binaryPath, probes),
+    canRead: (target) => snapCanRead(target, probes),
+    isShutOutOf: (target) => snapIsShutOutOf(target, probes)
+  }
+}
+
+export interface SnapSessionPaths {
+  profilePath?: string
+  extensionPaths: string[]
+}
+
+// npx and a global install keep the bundled companions in a dot folder. The
+// profile is the session's own, so a copy there is one the Snap reads.
+export function stageCompanionsForSnap(
+  session: SnapSessionPaths,
+  snap: Pick<SnapConfinement, 'canRead' | 'isShutOutOf'>,
+  provision = true
+): string[] {
+  const {profilePath, extensionPaths} = session
+
+  if (!profilePath || snap.isShutOutOf(profilePath)) return extensionPaths
+
+  return extensionPaths.map((extensionPath) => {
+    const companionDir = bundledCompanionDir(extensionPath)
+
+    if (!companionDir || snap.canRead(extensionPath)) return extensionPath
+
+    const staged = path.join(
+      profilePath,
+      companionDir,
+      path.basename(extensionPath)
+    )
+
+    // A companion the session already copied there is the copy to load.
+    if (path.resolve(staged) === path.resolve(extensionPath)) {
+      return extensionPath
+    }
+
+    if (!provision) return staged
+
+    try {
+      fs.rmSync(staged, {recursive: true, force: true})
+      fs.cpSync(extensionPath, staged, {recursive: true})
+
+      return staged
+    } catch {
+      // Without the copy the path stays, and the launch refuses it by name.
+      return extensionPath
+    }
+  })
+}
+
+export function pathsSnapCannotRead(
+  session: SnapSessionPaths,
+  isShutOutOf: SnapConfinement['isShutOutOf']
+): string[] {
+  const profileShut = Boolean(
+    session.profilePath && isShutOutOf(session.profilePath)
+  )
+  // With no profile to copy them into, the companions are not the cause.
+  const extensionPaths = profileShut
+    ? session.extensionPaths.filter((each) => !bundledCompanionDir(each))
+    : session.extensionPaths
+  const handed = [session.profilePath, ...extensionPaths].filter(
+    (each): each is string => Boolean(each)
+  )
+
+  return [...new Set(handed)].filter((each) => isShutOutOf(each))
+}
+
+// A Snap that cannot read its profile hangs with no word, and one that cannot
+// read an extension never loads it, so the launch is refused before both.
+export function fitSessionToSnap(input: {
+  browser: string
+  snapName: string
+  session: SnapSessionPaths
+  snap: Pick<SnapConfinement, 'canRead' | 'isShutOutOf'>
+  provision?: boolean
+}): string[] {
+  const {session, snap} = input
+  const extensionPaths = stageCompanionsForSnap(
+    session,
+    snap,
+    input.provision !== false
+  )
+  const unreadable = pathsSnapCannotRead(
+    {...session, extensionPaths},
+    snap.isShutOutOf
+  )
+
+  if (unreadable.length > 0) {
+    throw Object.assign(
+      new Error(
+        messages.snapBrowserCannotRead(
+          input.browser,
+          input.snapName,
+          unreadable
+        )
+      ),
+      {code: CODES.E_BROWSER_LAUNCH}
+    )
+  }
+
+  return extensionPaths
+}
+
+const PROFILE_FLAG = '--user-data-dir='
+const LOAD_FLAG = '--load-extension='
+
+// The same fit for a Chromium argv, where the profile and the load list are
+// two flags and the CDP setup reads the list back off the flag.
+export function fitChromiumFlagsToSnap(input: {
+  browser: string
+  snapName: string
+  flags: string[]
+  snap: Pick<SnapConfinement, 'canRead' | 'isShutOutOf'>
+  provision?: boolean
+}): string[] {
+  const flagValue = (name: string) =>
+    input.flags
+      .find((flag) => flag.startsWith(name))
+      ?.slice(name.length)
+      .replace(/^"|"$/g, '')
+  const loadList = flagValue(LOAD_FLAG)
+  const fitted = fitSessionToSnap({
+    browser: input.browser,
+    snapName: input.snapName,
+    session: {
+      profilePath: flagValue(PROFILE_FLAG),
+      extensionPaths: loadList ? loadList.split(',') : []
+    },
+    snap: input.snap,
+    provision: input.provision
+  })
+
+  return input.flags.map((flag) =>
+    flag.startsWith(LOAD_FLAG) ? `${LOAD_FLAG}${fitted.join()}` : flag
+  )
+}

@@ -77,6 +77,7 @@ import {
   deriveDebugPortWithInstance,
   removeManagedEphemeralProfile
 } from '../../browsers-lib/shared-utils'
+import {fitSessionToSnap} from '../../browsers-lib/snap-confinement'
 import {isVersionProbeTimeout} from '../../browsers-lib/version-probe'
 import type {
   BrowserConfig,
@@ -798,6 +799,27 @@ export class FirefoxLaunchPlugin {
     // copy has to replace the shared dist there before the install runs.
     if (launchConfig.extensionsToLoad.length > 0) {
       this.host.extension = launchConfig.extensionsToLoad
+    }
+
+    const snapName = this.deps.snap.nameOf(binaryPath)
+
+    if (snapName) {
+      try {
+        this.host.extension = fitSessionToSnap({
+          browser: String(this.host.browser),
+          snapName,
+          session: {
+            profilePath,
+            extensionPaths: toExtensionLoadList(this.host.extension)
+          },
+          snap: this.deps.snap,
+          provision: !dryRun
+        })
+      } catch (error) {
+        portClaim.release()
+
+        throw error
+      }
     }
 
     // One argv for the printed plan and the spawn.
