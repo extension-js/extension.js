@@ -48,6 +48,18 @@ sheet.replaceSync(decodeURIComponent(href.slice(href.indexOf(',') + 1)))
 document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
 ```
 
+### Registered properties in a shadow root
+
+A browser honors an `@property` rule only in a sheet of the document. Inside a shadow root the rule is ignored, so a sheet that leans on registered properties, such as the one Tailwind v4 compiles, loses its shadows, rings, gradients, transforms and borders there. A content script sheet that holds `@property` rules therefore also places a copy of those rules, and nothing else, in a `<style data-extjs-css-properties>` element at the start of the document, as its module loads. The sheet the script reads stays whole.
+
+- A sheet with no `@property` rule adds no code and no element.
+- The element goes ahead of the page's own sheets, so a page that registers the same name, by rule or by `CSS.registerProperty`, keeps its own definition. The shadow root then reads the page's definition too, since a document holds one registration per name.
+- A page that uses the same name without registering it starts to read the registration. A property registered with `inherits: false` stops inheriting on that page. Pick names a page is unlikely to use for properties of your own.
+- A rule inside `@media` or `@supports` keeps its condition. A rule inside `@layer` is placed without the layer, which would otherwise join the page's layer order. A rule whose value names a file of the extension is left out.
+- Where a page's `style-src` refuses the element, which happens to a MAIN world script, the rules go into a constructed sheet at the start of `adoptedStyleSheets`.
+- A browser with no `@property` support gets no element.
+- This covers `.css`, `.scss`, `.sass` and `.less` sheets in both worlds. A CSS module sheet and a Vue or Svelte style block are document sheets already.
+
 ### Reading the addresses of a sheet
 
 `rewriteCssUrls(css, rewrite, doubleQuoted?, escapedToo?)` in `lib/css/inline-css-imports.ts` passes each address of a sheet to `rewrite(request, place)` and replaces it with the answer. An answer of `undefined` keeps the address as written. A request that holds a backslash reaches `rewrite` only with `escapedToo`, as written. Text inside a string or a comment never does.

@@ -25,6 +25,10 @@ import {
 } from '../public-private-files'
 import type {WithheldKind} from '../withheld-file'
 import {rewriteCssUrls, whyNotRead} from './inline-css-imports'
+import {
+  readRegisteredProperties,
+  registeredPropertyLines
+} from './registered-css-properties'
 
 export const EXTENSION_ROOT_PLACEHOLDER = '__EXTENSIONJS_EXTENSION_ROOT__/'
 
@@ -330,6 +334,15 @@ export function toRuntimeStylesheetModule(
     ...(styleId
       ? styleElementLines(text, styleId)
       : [
+          ...registeredPropertyLines(
+            // A rule that names an extension file has no address until the
+            // sheet is read, and a registration takes no such value anyway.
+            readRegisteredProperties(css).filter(
+              (rule) =>
+                !rule.includes(EXTENSION_ROOT_PLACEHOLDER) &&
+                !rule.includes('__EXTENSIONJS_CSS_FILE_')
+            )
+          ),
           `module.exports = "data:text/css;charset=utf-8," + encodeURIComponent(${text});`,
           ''
         ])
