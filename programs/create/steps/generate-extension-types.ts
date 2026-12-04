@@ -9,6 +9,7 @@
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import {
+  ownChromeTypesDeclareBrowser,
   projectBringsOwnChromeTypes,
   renderExtensionEnvTypes
 } from '../../develop/lib/extension-env-template'
@@ -25,7 +26,10 @@ export async function generateExtensionTypes(
   const fileContent = renderExtensionEnvTypes(
     undefined,
     {},
-    {ownChromeTypes: projectBringsOwnChromeTypes(projectPath)}
+    {
+      ownChromeTypes: projectBringsOwnChromeTypes(projectPath),
+      ownBrowserGlobal: ownChromeTypesDeclareBrowser(projectPath)
+    }
   )
 
   try {

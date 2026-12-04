@@ -966,6 +966,148 @@ declare namespace browser {
 export {}"
 `;
 
+exports[`the signatures of the CLI package, entry by entry > pins what ./types/base declares > ./types/base 1`] = `
+"## types/assets.d.ts
+type CSSContentData = Readonly<Record<string, string>>
+type CSSModuleData = Readonly<Record<string, string>>
+declare module '*.css' {
+  const content: CSSContentData
+  export default content
+}
+declare module '*.scss' {
+  const content: CSSContentData
+  export default content
+}
+declare module '*.sass' {
+  const content: CSSContentData
+  export default content
+}
+declare module '*.less' {
+  const content: CSSContentData
+  export default content
+}
+declare module '*.module.css' {
+  const content: CSSModuleData
+  export default content
+}
+declare module '*.module.scss' {
+  const content: CSSModuleData
+  export default content
+}
+declare module '*.module.sass' {
+  const content: CSSModuleData
+  export default content
+}
+declare module '*.module.less' {
+  const content: CSSModuleData
+  export default content
+}
+declare module '*.png' {
+  const content: string
+  export default content
+}
+declare module '*.jpg' {
+  const content: string
+  export default content
+}
+declare module '*.jpeg' {
+  const content: string
+  export default content
+}
+declare module '*.gif' {
+  const content: string
+  export default content
+}
+declare module '*.webp' {
+  const content: string
+  export default content
+}
+declare module '*.avif' {
+  const content: string
+  export default content
+}
+declare module '*.ico' {
+  const content: string
+  export default content
+}
+declare module '*.bmp' {
+  const content: string
+  export default content
+}
+declare module '*.svg' {
+  const content: any
+  export default content
+}
+declare module '*?raw' {
+  const content: string
+  export default content
+}
+declare module '*?url' {
+  const content: string
+  export default content
+}
+
+## types/base.d.ts
+/// <reference types="node" />
+/// <reference path="./assets.d.ts" />
+/// <reference path="./env.d.ts" />
+export {}
+
+## types/env.d.ts
+declare global {
+  type ExtensionBrowser =
+    | 'chrome'
+    | 'edge'
+    | 'firefox'
+    | 'chromium'
+    | 'brave'
+    | 'opera'
+    | 'vivaldi'
+    | 'yandex'
+    | 'waterfox'
+    | 'librewolf'
+    | 'zen'
+    | 'floorp'
+    | 'chromium-based'
+    | 'gecko-based'
+    | 'firefox-based'
+    | 'safari'
+    | 'webkit-based'
+    | 'chromium-emulator'
+  type ExtensionMode = 'development' | 'production'
+  interface ExtensionEnv {
+    EXTENSION_BROWSER: ExtensionBrowser
+    EXTENSION_MODE: ExtensionMode
+    EXTENSION_PUBLIC_BROWSER: ExtensionBrowser
+    EXTENSION_PUBLIC_MODE: ExtensionMode
+    EXTENSION_PUBLIC_DESCRIPTION_TEXT: string
+    EXTENSION_DEBUG: string
+    EXTENSION_AUTHOR_MODE: string
+    EXTENSION_PUBLIC_AUTHOR_MODE: string
+  }
+  namespace NodeJS {
+    interface ProcessEnv extends ExtensionEnv {
+      [key: string]: string | undefined
+    }
+  }
+  interface ImportMetaEnv extends ExtensionEnv {
+    [key: string]: string | undefined
+  }
+  interface ImportMeta {
+    readonly env: ImportMetaEnv
+    readonly webpackHot?: {
+      accept: (module?: string | string[], callback?: () => void) => void
+      dispose: (callback: () => void) => void
+    }
+    url: string
+  }
+  interface Window {
+    __EXTENSION_SHADOW_ROOT__: ShadowRoot
+  }
+}
+export {}"
+`;
+
 exports[`the signatures of the CLI package, entry by entry > pins what ./types/legacy declares > ./types/legacy 1`] = `
 "## types/assets.d.ts
 type CSSContentData = Readonly<Record<string, string>>
@@ -1047,6 +1189,12 @@ declare module '*?url' {
   export default content
 }
 
+## types/base.d.ts
+/// <reference types="node" />
+/// <reference path="./assets.d.ts" />
+/// <reference path="./env.d.ts" />
+export {}
+
 ## types/env.d.ts
 declare global {
   type ExtensionBrowser =
@@ -1102,9 +1250,7 @@ declare global {
 export {}
 
 ## types/legacy.d.ts
-/// <reference types="node" />
-/// <reference path="./assets.d.ts" />
-/// <reference path="./env.d.ts" />
+/// <reference path="./base.d.ts" />
 declare global {
   const browser: typeof import('webextension-polyfill')
 }

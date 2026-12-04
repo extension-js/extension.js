@@ -13,6 +13,7 @@ import {recordCodedWarning} from './coded-warnings'
 import {type ConfigEnvTarget, loadDefineTypes} from './config-loader'
 import {
   EXTENSION_ENV_TYPES_PACKAGE,
+  ownChromeTypesDeclareBrowser,
   projectBringsOwnChromeTypes,
   renderExtensionEnvTypes
 } from './extension-env-template'
@@ -72,7 +73,8 @@ export async function generateExtensionTypes(
     await loadDefineTypes(packageJsonDir, envTarget),
     {
       inlineAssetTypes: !resolvesExtensionPackage(packageJsonDir),
-      ownChromeTypes: projectBringsOwnChromeTypes(packageJsonDir)
+      ownChromeTypes: projectBringsOwnChromeTypes(packageJsonDir),
+      ownBrowserGlobal: ownChromeTypesDeclareBrowser(packageJsonDir)
     }
   )
 

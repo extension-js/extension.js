@@ -23,6 +23,9 @@
     "./types": {
       "types": "./types/index.d.ts"
     },
+    "./types/base": {
+      "types": "./types/base.d.ts"
+    },
     "./types/legacy": {
       "types": "./types/legacy.d.ts"
     },
