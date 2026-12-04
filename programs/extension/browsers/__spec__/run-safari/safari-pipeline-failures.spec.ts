@@ -162,6 +162,7 @@ describe('a Safari packaging tool that fails', () => {
       '\t\t\t\tCODE_SIGN_STYLE = Automatic;',
       '\t\t\t\tDEVELOPMENT_TEAM = USERTEAM42;',
       '  CURRENT_PROJECT_VERSION = 1;',
+      '  GENERATE_INFOPLIST_FILE = YES;',
       '  MARKETING_VERSION = 1.0;',
       '  PRODUCT_BUNDLE_IDENTIFIER = com.acme.signed;',
       '  PRODUCT_NAME = "$(TARGET_NAME)";',
@@ -170,6 +171,7 @@ describe('a Safari packaging tool that fails', () => {
       '\t\t\t\tCODE_SIGN_STYLE = Automatic;',
       '\t\t\t\tDEVELOPMENT_TEAM = USERTEAM42;',
       '  CURRENT_PROJECT_VERSION = 1;',
+      '  GENERATE_INFOPLIST_FILE = YES;',
       '  MARKETING_VERSION = 1.0;',
       '  PRODUCT_BUNDLE_IDENTIFIER = "com.acme.signed.ext.Extension";',
       '};'
@@ -183,12 +185,14 @@ describe('a Safari packaging tool that fails', () => {
     expect(fs.readFileSync(pbxprojPath(config()), 'utf8').split('\n')).toEqual([
       'buildSettings = {',
       '  CURRENT_PROJECT_VERSION = 1;',
+      '  GENERATE_INFOPLIST_FILE = YES;',
       '  MARKETING_VERSION = 1.0;',
       '  PRODUCT_BUNDLE_IDENTIFIER = "com.converter.SignedExt";',
       '  PRODUCT_NAME = "$(TARGET_NAME)";',
       '};',
       'buildSettings = {',
       '  CURRENT_PROJECT_VERSION = 1;',
+      '  GENERATE_INFOPLIST_FILE = YES;',
       '  MARKETING_VERSION = 1.0;',
       '  PRODUCT_BUNDLE_IDENTIFIER = "com.converter.SignedExt.Extension";',
       '};'

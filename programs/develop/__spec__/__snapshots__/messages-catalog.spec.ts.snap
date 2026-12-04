@@ -157,6 +157,8 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "runtimeChunkKeptInline: function(1)",
     "safariAppIconNotFound: function(1)",
     "safariBuildOutputNotFound: function(1)",
+    "safariInvalidAppCategory: function(1)",
+    "safariInvalidBuildNumber: function(1)",
     "safariInvalidBundleId: function(1)",
     "scannedCompanionOutsideProject: function(2)",
     "scannedCompanionOutsideProjectText: function(2)",

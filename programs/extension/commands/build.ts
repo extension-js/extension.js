@@ -9,8 +9,11 @@
 import * as path from 'node:path'
 import {type Command, Option} from 'commander'
 import {
+  SAFARI_APP_CATEGORY_HELP,
   SAFARI_APP_ICON_HELP,
-  SAFARI_DEVELOPMENT_TEAM_HELP
+  SAFARI_BUILD_NUMBER_HELP,
+  SAFARI_DEVELOPMENT_TEAM_HELP,
+  SAFARI_ENCRYPTION_HELP
 } from '../browsers/browsers-lib/messages'
 import {safariBuildPreflight} from '../browsers/run-safari/safari-launch'
 import {createSafariPackager} from '../browsers/run-safari/safari-packager'
@@ -85,6 +88,9 @@ export type BuildOptions = {
   developmentTeam?: string
   macosOnly?: boolean
   appIcon?: string
+  appCategory?: string
+  usesNonExemptEncryption?: boolean
+  buildNumber?: string
   forceRegenerate?: boolean
   debug?: boolean
   output?: 'pretty' | 'json'
@@ -242,6 +248,13 @@ export function registerBuildCommand(
       parseOptionalBoolean
     )
     .option('--app-icon <path>', SAFARI_APP_ICON_HELP)
+    .option('--app-category <type>', SAFARI_APP_CATEGORY_HELP)
+    .option(
+      '--uses-non-exempt-encryption [boolean]',
+      SAFARI_ENCRYPTION_HELP,
+      parseOptionalBoolean
+    )
+    .option('--build-number <number>', SAFARI_BUILD_NUMBER_HELP)
     .option(
       '--force-regenerate',
       'regenerate the Safari Xcode project even when up to date (safari targets only)'
@@ -337,6 +350,8 @@ export function registerBuildCommand(
           ['--bundle-id', buildOptions.bundleId],
           ['--development-team', buildOptions.developmentTeam],
           ['--app-icon', buildOptions.appIcon],
+          ['--app-category', buildOptions.appCategory],
+          ['--build-number', buildOptions.buildNumber],
           ['--force-regenerate', buildOptions.forceRegenerate]
         ]
           .filter(([, value]) => value !== undefined && value !== false)
@@ -346,6 +361,10 @@ export function registerBuildCommand(
         // rather than an unset flag; only `undefined` means it was not passed.
         if (buildOptions.macosOnly !== undefined) {
           safariOnlyFlags.push('--macos-only')
+        }
+
+        if (buildOptions.usesNonExemptEncryption !== undefined) {
+          safariOnlyFlags.push('--uses-non-exempt-encryption')
         }
 
         if (safariOnlyFlags.length > 0 && !list.some(isSafariVendor)) {
@@ -476,6 +495,9 @@ export function registerBuildCommand(
               developmentTeam: buildOptions.developmentTeam,
               macOsOnly: buildOptions.macosOnly,
               appIcon: buildOptions.appIcon,
+              appCategory: buildOptions.appCategory,
+              usesNonExemptEncryption: buildOptions.usesNonExemptEncryption,
+              buildNumber: buildOptions.buildNumber,
               forceRegenerate: buildOptions.forceRegenerate,
               safariPackager: safariPackagingEnabled
                 ? createPackager({

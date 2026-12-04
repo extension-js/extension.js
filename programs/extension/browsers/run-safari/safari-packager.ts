@@ -27,6 +27,9 @@ export interface SafariPackagerOverrides {
   developmentTeam?: string
   macOsOnly?: boolean
   appIcon?: string
+  appCategory?: string
+  usesNonExemptEncryption?: boolean
+  buildNumber?: string | number
   forceRegenerate?: boolean
   safariBinary?: string
   noOpen?: boolean

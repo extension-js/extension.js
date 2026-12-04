@@ -41,6 +41,9 @@ const commandLayer = {
   appName: 'Command App',
   bundleId: 'com.example.command',
   developmentTeam: 'CMDTEAM01',
+  appCategory: 'public.app-category.productivity',
+  usesNonExemptEncryption: false,
+  buildNumber: '7',
   macOsOnly: false,
   forceRegenerate: true,
   safariBinary: '/Applications/Safari Technology Preview.app'
@@ -50,6 +53,9 @@ const browserLayer = {
   appName: 'Browser App',
   bundleId: 'com.example.browser',
   developmentTeam: 'BRWTEAM01',
+  appCategory: 'public.app-category.utilities',
+  usesNonExemptEncryption: true,
+  buildNumber: '8',
   macOsOnly: true,
   forceRegenerate: false,
   safariBinary: '/Applications/Safari.app'
@@ -59,6 +65,9 @@ const identityKeys = [
   'appName',
   'bundleId',
   'developmentTeam',
+  'appCategory',
+  'usesNonExemptEncryption',
+  'buildNumber',
   'macOsOnly',
   'forceRegenerate',
   'safariBinary'

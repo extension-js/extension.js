@@ -2128,6 +2128,21 @@ export function safariInvalidBundleId(bundleId: string) {
   )
 }
 
+export function safariInvalidAppCategory(appCategory: string) {
+  return (
+    `${getLoggingPrefix('error')} Can't use ${fmt.code(appCategory)} as the Safari app category.\n` +
+    `Use one of Apple's category types, which start with ${fmt.code('public.app-category.')} ` +
+    `(e.g. ${fmt.code('public.app-category.productivity')}).`
+  )
+}
+
+export function safariInvalidBuildNumber(buildNumber: string) {
+  return (
+    `${getLoggingPrefix('error')} Can't use ${fmt.code(buildNumber)} as the Safari build number.\n` +
+    `Use one to three whole numbers separated by periods (e.g. ${fmt.code('42')} or ${fmt.code('1.2.3')}).`
+  )
+}
+
 export function safariAppIconNotFound(iconPath: string) {
   return (
     `${getLoggingPrefix('error')} Can't find the Safari app icon ${fmt.code(iconPath)}.\n` +

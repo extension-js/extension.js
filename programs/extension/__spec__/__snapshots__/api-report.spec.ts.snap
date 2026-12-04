@@ -156,6 +156,9 @@ interface SafariConfig {
     developmentTeam?: string;
     macOsOnly?: boolean;
     appIcon?: string;
+    appCategory?: string;
+    usesNonExemptEncryption?: boolean;
+    buildNumber?: string | number;
     forceRegenerate?: boolean;
 }
 
@@ -574,6 +577,9 @@ interface SafariPackagerOverrides {
     developmentTeam?: string;
     macOsOnly?: boolean;
     appIcon?: string;
+    appCategory?: string;
+    usesNonExemptEncryption?: boolean;
+    buildNumber?: string | number;
     forceRegenerate?: boolean;
     safariBinary?: string;
     noOpen?: boolean;
@@ -597,6 +603,9 @@ interface SafariBuildConfig {
     safariBinary?: string;
     developmentTeam?: string;
     appIcon?: string;
+    buildNumber?: string;
+    appCategory?: string;
+    usesNonExemptEncryption?: boolean;
 }
 
 ## extension/browsers/run-safari/safari-types#SafariPluginLike
@@ -608,6 +617,9 @@ type SafariPluginLike = Pick<PluginInterface, 'extension' | 'noOpen' | 'instance
     bundleId?: string;
     macOsOnly?: boolean;
     appIcon?: string;
+    appCategory?: string;
+    usesNonExemptEncryption?: boolean;
+    buildNumber?: string | number;
     forceRegenerate?: boolean;
     startingUrl?: string;
     announceDevReady?: boolean;

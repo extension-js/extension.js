@@ -5,8 +5,11 @@ exports[`extension message catalogs > matches the exported message surface 1`] =
   "browsers/browsers-lib/messages.ts": [
     "EDGE_SYSTEM_INSTALL_SUMMARY: string",
     "SAFARI_AD_HOC_LOADING: string",
+    "SAFARI_APP_CATEGORY_HELP: string",
     "SAFARI_APP_ICON_HELP: string",
+    "SAFARI_BUILD_NUMBER_HELP: string",
     "SAFARI_DEVELOPMENT_TEAM_HELP: string",
+    "SAFARI_ENCRYPTION_HELP: string",
     "SAFARI_TEAM_SIGNED_LOADING: string",
     "addonInstallError: function(2)",
     "backgroundScriptsNotRunByChromium: function(1)",

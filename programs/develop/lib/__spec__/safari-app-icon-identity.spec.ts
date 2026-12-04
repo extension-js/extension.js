@@ -53,3 +53,50 @@ describe('the Safari appIcon option', () => {
     expect(resolveSafariIdentity({}, project).appIcon).toBeUndefined()
   })
 })
+
+describe('the Safari store fields', () => {
+  it('passes a category, a compliance answer and a build number through', () => {
+    const identity = resolveSafariIdentity(
+      {
+        appCategory: ' public.app-category.productivity ',
+        usesNonExemptEncryption: false,
+        buildNumber: 42
+      },
+      project
+    )
+
+    expect(identity.appCategory).toBe('public.app-category.productivity')
+    expect(identity.usesNonExemptEncryption).toBe(false)
+    expect(identity.buildNumber).toBe('42')
+  })
+
+  it('stays unset when the options are not given', () => {
+    const identity = resolveSafariIdentity({}, project)
+
+    expect(identity.appCategory).toBeUndefined()
+    expect(identity.usesNonExemptEncryption).toBeUndefined()
+    expect(identity.buildNumber).toBeUndefined()
+  })
+
+  it('refuses a category Apple would not read and a build number that is not numeric', () => {
+    for (const [merged, said] of [
+      [{appCategory: 'productivity'}, 'public.app-category.productivity'],
+      [{appCategory: 'public.app-category.My Tools'}, 'app category'],
+      [{appCategory: 'public.app-category.'}, 'app category'],
+      [{buildNumber: 'seven'}, 'build number'],
+      [{buildNumber: '1.0-beta'}, 'build number'],
+      [{buildNumber: '1.2.3.4'}, 'build number']
+    ] as const) {
+      let thrown: {code?: string; message?: string} | undefined
+
+      try {
+        resolveSafariIdentity(merged, project)
+      } catch (error) {
+        thrown = error as {code?: string; message?: string}
+      }
+
+      expect(thrown?.code, JSON.stringify(merged)).toBe('E_INVALID_OPTION')
+      expect(thrown?.message).toContain(said)
+    }
+  })
+})

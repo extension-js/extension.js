@@ -173,6 +173,9 @@ const UNTYPED = {
   bundleId: undefined,
   developmentTeam: undefined,
   appIcon: undefined,
+  appCategory: undefined,
+  usesNonExemptEncryption: undefined,
+  buildNumber: undefined,
   forceRegenerate: undefined,
   port: undefined,
   strictPort: undefined,
@@ -268,6 +271,21 @@ const FORWARDING: ForwardingRow[] = [
   {
     argv: [...SAFARI, '--app-icon', './icon.png'],
     options: {browser: 'safari', appIcon: './icon.png'}
+  },
+  {
+    argv: [...SAFARI, '--app-category', 'public.app-category.productivity'],
+    options: {
+      browser: 'safari',
+      appCategory: 'public.app-category.productivity'
+    }
+  },
+  {
+    argv: [...SAFARI, '--uses-non-exempt-encryption', 'false'],
+    options: {browser: 'safari', usesNonExemptEncryption: false}
+  },
+  {
+    argv: [...SAFARI, '--build-number', '42'],
+    options: {browser: 'safari', buildNumber: '42'}
   },
   {
     argv: [...SAFARI, '--force-regenerate'],
