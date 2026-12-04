@@ -59,7 +59,8 @@ describe('programAIHelp', () => {
       'uninstall',
       'telemetry',
       'doctor',
-      'capabilities'
+      'capabilities',
+      'docs'
     ])
 
     expect(help.capabilities.logger.formats).toEqual([

@@ -11,6 +11,7 @@ export type KnownCommand =
   | 'capabilities'
   | 'create'
   | 'dev'
+  | 'docs'
   | 'doctor'
   | 'eval'
   | 'inspect'
@@ -37,6 +38,7 @@ export const KNOWN_COMMANDS: ReadonlySet<KnownCommand> = new Set([
   'capabilities',
   'create',
   'dev',
+  'docs',
   'doctor',
   'eval',
   'inspect',
