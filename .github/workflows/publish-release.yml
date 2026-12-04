@@ -183,8 +183,32 @@ jobs:
       cli-version: ${{ needs.corpus-target.outputs.canary }}
       ref: 1f6a60032c09d941c3926c65bbd601813ecc0ada
 
+  # The release job runs the suites CI already ran on main. When CI on main
+  # ran every suite green on this commit, that reading stands. Any doubt, a
+  # read error included, answers no proof and the release runs its own tests.
+  tests-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      # Reads the CI runs of this commit and their jobs
+      actions: read
+    outputs:
+      proved: ${{ steps.read.outputs.proved }}
+      proof: ${{ steps.read.outputs.proof }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for a CI run that passed every suite on this commit
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-proves-commit.mjs
+
   publish:
-    needs: [corpus-target, corpus-gate, templates-gate]
+    needs: [corpus-target, corpus-gate, templates-gate, tests-proof]
     # Canary and next publish with no gate. Stable needs both gates green, a
     # canary run of the commit that already read both green, or a run that
     # resumes a release the gates already let through.
@@ -353,8 +377,29 @@ jobs:
       - name: Check every manifest entry is in its tarball
         run: pnpm check:packed-exports
 
+      # CI on main already ran these suites on this commit when the proof job
+      # says so. The proof holds only for the tree CI read, so a resumed
+      # release, a moved template pin or any other change runs them here.
       - name: Run tests (CLI + Develop)
-        run: pnpm -w test
+        env:
+          PROVED: ${{ needs.tests-proof.outputs.proved }}
+          PROOF: ${{ needs.tests-proof.outputs.proof }}
+          RESUME: ${{ steps.resume.outputs.resume }}
+        run: |
+          if [ "$PROVED" != "true" ]; then
+            echo "Tests run here: no CI run on main proved every suite on ${GITHUB_SHA}."
+          elif [ "$RESUME" = "true" ]; then
+            echo "Tests run here: this run resumes a release from its tag."
+          elif [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "Tests run here: the checkout is not the commit CI read."
+          elif ! git diff --quiet HEAD --; then
+            echo "Tests run here: the tree changed since the commit CI read:"
+            git --no-pager diff --stat HEAD --
+          else
+            echo "Tests skipped: CI on main ran every suite green on this tree: ${PROOF}"
+            exit 0
+          fi
+          pnpm -w test
 
       - name: Validate inputs
         id: validate
@@ -748,12 +793,6 @@ jobs:
           NPM_CONFIG_LOGLEVEL: verbose
         run: bash "$GITHUB_WORKSPACE/scripts/npm-publish.sh" "${{ steps.validate.outputs.tag }}"
 
-      # Ensure npm has replicated the new version before proceeding.
-      - name: Verify publish (extension-create)
-        if: steps.check_create.outputs.exists == 'false'
-        working-directory: programs/create
-        run: bash "$GITHUB_WORKSPACE/scripts/verify-npm-publish.sh" "${{ steps.validate.outputs.tag }}"
-
       - name: Check if version exists (extension-develop)
         id: check_develop
         working-directory: programs/develop
@@ -772,12 +811,6 @@ jobs:
         env:
           NPM_CONFIG_LOGLEVEL: verbose
         run: bash "$GITHUB_WORKSPACE/scripts/npm-publish.sh" "${{ steps.validate.outputs.tag }}"
-
-      # Ensure npm has replicated the new version before proceeding.
-      - name: Verify publish (extension-develop)
-        if: steps.check_develop.outputs.exists == 'false'
-        working-directory: programs/develop
-        run: bash "$GITHUB_WORKSPACE/scripts/verify-npm-publish.sh" "${{ steps.validate.outputs.tag }}"
 
       - name: Check if version exists (extension-install)
         id: check_install
@@ -798,10 +831,20 @@ jobs:
           NPM_CONFIG_LOGLEVEL: verbose
         run: bash "$GITHUB_WORKSPACE/scripts/npm-publish.sh" "${{ steps.validate.outputs.tag }}"
 
-      - name: Verify publish (extension-install)
-        if: steps.check_install.outputs.exists == 'false'
-        working-directory: programs/install
-        run: bash "$GITHUB_WORKSPACE/scripts/verify-npm-publish.sh" "${{ steps.validate.outputs.tag }}"
+      # extension depends on these three, so npm must serve all of them before
+      # it is published. They are awaited at once: the slowest sets the wait.
+      - name: Verify publish (extension-create, extension-develop, extension-install)
+        env:
+          TAG: ${{ steps.validate.outputs.tag }}
+          CREATE_EXISTS: ${{ steps.check_create.outputs.exists }}
+          DEVELOP_EXISTS: ${{ steps.check_develop.outputs.exists }}
+          INSTALL_EXISTS: ${{ steps.check_install.outputs.exists }}
+        run: |
+          DIRS=()
+          if [ "$CREATE_EXISTS" = "false" ]; then DIRS+=(programs/create); fi
+          if [ "$DEVELOP_EXISTS" = "false" ]; then DIRS+=(programs/develop); fi
+          if [ "$INSTALL_EXISTS" = "false" ]; then DIRS+=(programs/install); fi
+          bash scripts/verify-npm-publishes.sh "$TAG" ${DIRS[@]+"${DIRS[@]}"}
 
       - name: Check if version exists (extension)
         id: check_cli
