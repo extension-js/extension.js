@@ -1,0 +1,356 @@
+name: Probe browser launch on WSL and Snap
+
+# Temporary. Reads and prints only. Never merge.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launch-probe-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  CLI_VERSION: 4.4.3-canary.501.8197741
+
+jobs:
+  wsl:
+    name: WSL${{ matrix.wsl }}
+    if: github.head_ref == 'canary-501-launch-probe'
+    runs-on: windows-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        wsl: [1, 2]
+    steps:
+      - name: Set up the distribution
+        uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: ${{ matrix.wsl }}
+          use-cache: 'false'
+
+      - name: Install the base tools and a regular user
+        if: ${{ !cancelled() }}
+        shell: wsl-bash -u root {0}
+        run: |
+          set +e
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq git curl ca-certificates xvfb procps iproute2 netcat-openbsd psmisc >/dev/null
+          id dev >/dev/null 2>&1 || useradd -m -s /bin/bash dev
+          NODE_TGZ=$(curl -fsSL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep 'linux-x64.tar.gz' | awk '{print $2}')
+          curl -fsSL "https://nodejs.org/dist/latest-v22.x/$NODE_TGZ" | tar -xz -C /usr/local --strip-components=1
+          node --version
+
+      - name: Write the probe helpers
+        if: ${{ !cancelled() }}
+        shell: wsl-bash -u dev {0}
+        run: |
+          set +e
+          mkdir -p /home/dev/probe /home/dev/runs
+          echo "${{ env.CLI_VERSION }}" > /home/dev/probe/cli-version
+          cat > /home/dev/probe/lib.sh <<'EOF'
+          set +e
+          export EXTENSION_TELEMETRY_DISABLED=1 NO_COLOR=1 FORCE_COLOR=0
+          export PATH=/usr/local/bin:$PATH
+          CLI_VERSION=$(cat /home/dev/probe/cli-version)
+          RUNS=/home/dev/runs
+          cli() { npx -y "extension@$CLI_VERSION" "$@"; }
+          say() { printf '\n===== %s =====\n' "$*"; }
+          winprocs() {
+            (cd /mnt/c && tasklist.exe 2>/dev/null | grep -i -E 'chrome|msedge|firefox') || echo "no Windows browser process"
+          }
+          killall_browsers() {
+            local image
+            for image in chrome.exe msedge.exe firefox.exe; do
+              (cd /mnt/c && taskkill.exe /F /T /IM "$image" >/dev/null 2>&1)
+            done
+            pkill -9 -f '/opt/google/chrome/' 2>/dev/null
+            pkill -9 -f '/opt/microsoft/msedge/' 2>/dev/null
+            pkill -9 -f 'firefox' 2>/dev/null
+            true
+          }
+          new_project() {
+            mkdir -p "$1"
+            printf '{"name":"probe","version":"0.0.1","private":true}\n' > "$1/package.json"
+            printf '{"manifest_version":3,"name":"Probe","version":"0.0.1","content_scripts":[{"matches":["https://example.com/*"],"js":["content.js"]}]}\n' > "$1/manifest.json"
+            printf 'console.log("probe content script")\n' > "$1/content.js"
+          }
+          # summary <label>: one line per run folder of that label
+          summary() {
+            local d
+            say "SUMMARY $1"
+            for d in "$RUNS"/$1-*; do
+              [ -d "$d" ] || continue
+              printf 'RESULT %s | exit=%s | codes=%s | ready=%s | port_listening=%s | mnt_c=%s | windows_retry=%s\n' \
+                "$(basename "$d")" \
+                "$(cat "$d/exit-code" 2>/dev/null)" \
+                "$(cat "$d/out.log" $(find "$d/dist" -name ready.json -o -name events.ndjson 2>/dev/null) 2>/dev/null | grep -o -E 'E_[A-Z_]+' | sort -u | tr '\n' ',')" \
+                "$(cat $(find "$d/dist" -name ready.json 2>/dev/null) /dev/null 2>/dev/null | grep -o -E '"status": *"[a-z_]+"' | head -1)" \
+                "$(cat "$d/listening" 2>/dev/null)" \
+                "$(grep -c '/mnt/c' "$d/out.log" 2>/dev/null)" \
+                "$(grep -c -i 'retrying with Windows' "$d/out.log" 2>/dev/null)"
+            done
+          }
+          # run_state <label> <dev|start|preview> <seconds to wait> <extra CLI arguments> <env arguments for env(1)...>
+          run_state() {
+            local state cmd pause extra b d n line
+            state=$1; cmd=$2; pause=$3; extra=$4
+            shift 4
+            n=0
+            for b in chrome edge firefox; do
+              n=$((n + 1))
+              d=$RUNS/$state-$b
+              new_project "$d"
+              case $cmd in
+                dev) line="cli dev --browser $b --port $((8100 + n)) $extra" ;;
+                start) line="cli start --browser $b $extra" ;;
+                preview) line="cli build --browser $b > build.log 2>&1; cli preview --browser $b $extra" ;;
+              esac
+              (
+                cd "$d"
+                env "$@" timeout -s INT -k 15 $((pause + 20)) bash -c '. /home/dev/probe/lib.sh; '"$line" > out.log 2>&1
+                echo "$?" > exit-code
+              ) &
+            done
+            sleep "$pause"
+            n=0
+            for b in chrome edge firefox; do
+              n=$((n + 1))
+              ss -ltn 2>/dev/null | grep -q ":$((8100 + n)) " && echo yes > "$RUNS/$state-$b/listening" || echo no > "$RUNS/$state-$b/listening"
+            done
+            say "$state: Linux browser processes at T+${pause}s"
+            ps -eo pid,args | grep -E 'chrome|msedge|firefox' | grep -v -E 'grep|timeout|npx|npm' | cut -c1-200 | head -6
+            say "$state: Windows browser processes at T+${pause}s"
+            winprocs
+            wait
+            for b in chrome edge firefox; do
+              d=$RUNS/$state-$b
+              say "$state $b: CLI output (exit code $(cat "$d/exit-code"), 124 means still running at the timeout)"
+              head -c 3500 "$d/out.log"
+              echo
+            done
+            summary "$state"
+            killall_browsers
+          }
+          # pinned <label> <browser> <flag> <path>
+          pinned() {
+            local d
+            d=$RUNS/pinned-$1
+            new_project "$d"
+            (
+              cd "$d"
+              timeout -s INT -k 15 60 bash -c '. /home/dev/probe/lib.sh; cli dev --browser "$1" "$2" "$3" --port 8190' _ "$2" "$3" "$4" > out.log 2>&1
+              echo "$?" > exit-code
+            )
+            ss -ltn 2>/dev/null | grep -q ":8190 " && echo yes > "$d/listening" || echo no > "$d/listening"
+            say "pinned $1: $4 (exit code $(cat "$d/exit-code"))"
+            ls -la "$4" 2>&1 | head -2
+            head -c 2500 "$d/out.log"
+            echo
+            winprocs
+            killall_browsers
+          }
+          start_xvfb() {
+            (Xvfb :99 -screen 0 1280x800x24 -nolisten tcp >/home/dev/probe/xvfb.log 2>&1 &)
+            sleep 3
+          }
+          EOF
+          . /home/dev/probe/lib.sh
+          say "kernel and display"
+          uname -r
+          echo "DISPLAY=[${DISPLAY-unset}] WAYLAND_DISPLAY=[${WAYLAND_DISPLAY-unset}] WSL_INTEROP=[${WSL_INTEROP-unset}]"
+          ls -d /mnt/wslg 2>&1
+          cd /home/dev && cli --version
+
+      - name: No Linux browser installed
+        if: ${{ !cancelled() }}
+        shell: wsl-bash -u dev {0}
+        run: |
+          . /home/dev/probe/lib.sh
+          run_state nobrowser-nodisplay dev 75 "" -u DISPLAY -u WAYLAND_DISPLAY
+          pinned chrome chrome --chromium-binary "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
+          pinned edge edge --chromium-binary "/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+          pinned firefox firefox --gecko-binary "/mnt/c/Program Files/Mozilla Firefox/firefox.exe"
+          summary pinned
+
+      - name: Install Linux browsers in the distribution
+        if: ${{ !cancelled() }}
+        shell: wsl-bash -u root {0}
+        run: |
+          set +e
+          export DEBIAN_FRONTEND=noninteractive
+          cd /tmp
+          curl -fsSLO https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          apt-get install -y -qq ./google-chrome-stable_current_amd64.deb >/dev/null 2>&1
+          install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc
+          echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" > /etc/apt/sources.list.d/mozilla.list
+          printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' > /etc/apt/preferences.d/mozilla
+          curl -fsSL https://packages.microsoft.com/keys/microsoft.asc -o /etc/apt/keyrings/microsoft.asc
+          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.asc] https://packages.microsoft.com/repos/edge stable main" > /etc/apt/sources.list.d/microsoft-edge.list
+          apt-get update -qq
+          apt-get install -y -qq firefox microsoft-edge-stable >/dev/null 2>&1
+          which -a google-chrome google-chrome-stable microsoft-edge firefox
+
+      - name: Linux browsers, no display
+        if: ${{ !cancelled() }}
+        shell: wsl-bash -u dev {0}
+        run: |
+          . /home/dev/probe/lib.sh
+          run_state nodisplay-dev dev 75 "" -u DISPLAY -u WAYLAND_DISPLAY
+          run_state nodisplay-start start 20 "" -u DISPLAY -u WAYLAND_DISPLAY
+          run_state nodisplay-preview preview 40 "" -u DISPLAY -u WAYLAND_DISPLAY
+          run_state nodisplay-warn dev 60 "--verbosity warn" -u DISPLAY -u WAYLAND_DISPLAY
+
+      - name: Linux browsers, headless and with a display
+        if: ${{ !cancelled() }}
+        shell: wsl-bash -u dev {0}
+        run: |
+          . /home/dev/probe/lib.sh
+          run_state headless dev 90 "" -u DISPLAY -u WAYLAND_DISPLAY EXTENSION_HEADLESS=1
+          if [ -d /mnt/wslg ]; then
+            echo "WSLg display: DISPLAY=[${DISPLAY-unset}] WAYLAND_DISPLAY=[${WAYLAND_DISPLAY-unset}]"
+            run_state wslg dev 90 ""
+          fi
+          start_xvfb
+          run_state xvfb dev 90 "" -u WAYLAND_DISPLAY DISPLAY=:99
+          say "ALL RESULTS"
+          for s in nobrowser-nodisplay pinned nodisplay-dev nodisplay-start nodisplay-preview nodisplay-warn headless wslg xvfb; do summary "$s" | grep RESULT; done
+          say "any /mnt/c mention in any output"
+          grep -n '/mnt/c' /home/dev/runs/*/out.log | cut -c1-260 | head -20
+
+  snap:
+    name: Linux and Snap browsers
+    if: github.head_ref == 'canary-501-launch-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Install the Snap browsers
+        if: ${{ !cancelled() }}
+        run: |
+          set +e
+          sudo snap install firefox
+          sudo snap install chromium
+          snap list | grep -E 'firefox|chromium'
+          sudo apt-get install -y -qq xvfb >/dev/null
+          which -a firefox chromium chromium-browser google-chrome google-chrome-stable microsoft-edge
+          ls -la /snap/bin/firefox /snap/bin/chromium /usr/bin/firefox 2>&1
+          file /usr/bin/firefox; head -c 300 /usr/bin/firefox | tr -c '[:print:]\n' '.' | head -8
+          head -3 /etc/os-release
+
+      - name: Write the probe helpers
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$HOME/probe" "$HOME/runs"
+          cat > "$HOME/probe/lib.sh" <<'EOF'
+          set +e
+          export EXTENSION_TELEMETRY_DISABLED=1 NO_COLOR=1 FORCE_COLOR=0
+          RUNS=$HOME/runs
+          cli() { npx -y "extension@$CLI_VERSION" "$@"; }
+          say() { printf '\n===== %s =====\n' "$*"; }
+          new_project() {
+            mkdir -p "$1"
+            printf '{"name":"probe","version":"0.0.1","private":true}\n' > "$1/package.json"
+            printf '{"manifest_version":3,"name":"Probe","version":"0.0.1","content_scripts":[{"matches":["https://example.com/*"],"js":["content.js"]}]}\n' > "$1/manifest.json"
+            printf 'console.log("probe content script")\n' > "$1/content.js"
+          }
+          result() {
+            local d label
+            label=$1; d=$2
+            printf 'RESULT %s | exit=%s | codes=%s | ready=%s | port_listening=%s | companion=%s\n' \
+              "$label" \
+              "$(cat "$d/exit-code" 2>/dev/null)" \
+              "$(cat "$d/out.log" $(find "$d/dist" -name ready.json -o -name events.ndjson 2>/dev/null) 2>/dev/null | grep -o -E 'E_[A-Z_]+' | sort -u | tr '\n' ',')" \
+              "$(cat $(find "$d/dist" -name ready.json 2>/dev/null) /dev/null 2>/dev/null | grep -o -E '"status": *"[a-z_]+"' | head -1)" \
+              "$(cat "$d/listening" 2>/dev/null)" \
+              "$(find "$d/dist/extension-js/profiles" -maxdepth 4 -iname '*devtools*' 2>/dev/null | head -1 | sed "s|$d/||")" >> "$HOME/probe/results"
+            tail -1 "$HOME/probe/results"
+          }
+          # one <label> <folder> <port> <seconds> <command line> <env arguments for env(1)...>
+          one() {
+            local label d port pause line
+            label=$1; d=$2; port=$3; pause=$4; line=$5
+            shift 5
+            new_project "$d"
+            (
+              cd "$d"
+              env "$@" timeout -s INT -k 15 $((pause + 20)) bash -c '. "$HOME/probe/lib.sh"; '"$line" > out.log 2>&1
+              echo "$?" > exit-code
+            ) &
+            sleep "$pause"
+            ss -ltn 2>/dev/null | grep -q ":$port " && echo yes > "$d/listening" || echo no > "$d/listening"
+            ps -eo pid,args | grep -E 'firefox|chrom' | grep -v -E 'grep|timeout|npx|npm' | cut -c1-220 | head -4 > "$d/procs"
+            wait
+            say "$label: CLI output (exit code $(cat "$d/exit-code"), 124 means still running at the timeout)"
+            head -c 3500 "$d/out.log"
+            echo
+            echo "--- browser processes while it ran"
+            cat "$d/procs"
+            echo "--- confinement denials"
+            sudo dmesg 2>/dev/null | grep -i -E 'apparmor="DENIED"' | grep -i -E 'firefox|chromium' | tail -4 | cut -c1-300
+            sudo dmesg -C 2>/dev/null
+            result "$label" "$d"
+            pkill -9 -f firefox 2>/dev/null
+            pkill -9 -f chrom 2>/dev/null
+            true
+          }
+          EOF
+          . "$HOME/probe/lib.sh"
+          cd "$HOME" && cli --version
+
+      - name: Linux with no display
+        if: ${{ !cancelled() }}
+        run: |
+          . "$HOME/probe/lib.sh"
+          one nodisplay-dev-chrome "$RUNS/nd-dev-chrome" 8301 60 "cli dev --browser chrome --port 8301" -u DISPLAY -u WAYLAND_DISPLAY
+          one nodisplay-dev-firefox "$RUNS/nd-dev-firefox" 8302 60 "cli dev --browser firefox --port 8302" -u DISPLAY -u WAYLAND_DISPLAY
+          one nodisplay-start-chrome "$RUNS/nd-start-chrome" 8303 25 "cli start --browser chrome" -u DISPLAY -u WAYLAND_DISPLAY
+          one nodisplay-preview-chrome "$RUNS/nd-preview-chrome" 8304 30 "cli build --browser chrome > build.log 2>&1; cli preview --browser chrome" -u DISPLAY -u WAYLAND_DISPLAY
+          one nodisplay-warn-chrome "$RUNS/nd-warn-chrome" 8305 50 "cli dev --browser chrome --port 8305 --verbosity warn" -u DISPLAY -u WAYLAND_DISPLAY
+          one nodisplay-start-warn-chrome "$RUNS/nd-start-warn-chrome" 8306 25 "cli start --browser chrome --verbosity warn" -u DISPLAY -u WAYLAND_DISPLAY
+          one headless-dev-chrome "$RUNS/hl-dev-chrome" 8307 70 "cli dev --browser chrome --port 8307" -u DISPLAY -u WAYLAND_DISPLAY EXTENSION_HEADLESS=1
+          one headless-dev-firefox "$RUNS/hl-dev-firefox" 8308 70 "cli dev --browser firefox --port 8308" -u DISPLAY -u WAYLAND_DISPLAY EXTENSION_HEADLESS=1
+
+      - name: Linux with a display
+        if: ${{ !cancelled() }}
+        run: |
+          . "$HOME/probe/lib.sh"
+          (Xvfb :99 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 &)
+          sleep 3
+          one xvfb-dev-chrome "$RUNS/x-dev-chrome" 8311 70 "cli dev --browser chrome --port 8311" DISPLAY=:99
+          one xvfb-dev-firefox "$RUNS/x-dev-firefox" 8312 70 "cli dev --browser firefox --port 8312" DISPLAY=:99
+
+      - name: Snap browsers in five places
+        if: ${{ !cancelled() }}
+        run: |
+          . "$HOME/probe/lib.sh"
+          (Xvfb :99 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 &)
+          sleep 3
+          FX="--gecko-binary /snap/bin/firefox"
+          CR="--chromium-binary /snap/bin/chromium"
+          mkdir -p "$HOME/.cache/x"
+          sudo mkdir -p /opt/probe-out /srv/probe-out
+          sudo chown "$USER" /opt/probe-out /srv/probe-out
+          n=8320
+          for place in "home:$HOME/snap-home" "tmp:/tmp/snap-tmp" "hidden:$HOME/.cache/x/snap-hidden" "opt:/opt/probe-out/p" "srv:/srv/probe-out/p"; do
+            label=${place%%:*}; base=${place#*:}
+            n=$((n + 1))
+            one "snap-$label-firefox" "$base-firefox" $n 75 "cli dev --browser firefox --port $n $FX" DISPLAY=:99
+            n=$((n + 1))
+            one "snap-$label-chromium" "$base-chromium" $n 75 "cli dev --browser chromium --port $n $CR" DISPLAY=:99
+          done
+          one usr-bin-firefox "$HOME/usr-bin-firefox" 8340 75 "cli dev --browser firefox --port 8340 --gecko-binary /usr/bin/firefox" DISPLAY=:99
+          one snap-home-firefox-headless "$HOME/snap-home-hl-firefox" 8341 75 "cli dev --browser firefox --port 8341 $FX" -u DISPLAY EXTENSION_HEADLESS=1
+          one snap-home-chromium-headless "$HOME/snap-home-hl-chromium" 8342 75 "cli dev --browser chromium --port 8342 $CR" -u DISPLAY EXTENSION_HEADLESS=1
+          say "ALL RESULTS"
+          cat "$HOME/probe/results"
