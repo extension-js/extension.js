@@ -705,6 +705,7 @@ declare const CODES: {
     readonly E_UNSUPPORTED_BROWSER: 'E_UNSUPPORTED_BROWSER';
     readonly E_INVALID_OPTION: 'E_INVALID_OPTION';
     readonly E_PORT_UNAVAILABLE: 'E_PORT_UNAVAILABLE';
+    readonly E_PORT_TAKEN: 'E_PORT_TAKEN';
     readonly E_DEPENDENCY_INSTALL: 'E_DEPENDENCY_INSTALL';
     readonly E_TEMPLATE_NOT_FOUND: 'E_TEMPLATE_NOT_FOUND';
     readonly E_DESTINATION_NOT_EMPTY: 'E_DESTINATION_NOT_EMPTY';
@@ -1131,7 +1132,7 @@ interface FileConfig {
         [K in BrowserType]?: BrowserConfig;
     };
     commands?: {
-        dev?: Pick<DevOptions, 'profile' | 'chromiumBinary' | 'geckoBinary' | 'safariBinary' | 'appName' | 'bundleId' | 'developmentTeam' | 'macOsOnly' | 'appIcon' | 'forceRegenerate' | 'noOpen' | 'noBrowser' | 'polyfill'> & Pick<DevOptions, 'logLevel' | 'logContexts' | 'logFormat' | 'logTimestamps' | 'logColor' | 'logUrl' | 'logTab' | 'hashContentScripts'> & {
+        dev?: Pick<DevOptions, 'profile' | 'chromiumBinary' | 'geckoBinary' | 'safariBinary' | 'appName' | 'bundleId' | 'developmentTeam' | 'macOsOnly' | 'appIcon' | 'forceRegenerate' | 'noOpen' | 'noBrowser' | 'polyfill' | 'strictPort'> & Pick<DevOptions, 'logLevel' | 'logContexts' | 'logFormat' | 'logTimestamps' | 'logColor' | 'logUrl' | 'logTab' | 'hashContentScripts'> & {
             browser?: BrowserType;
             browserFlags?: string[];
             excludeBrowserFlags?: string[];
@@ -1272,6 +1273,7 @@ interface PublicBuildOptions {
 interface PublicDevOptions extends BrowserOptionsBase, LogOptions {
     polyfill?: boolean;
     port?: string | number | undefined;
+    strictPort?: boolean;
     host?: string;
     publicHost?: string;
     allowedHosts?: string | string[];

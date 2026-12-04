@@ -75,6 +75,7 @@ const COMMAND_KEYS: Record<keyof CommandBlocks, readonly string[]> = {
     'persistProfile',
     'polyfill',
     'port',
+    'strictPort',
     'preferences',
     'profile',
     'publicHost',

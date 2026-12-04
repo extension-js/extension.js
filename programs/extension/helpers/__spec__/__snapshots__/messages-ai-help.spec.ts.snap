@@ -241,6 +241,11 @@ exports[`programAIHelp > matches the published AI-help JSON contract shape 1`] =
       "name": "--port",
     },
     {
+      "default": "off",
+      "description": "Fail with E_PORT_TAKEN when the port is in use instead of moving to the next free one. Also commands.dev.strictPort in extension.config.js",
+      "name": "--strict-port",
+    },
+    {
       "default": "127.0.0.1",
       "description": "Dev server host address (use 0.0.0.0 for Docker/devcontainers)",
       "name": "--host",

@@ -299,6 +299,11 @@ export interface PublicDevOptions extends BrowserOptionsBase, LogOptions {
   polyfill?: boolean
   port?: string | number | undefined
   /**
+   * Fail when `port` is taken instead of moving to the next free one, for a
+   * setup that names the port elsewhere (a proxy, a tunnel, a redirect URL).
+   */
+  strictPort?: boolean
+  /**
    * Host to bind the dev server to.
    * Use '0.0.0.0' for Docker/devcontainer environments.
    * Defaults to '127.0.0.1'.
@@ -712,6 +717,7 @@ export interface FileConfig {
       | 'noOpen'
       | 'noBrowser'
       | 'polyfill'
+      | 'strictPort'
     > &
       Pick<
         DevOptions,

@@ -90,6 +90,7 @@ interface DevCommandConfig extends BrowserLaunchConfig, UnifiedLoggerConfig, Saf
     polyfill?: boolean;
     hashContentScripts?: boolean;
     perfBudgets?: PerfBudgetsConfig;
+    strictPort?: boolean;
     define?: Record<string, unknown>;
     folders?: SpecialFoldersConfig;
     include?: IncludeFilesConfig;

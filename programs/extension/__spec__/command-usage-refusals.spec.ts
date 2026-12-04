@@ -498,6 +498,7 @@ const DEV_KEYS = [
   'polyfill',
   'open',
   'port',
+  'strictPort',
   'host',
   'publicHost',
   'allowedHosts',

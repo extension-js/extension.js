@@ -316,6 +316,10 @@
       "area": "dev-server",
       "summary": "No free port could be bound near the requested one: the dev server port, or the browser debugging port a launch claims."
     },
+    "E_PORT_TAKEN": {
+      "area": "dev-server",
+      "summary": "The dev server port is taken and the session asked for that exact port with --strict-port or strictPort, so no other port was tried."
+    },
     "E_SESSION_NOT_FOUND": {
       "area": "ready",
       "summary": "No live session contract for this project and browser."

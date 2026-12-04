@@ -175,6 +175,7 @@ const UNTYPED = {
   appIcon: undefined,
   forceRegenerate: undefined,
   port: undefined,
+  strictPort: undefined,
   host: undefined,
   publicHost: undefined,
   allowedHosts: undefined,
@@ -287,6 +288,10 @@ const FORWARDING: ForwardingRow[] = [
   },
   {argv: ['--port', '9000'], options: {port: '9000'}},
   {argv: ['--port', '0'], options: {port: '0'}},
+  {
+    argv: ['--port', '9000', '--strict-port'],
+    options: {port: '9000', strictPort: true}
+  },
   {argv: ['--host', '0.0.0.0'], options: {host: '0.0.0.0'}},
   {
     argv: ['--public-host', '203.0.113.7'],

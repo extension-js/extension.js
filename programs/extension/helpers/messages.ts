@@ -534,6 +534,7 @@ ${'Common options'}
   ${code('--format')} and ${code('--wait-format')} still work as deprecated aliases of ${code('--output')}
 - ${code('--help')}                                    Show help output
 - ${code('--port')} ${arg('<number>')}                 Development server port (default: 8080, use 0 for OS-assigned)
+- ${code('--strict-port')}                             Fail when the port is in use instead of moving to the next free one
 - ${code('--host')} ${arg('<address>')}               Dev server host (default: 127.0.0.1, use 0.0.0.0 for Docker/devcontainers)
 - ${code('--public-host')} ${arg('<address>')}        Connectable host the browser dials for HMR + reload bridge when it differs from ${code('--host')} (remote/devcontainer, default: the bind host, or 127.0.0.1 when bound to 0.0.0.0)
 - ${code('--allowed-hosts')} ${arg('<list>')}         Comma-separated host names the dev server answers besides localhost, IP addresses and ${code('--public-host')} (docker service names, tunnels, *.local)
@@ -718,6 +719,10 @@ export function profileLockedHint(): string {
 
 export function portUnavailableHint(): string {
   return 'Close the browsers or sessions holding those ports, or pass --port <port> to search from another one.'
+}
+
+export function portTakenHint(): string {
+  return 'Free the port, pass another --port, or drop --strict-port to let the dev server move to the next free one.'
 }
 
 export function waitTimeoutWithoutWait(): string {
@@ -1089,6 +1094,12 @@ export function programAIHelpJSON(version: string): ProgramAIHelpJSON {
         default: '8080',
         description:
           'Development server port (use 0 for OS-assigned available port)'
+      },
+      {
+        name: '--strict-port',
+        default: 'off',
+        description:
+          'Fail with E_PORT_TAKEN when the port is in use instead of moving to the next free one. Also commands.dev.strictPort in extension.config.js'
       },
       {
         name: '--host',

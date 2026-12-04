@@ -359,7 +359,8 @@ async function startDevSession(
   const devServerHost = devOptions.host || '127.0.0.1'
   const portAllocation = await portManager.allocatePorts(
     desiredPort,
-    devServerHost
+    devServerHost,
+    {exact: devOptions.strictPort === true}
   )
 
   const currentInstance = portManager.getCurrentInstance()
