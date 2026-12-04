@@ -30,6 +30,10 @@ import {
   gracefulTerminateChild,
   wasTerminatedByUs
 } from '../../browsers-lib/process-teardown'
+import {
+  type SnapConfinement,
+  snapConfinementWith
+} from '../../browsers-lib/snap-confinement'
 import {probeChromiumBinaryVersion} from '../../browsers-lib/version-probe'
 import type {BrowserType} from '../../browsers-types'
 import {setupProcessSignalHandlers} from './process-handlers'
@@ -60,6 +64,8 @@ export interface ChromiumLaunchDependencies {
   // WSL and the display, read once per launch before anything is started.
   machine: () => LaunchMachine
   wslLinuxBinary: (browser: string) => string | null
+  // Whether the binary is a Snap, and what its confinement lets it read.
+  snap: SnapConfinement
   spawn: typeof spawnChromiumProcess
   watchSignals: typeof setupProcessSignalHandlers
   loadCdpSetup: () => Promise<typeof import('./setup-cdp-after-launch')>
@@ -85,6 +91,7 @@ export const chromiumLaunchDefaults: ChromiumLaunchDependencies = {
   claimPort: (startPort) => claimDebugPortNear(startPort),
   machine: () => readLaunchMachine(),
   wslLinuxBinary: (browser) => resolveWslLinuxBinary(browser),
+  snap: snapConfinementWith(),
   spawn: spawnChromiumProcess,
   watchSignals: setupProcessSignalHandlers,
   // Loaded on demand, as before: a dry run and a refusal never need it.

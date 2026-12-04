@@ -83,6 +83,7 @@ import {
   withoutThemeForBinary
 } from '../../browsers-lib/runtime-options'
 import * as utils from '../../browsers-lib/shared-utils'
+import {fitChromiumFlagsToSnap} from '../../browsers-lib/snap-confinement'
 import {isVersionProbeTimeout} from '../../browsers-lib/version-probe'
 import type {
   BrowserLogger,
@@ -1235,6 +1236,18 @@ export class ChromiumLaunchPlugin {
       }
 
       throw error
+    }
+
+    const snapName = this.deps.snap.nameOf(browserBinaryLocation)
+
+    if (snapName) {
+      chromiumConfig = fitChromiumFlagsToSnap({
+        browser: String(browser),
+        snapName,
+        flags: chromiumConfig,
+        snap: this.deps.snap,
+        provision: !dryRun
+      })
     }
 
     const desiredPort = utils.deriveDebugPortWithInstance(
