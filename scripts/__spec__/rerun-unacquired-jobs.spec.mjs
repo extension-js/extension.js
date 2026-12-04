@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readWorkflow} from '../lib/workflow-yaml.mjs'
-import {MAX_ATTEMPTS, rerunDecision} from '../rerun-unacquired-jobs.mjs'
+import {
+  isRollUp,
+  MAX_ATTEMPTS,
+  rerunDecision
+} from '../rerun-unacquired-jobs.mjs'
 
 const ran = (name, conclusion = 'success') => ({
   name,
@@ -52,6 +56,52 @@ test('stops after the last attempt', () => {
 
 test('does nothing when every failed job ran', () => {
   const jobs = [ran('publish', 'failure')]
+  assert.equal(rerunDecision(failedRun(), jobs).rerun, false)
+})
+
+// The Safari reading runs as shards under one job that repeats their verdict.
+const shards = (third) => [
+  ran('corpus-published / gate'),
+  ran('corpus-published / safari (1/4)'),
+  ran('corpus-published / safari (2/4)'),
+  third,
+  ran('corpus-published / safari (4/4)'),
+  ran('corpus-published / safari', 'failure')
+]
+
+test('re-runs when no runner took one shard of a sharded job', () => {
+  const jobs = shards(unstarted('corpus-published / safari (3/4)'))
+  const decision = rerunDecision(failedRun(), jobs)
+  assert.equal(decision.rerun, true)
+  assert.match(decision.reason, /safari \(3\/4\)$/)
+})
+
+test('leaves a run alone when a shard ran and failed', () => {
+  const jobs = [
+    ...shards(ran('corpus-published / safari (3/4)', 'failure')),
+    unstarted('templates-published / build-safari')
+  ]
+  const decision = rerunDecision(failedRun(), jobs)
+  assert.equal(decision.rerun, false)
+  assert.match(
+    decision.reason,
+    /^jobs that ran also failed: .*safari \(3\/4\)$/
+  )
+})
+
+test('a job is a roll-up only when other jobs are its shards', () => {
+  const whole = ran('corpus-published / safari', 'failure')
+  const sharded = shards(ran('corpus-published / safari (3/4)'))
+  assert.equal(isRollUp(whole, sharded), true)
+  assert.equal(isRollUp(whole, [whole, ran('corpus-published / gate')]), false)
+  assert.equal(
+    isRollUp(whole, [whole, ran('corpus-published / safari (beta)')]),
+    false
+  )
+
+  assert.equal(isRollUp(ran('templates-gate / CI passed'), []), true)
+  // An unsharded Safari job that ran and failed still stops the re-run.
+  const jobs = [whole, unstarted('templates-published / build-safari')]
   assert.equal(rerunDecision(failedRun(), jobs).rerun, false)
 })
 
