@@ -36,6 +36,12 @@
 
   ## Also
 
+- A `.svelte` or `.vue` file in a project without `svelte` or `vue` fails the build with "The svelte package isn't installed" and the command to install it, where it failed with "JavaScript parse error: Unexpected token '<'".
+- `--verbosity <silent|error|warn|info|debug>` on `build`, `dev`, `start`, `preview`, `create`, `install` and `uninstall` chooses how much the command prints, and `verbosity` in `extension.config.js` sets the default.
+- On Linux with no display, a headed launch ends with `E_NO_DISPLAY` and how to continue, where the browser crashed. `extension dev` keeps its server running.
+- A Snap Firefox or Chromium loads the extension when the CLI runs through `npx`, and a project in `/tmp` or a hidden folder is refused with one message that names the cause.
+- Stable Google Chrome launched through `--chromium-binary` opens the welcome page and loads the developer tools companion, like the managed browser.
+- A Safari conversion that fails with "Error opening project" is retried once.
   - `build --zip` no longer packages the previous build after compile errors.
 
   ## Upgrade notes
@@ -47,7 +53,7 @@
 
 - **Tailwind v4 renders in a content script shadow root**: shadows, rings, gradients, transforms and borders that depend on `@property` rules work inside a shadow root, where they computed to nothing. [Docs](https://extension.js.org/docs/implementation-guide/shadow-dom)
 - **Press Enter to reopen a closed browser**: when the browser that `extension dev` opened closes, Enter in the terminal launches it again with the current build and reload attached, where the whole command had to be restarted.
-- **A missing framework says what to install**: a `.svelte` or `.vue` file in a project without `svelte` or `vue` now fails the build with "The svelte package isn't installed" and the command to install it, where it failed with "JavaScript parse error: Unexpected token '<'".
+- **`extension dev` works under WSL**: a Linux browser inside the distribution is launched with WSLg or headless, where the CLI started a Windows browser it could not control and the session crashed or sat silent.
 - **A source zip a reviewer can rebuild**: `build --zip-source` in a workspace packs the workspace packages, the root manifest and the lockfile the build needs, and `--zip-source-include` and `--zip-source-exclude` control the rest. [Docs](https://extension.js.org/docs/publishing/package-for-the-stores)
 - **Security: `cross-spawn` 7.1.2**: closes a command injection on Windows when a batch file such as `npm.cmd` is run with crafted arguments.
 
@@ -75,3 +81,6 @@
 - Every command except `dev`, `start` and `preview` exits as soon as its work is done. A config file that relied on an open handle to keep `build` alive no longer does.
 - `events.ndjson` can carry a new `browser_reopened` event after `browser_exited`, and `ready.json` then describes the new browser.
 - Under `--output json`, each `zip_artifacts` entry gains `files_count`, and the source entry gains `files`.
+- On Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` set, `start` and `preview` exit 1 with the new code `E_NO_DISPLAY` before any browser is started, unless the launch is headless. Set `EXTENSION_HEADLESS=1` or run under a display server.
+- Under WSL, `--chromium-binary` or `--gecko-binary` pointing at a Windows `.exe` is refused with `E_BROWSER_BINARY_INVALID`. Install a Linux browser in the distribution.
+- `--silent` together with `--debug` is now an error. Pass one, or `--verbosity`.
