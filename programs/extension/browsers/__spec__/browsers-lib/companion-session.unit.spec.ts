@@ -317,6 +317,21 @@ describe('companionPathsForCdpLoad', () => {
     ])
   })
 
+  it('keeps the theme for a browser that takes one over CDP', () => {
+    const theme = path.join(root, 'extension-js-theme', 'dist', 'chrome')
+    fs.mkdirSync(theme, {recursive: true})
+    fs.writeFileSync(
+      path.join(theme, 'manifest.json'),
+      JSON.stringify({name: 'Theme', theme: {colors: {}}})
+    )
+
+    expect(
+      companionPathsForCdpLoad([companion, theme, user], user, {
+        keepTheme: true
+      })
+    ).toEqual([companion, theme])
+  })
+
   it('keeps a path whose manifest cannot be read', () => {
     const unreadable = path.join(root, 'extension-js-other', 'dist', 'chromium')
 

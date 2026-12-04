@@ -28,14 +28,16 @@ function makeGuestDist(): string {
 function makeController(
   browser: string,
   outPath: string,
-  targets: Array<{type: string; url: string}>
+  targets: Array<{type: string; url: string}>,
+  dropsCommandLineExtensions?: boolean
 ) {
   const controller = controllerInternals(
     new CDPExtensionController({
       outPath,
       browser,
       cdpPort: 9222,
-      extensionPaths: [outPath]
+      extensionPaths: [outPath],
+      dropsCommandLineExtensions
     })
   )
 
@@ -65,6 +67,20 @@ describe('verifyGuestLoaded on a browser that ignores --load-extension', () => {
       extensionId: 'abcdefghijklmnopabcdefghijklmnop'
     })
 
+    expect(controller.cdp.getTargets).not.toHaveBeenCalled()
+    expect(controller.cdp.sendCommand).toHaveBeenCalledWith(
+      'Extensions.loadUnpacked',
+      {path: outPath}
+    )
+  })
+
+  it('asks at once on a Chrome the launch knows drops --load-extension', async () => {
+    const outPath = makeGuestDist()
+    const controller = makeController('chrome', outPath, [], true)
+
+    const outcome = await controller.verifyGuestLoaded()
+
+    expect(outcome.status).toBe('loaded')
     expect(controller.cdp.getTargets).not.toHaveBeenCalled()
     expect(controller.cdp.sendCommand).toHaveBeenCalledWith(
       'Extensions.loadUnpacked',

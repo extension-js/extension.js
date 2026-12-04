@@ -640,14 +640,14 @@ describe('setupCdpAfterLaunch', () => {
         ]
       )
 
-      return companionDir
+      return {companionDir, themeDir}
     }
 
-    it('are handed over CDP after the guest, so the welcome page opens', async () => {
-      const companionDir = await launch(STABLE_CHROME)
+    it('are handed over CDP after the guest, theme included, so the welcome page opens', async () => {
+      const {companionDir, themeDir} = await launch(STABLE_CHROME)
 
       expect(loadCompanionsSpy).toHaveBeenCalledTimes(1)
-      expect(loadCompanionsSpy).toHaveBeenCalledWith([companionDir])
+      expect(loadCompanionsSpy).toHaveBeenCalledWith([companionDir, themeDir])
       expect(ensureLoadedSpy.mock.invocationCallOrder[0]).toBeLessThan(
         loadCompanionsSpy.mock.invocationCallOrder[0]
       )
@@ -662,10 +662,21 @@ describe('setupCdpAfterLaunch', () => {
       )
     })
 
+    it('tell the controller not to wait for a command line load', async () => {
+      await launch(STABLE_CHROME)
+
+      expect(ctorSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({dropsCommandLineExtensions: true})
+      )
+    })
+
     it('stay with --load-extension on the managed Chrome for Testing', async () => {
       await launch(MANAGED_CHROME)
 
       expect(loadCompanionsSpy).not.toHaveBeenCalled()
+      expect(ctorSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({dropsCommandLineExtensions: false})
+      )
     })
   })
 
