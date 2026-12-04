@@ -62,7 +62,13 @@ export interface CreateSeams {
 
 export async function runCreate(
   projectNameInput: string | undefined,
-  {cliVersion, template, install = false, logger = console}: CreateOptions,
+  {
+    cliVersion,
+    template,
+    install = false,
+    git = true,
+    logger = console
+  }: CreateOptions,
   seams: CreateSeams = {}
 ): Promise<CreateResult> {
   if (!projectNameInput) {
@@ -151,6 +157,7 @@ export async function runCreate(
       ownsProjectDir,
       preExistingEntries,
       install,
+      git,
       cliVersion,
       logger,
       seams
@@ -186,6 +193,7 @@ interface ScaffoldInput {
   ownsProjectDir: boolean
   preExistingEntries?: readonly string[]
   install: boolean
+  git: boolean
   cliVersion?: string
   logger: CreateLogger
   seams: CreateSeams
@@ -200,6 +208,7 @@ async function scaffoldProject({
   ownsProjectDir,
   preExistingEntries = [],
   install,
+  git,
   cliVersion,
   logger,
   seams
@@ -322,13 +331,15 @@ async function scaffoldProject({
     await generateExtensionTypes(projectPath, projectName, logger)
   }
 
-  await initializeGitRepository(
-    projectPath,
-    projectName,
-    templateProvenance.template,
-    logger,
-    seams.git
-  )
+  if (git) {
+    await initializeGitRepository(
+      projectPath,
+      projectName,
+      templateProvenance.template,
+      logger,
+      seams.git
+    )
+  }
 
   const readyMessage = await messages.scaffoldReady(
     projectPath,

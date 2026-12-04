@@ -111,6 +111,10 @@ export function registerCreateCommand(
       false
     )
     .option(
+      '--no-git',
+      'leave git alone: no repository and no first commit. Inside an existing repository none is created either way'
+    )
+    .option(
       '--source <source>',
       'attribution tag for where this create was initiated (e.g. cli, templates); recorded in anonymous telemetry only'
     )
@@ -126,6 +130,7 @@ export function registerCreateCommand(
         {
           template,
           install,
+          git,
           output
         }: CreateOptions & {output?: 'pretty' | 'json'}
       ) => {
@@ -178,6 +183,7 @@ export function registerCreateCommand(
           result = await extensionCreate(pathOrRemoteUrl, {
             template,
             install,
+            ...(git === false ? {git: false} : {}),
             logger,
             cliVersion: getCliPackageJson().version
           })

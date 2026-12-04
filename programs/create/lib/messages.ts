@@ -791,6 +791,13 @@ export function keepingExistingMcpConfig(projectName: string) {
   )
 }
 
+export function enclosingRepositoryKept(projectName: string) {
+  return (
+    `${prefix('info')} ${colors.blue(projectName)} is inside a git repository, so it got no repository of its own.\n` +
+    `Left it uncommitted. Review the scaffold and run ${colors.blue('git add -A && git commit')} yourself.`
+  )
+}
+
 export function existingRepositoryKept(projectName: string) {
   return (
     `${prefix('info')} ${colors.blue(projectName)} is already a git repository with history.\n` +

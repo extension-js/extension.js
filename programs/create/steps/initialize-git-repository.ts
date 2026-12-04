@@ -6,6 +6,8 @@
 //  ╚═════╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝   ╚═╝   ╚══════╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
+import {existsSync} from 'node:fs'
+import * as path from 'node:path'
 import {spawn} from 'cross-spawn'
 import {
   type GitIdentity,
@@ -101,24 +103,18 @@ async function runGit(
   })
 }
 
-async function hasCommittedHistory(
+async function gitAnswers(
+  args: string[],
   projectPath: string,
   spawnProcess: SpawnProcess
 ): Promise<boolean> {
-  const inside = await runGit(
-    ['rev-parse', '--is-inside-work-tree'],
-    projectPath,
-    spawnProcess
-  )
-  if (!inside.ok) return false
+  return (await runGit(args, projectPath, spawnProcess)).ok
+}
 
-  const head = await runGit(
-    ['rev-parse', '--verify', 'HEAD'],
-    projectPath,
-    spawnProcess
-  )
-
-  return head.ok
+// A folder with its own .git entry is a repository of its own. Without one,
+// a work tree it sits in belongs to a folder above it.
+function ownsRepository(projectPath: string): boolean {
+  return existsSync(path.join(projectPath, '.git'))
 }
 
 /* @invariant An initialized repository with nothing committed records nothing:
@@ -138,10 +134,31 @@ export async function initializeGitRepository(
 ) {
   if (isDebug()) logger.log(messages.initializingGitForRepository(projectName))
 
+  const insideWorkTree = await gitAnswers(
+    ['rev-parse', '--is-inside-work-tree'],
+    projectPath,
+    spawnProcess
+  )
+
+  // A repository inside a repository is tracked by neither: the outer one
+  // records the folder as an empty entry and its files drop out of view.
+  if (insideWorkTree && !ownsRepository(projectPath)) {
+    logger.log(messages.enclosingRepositoryKept(projectName))
+
+    return
+  }
+
   // A repository that already has history is someone's branch: git init
   // succeeds inside it and a blanket add + commit would land a commit the
   // owner never wrote. Leave the scaffold uncommitted for them to review.
-  if (await hasCommittedHistory(projectPath, spawnProcess)) {
+  if (
+    insideWorkTree &&
+    (await gitAnswers(
+      ['rev-parse', '--verify', 'HEAD'],
+      projectPath,
+      spawnProcess
+    ))
+  ) {
     logger.log(messages.existingRepositoryKept(projectName))
 
     return

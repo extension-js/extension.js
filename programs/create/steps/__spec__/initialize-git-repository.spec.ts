@@ -153,4 +153,36 @@ describe('initializeGitRepository', () => {
       expect(git(projectPath, ['status', '--porcelain'])).not.toBe('')
     })
   }, 30000)
+
+  // The outer repository has no commit yet, the state a new monorepo is in.
+  it('nests no repository in a folder another repository tracks', async () => {
+    await withProject(
+      {name: 'Scaffold Tester', email: 'scaffold@example.com'},
+      async (projectPath) => {
+        const outer = path.dirname(projectPath)
+        git(outer, ['init', '--quiet'])
+
+        const lines: string[] = []
+        const logger = {
+          log: (...args: unknown[]) => lines.push(args.join(' ')),
+          error: (...args: unknown[]) => lines.push(args.join(' '))
+        }
+
+        await initializeGitRepository(
+          projectPath,
+          'my-extension',
+          'javascript',
+          logger
+        )
+
+        await expect(fs.stat(path.join(projectPath, '.git'))).rejects.toThrow()
+        expect(
+          await fs.realpath(git(projectPath, ['rev-parse', '--show-toplevel']))
+        ).toBe(await fs.realpath(outer))
+
+        expect(git(outer, ['rev-list', '--all', '--count'])).toBe('0')
+        expect(lines.join('\n')).toContain('is inside a git repository')
+      }
+    )
+  }, 30000)
 })
