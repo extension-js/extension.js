@@ -37,7 +37,7 @@
   ## Also
 
 - A `.svelte` or `.vue` file in a project without `svelte` or `vue` fails the build with "The svelte package isn't installed" and the command to install it, where it failed with "JavaScript parse error: Unexpected token '<'".
-- `--verbosity <silent|error|warn|info|debug>` on `build`, `dev`, `start`, `preview`, `create`, `install` and `uninstall` chooses how much the command prints, and `verbosity` in `extension.config.js` sets the default.
+- `--verbosity <silent|error|warn|info|debug>` on every command that prints chooses how much it prints, and `verbosity` in `extension.config.js` sets the default.
 - On Linux with no display, a headed launch ends with `E_NO_DISPLAY` and how to continue, where the browser crashed. `extension dev` keeps its server running.
 - A Snap Firefox or Chromium loads the extension when the CLI runs through `npx`, and a project in `/tmp` or a hidden folder is refused with one message that names the cause.
 - Stable Google Chrome launched through `--chromium-binary` opens the welcome page and loads the developer tools companion, like the managed browser.

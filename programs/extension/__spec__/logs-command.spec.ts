@@ -19,7 +19,12 @@ import {
   matchesLogQuery
 } from '../../develop/dev-server/control-bridge/log-rule'
 import {LOG_CONTEXTS, registerLogsCommand} from '../commands/logs'
-import {makeProgram, runCli, stubProcessExit} from './command-harness'
+import {
+  makeProgram,
+  runCli,
+  stubCommandEnv,
+  stubProcessExit
+} from './command-harness'
 import {bridgeStandIn} from './helpers/engine-stand-ins'
 
 const loadBridge = async () =>
@@ -79,6 +84,7 @@ let writeSyncSpy: MockInstance<typeof fs.writeSync>
 
 beforeEach(() => {
   stubProcessExit()
+  stubCommandEnv()
   logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
   errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
   writeSyncSpy = vi.spyOn(fs, 'writeSync').mockImplementation(() => 0)
@@ -98,6 +104,7 @@ afterEach(() => {
   fs.rmSync(dir, {recursive: true, force: true})
   vi.restoreAllMocks()
   vi.clearAllMocks()
+  vi.unstubAllEnvs()
 })
 
 function run(argv: string[]) {
@@ -648,5 +655,63 @@ describe('extension logs --follow', () => {
     } finally {
       readReadyContract.mockReturnValue(null)
     }
+  })
+})
+
+describe('the notices of extension logs at each level', () => {
+  const HEADER = {
+    v: 1,
+    type: 'header',
+    runId: 'r',
+    startedAt: '2026-09-05T12:00:00.000Z',
+    rotatedFrom: 'r'
+  }
+
+  function readAt(level: string, extra: string[] = []) {
+    writeLogs([HEADER, EVENTS[0], EVENTS[3], GAP, EVENTS[4]])
+
+    return run([
+      'logs',
+      dir,
+      '--output',
+      'pretty',
+      '--verbosity',
+      level,
+      ...extra
+    ])
+  }
+
+  it('prints the records and both notices at info', async () => {
+    expect(await readAt('info')).toBe(0)
+    expect(printedLines()).toHaveLength(2)
+    expect(errorLines()).toEqual([
+      expect.stringContaining('were rotated to'),
+      expect.stringContaining('4211 event(s) dropped (disk_slow)')
+    ])
+  })
+
+  it('keeps the lost events and drops the rotation note at warn', async () => {
+    expect(await readAt('warn', ['--signals-only'])).toBe(0)
+    expect(errorLines()).toEqual([
+      expect.stringContaining('no signals emitter ships in this build'),
+      expect.stringContaining('4211 event(s) dropped (disk_slow)')
+    ])
+  })
+
+  it.each([
+    'error',
+    'silent'
+  ])('prints the records alone at %s', async (level) => {
+    expect(await readAt(level)).toBe(0)
+    expect(printedLines()).toHaveLength(2)
+    expect(errorLines()).toEqual([])
+  })
+
+  it('still prints the refusal that ends a silent run', async () => {
+    expect(
+      await run(['logs', dir, '--verbosity', 'silent', '--since', 'nope'])
+    ).toBe(1)
+
+    expect(errorLines()).toHaveLength(1)
   })
 })

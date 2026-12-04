@@ -17,10 +17,17 @@ import {
   ENVELOPE,
   type EnvelopeError,
   type EnvelopeErrorRefs,
-  type ErrorCode
+  type ErrorCode,
+  errorLineAt,
+  fatalLine
 } from '../helpers/messaging'
 import {parsePositiveInt} from '../helpers/normalize-options'
 import {isJsonOutput, refuseUnreadableOutput} from '../helpers/output-flag'
+import {
+  applyVerbosity,
+  VERBOSITY_FLAG,
+  VERBOSITY_HELP
+} from '../helpers/verbosity'
 
 // THIN WRAPPER, keep it that way: build a request, POST it, print the URL.
 // The canonical publish implementation lives in the platform MCP. Every
@@ -347,7 +354,9 @@ export function registerPublishCommand(program: Command) {
       'name the project this publish is for, when it is not the directory you are in'
     )
     .option('--output <pretty|json>', 'output format (default pretty)')
+    .option(VERBOSITY_FLAG, VERBOSITY_HELP)
     .hook('preAction', refuseUnreadableOutput())
+    .hook('preAction', applyVerbosity())
     .action(async (projectPathArg: string, opts: PublishOptions) => {
       const asJson = isJsonOutput(opts)
 
@@ -368,8 +377,7 @@ export function registerPublishCommand(program: Command) {
             )
           )
         } else {
-          // eslint-disable-next-line no-console
-          console.error(prose)
+          fatalLine(prose)
         }
 
         await exitFailedAfterDrain({
@@ -534,8 +542,8 @@ export function registerPublishCommand(program: Command) {
       } else {
         // The share URL is the payload and stays alone on stdout so a pipe
         // still receives only the link; naming the project is diagnostics.
-        // eslint-disable-next-line no-console
-        console.error(
+        errorLineAt(
+          'info',
           `Published ${scope.actsFor}${scope.workspace ? ` (workspace ${scope.workspace})` : ''}:`
         )
 

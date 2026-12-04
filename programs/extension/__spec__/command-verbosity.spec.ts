@@ -1,11 +1,18 @@
 import type {Command} from 'commander'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {registerActCommands} from '../commands/act'
 import {registerBuildCommand} from '../commands/build'
+import {registerCapabilitiesCommand} from '../commands/capabilities'
 import {registerCreateCommand} from '../commands/create'
 import {registerDevCommand} from '../commands/dev'
+import {registerDoctorCommand} from '../commands/doctor'
 import {registerInstallCommand} from '../commands/install'
+import {registerLogsCommand} from '../commands/logs'
 import {registerPreviewCommand} from '../commands/preview'
+import {registerPublishCommand} from '../commands/publish'
+import {registerSafariCommand} from '../commands/safari'
 import {registerStartCommand} from '../commands/start'
+import {registerTelemetryCommand} from '../commands/telemetry'
 import {
   makeProgram,
   runCli,
@@ -23,14 +30,27 @@ type EngineCall = [projectPath: string, options: Record<string, unknown>]
 
 const builds: Array<EngineCall[1] & {levelAtCall?: string}> = []
 
-const COMMANDS: Array<[string, (program: Command) => void]> = [
+// The words after the name are what the command needs to reach its hooks.
+const COMMANDS: Array<[string, (program: Command) => void, string[]?]> = [
   ['build', (program) => registerBuildCommand(program, {reportFailure})],
   ['dev', (program) => registerDevCommand(program, {reportFailure})],
   ['start', (program) => registerStartCommand(program, {reportFailure})],
   ['preview', (program) => registerPreviewCommand(program)],
   ['create', (program) => registerCreateCommand(program)],
   ['install', (program) => registerInstallCommand(program)],
-  ['uninstall', (program) => registerInstallCommand(program)]
+  ['uninstall', (program) => registerInstallCommand(program)],
+  ['logs', (program) => registerLogsCommand(program)],
+  ['eval', (program) => registerActCommands(program), ['1']],
+  ['storage', (program) => registerActCommands(program), ['get']],
+  ['reload', (program) => registerActCommands(program)],
+  ['inspect', (program) => registerActCommands(program)],
+  ['navigate', (program) => registerActCommands(program), ['about:blank']],
+  ['open', (program) => registerActCommands(program), ['popup']],
+  ['doctor', (program) => registerDoctorCommand(program)],
+  ['telemetry', (program) => registerTelemetryCommand(program), ['status']],
+  ['publish', (program) => registerPublishCommand(program)],
+  ['safari', (program) => registerSafariCommand(program), ['enable']],
+  ['capabilities', (program) => registerCapabilitiesCommand(program)]
 ]
 
 let stdout: string[]
@@ -59,7 +79,7 @@ afterEach(() => {
   builds.length = 0
 })
 
-describe.each(COMMANDS)('--verbosity on %s', (name, register) => {
+describe.each(COMMANDS)('--verbosity on %s', (name, register, words = []) => {
   it('is listed with its five levels', () => {
     const command = makeProgram(register).commands.find(
       (candidate) => candidate.name() === name
@@ -72,7 +92,12 @@ describe.each(COMMANDS)('--verbosity on %s', (name, register) => {
 
   it('refuses a level off the list before the action, with exit 1', async () => {
     expect(
-      await runCli(makeProgram(register), [name, '--verbosity', 'loud'])
+      await runCli(makeProgram(register), [
+        name,
+        ...words,
+        '--verbosity',
+        'loud'
+      ])
     ).toBe(1)
 
     expect(stderr).toEqual([
@@ -86,6 +111,7 @@ describe.each(COMMANDS)('--verbosity on %s', (name, register) => {
     expect(
       await runCli(makeProgram(register), [
         name,
+        ...words,
         '--verbosity',
         'loud',
         '--output',
@@ -205,5 +231,98 @@ describe('the level a build runs at', () => {
     expect(stderr).toHaveLength(1)
     expect(stderr[0]).toContain('netscape')
     expect(builds).toEqual([])
+  })
+})
+
+describe('a level off the list where records stream', () => {
+  it('answers as one frame under --output ndjson', async () => {
+    expect(
+      await runCli(
+        makeProgram((program) => registerLogsCommand(program)),
+        ['logs', '--verbosity', 'loud', '--output', 'ndjson']
+      )
+    ).toBe(1)
+
+    expect(stderr).toEqual([])
+    expect(stdout).toHaveLength(1)
+    expect(JSON.parse(stdout[0])).toMatchObject({
+      ok: false,
+      command: 'logs',
+      status: 'usage',
+      error: {code: 'E_INVALID_OPTION'}
+    })
+  })
+})
+
+describe('what telemetry prints at each level', () => {
+  const status = {
+    enabled: true,
+    source: 'default',
+    anonymousId: null,
+    consentFile: null,
+    auditFile: null
+  }
+
+  function run(argv: string[], ok = true) {
+    return runCli(
+      makeProgram((program) =>
+        registerTelemetryCommand(program, {
+          getStatus: () => status as never,
+          setConsent: () => ({ok, path: '/consent'}) as never,
+          reset: () => ({ok, removed: [], clearedOptOut: false}) as never
+        })
+      ),
+      ['telemetry', ...argv]
+    )
+  }
+
+  it('says a change was made at info and keeps quiet below it', async () => {
+    expect(await run(['disable'])).toBe(0)
+    expect(stdout).toEqual(['✓ Telemetry disabled (/consent).'])
+
+    stdout.length = 0
+    expect(await run(['disable', '--verbosity', 'warn'])).toBe(0)
+    expect(await run(['reset', '--verbosity', 'silent'])).toBe(0)
+    expect(stdout).toEqual([])
+    expect(stderr).toEqual([])
+  })
+
+  it('prints the status it was asked for at silent', async () => {
+    expect(await run(['status', '--verbosity', 'silent'])).toBe(0)
+    expect(stdout).toHaveLength(1)
+    expect(stdout[0]).toContain('Telemetry: enabled (source: default)')
+  })
+
+  it('prints the frame of a change at silent under --output json', async () => {
+    expect(
+      await run(['disable', '--verbosity', 'silent', '--output', 'json'])
+    ).toBe(0)
+
+    expect(JSON.parse(stdout[0])).toMatchObject({
+      ok: true,
+      command: 'telemetry'
+    })
+  })
+
+  it('still prints the failure that ends a silent run', async () => {
+    expect(await run(['disable', '--verbosity', 'silent'], false)).toBe(1)
+    expect(stderr).toHaveLength(1)
+    expect(stderr[0]).toContain('Could not write telemetry consent file.')
+  })
+})
+
+describe('what capabilities prints at silent', () => {
+  it('prints the report it was asked for', async () => {
+    expect(
+      await runCli(
+        makeProgram((program) => registerCapabilitiesCommand(program)),
+        ['capabilities', '--verbosity', 'silent']
+      )
+    ).toBe(0)
+
+    expect(JSON.parse(stdout[0])).toMatchObject({
+      ok: true,
+      command: 'capabilities'
+    })
   })
 })

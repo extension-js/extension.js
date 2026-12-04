@@ -12,6 +12,7 @@ import {
   CODES,
   humanError,
   humanLine,
+  humanLineAt,
   humanWarn,
   isDebug
 } from '../../../helpers/messaging'
@@ -153,7 +154,7 @@ export class CDPClient {
     // reads as a fault in the dev server rather than a browser that went away.
     const onWriteError = (error: Error) => {
       if (this.isDev()) {
-        humanLine(`[CDP] Pipe write error: ${error.message}`)
+        humanLineAt('warn', `[CDP] Pipe write error: ${error.message}`)
       }
 
       this.rejectAllPending(`CDP pipe write error: ${error.message}`)

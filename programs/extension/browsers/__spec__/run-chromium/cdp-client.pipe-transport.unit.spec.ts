@@ -191,6 +191,36 @@ describe('CDPClient pipe transport when the browser dies mid-write', () => {
     pipeIn.destroy()
   })
 
+  it.each([
+    ['debug', 1],
+    ['warn', 0],
+    ['error', 0]
+  ])('names the write error on a debug run only, at %s', async (level, lines) => {
+    const printed = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    vi.stubEnv('EXTENSION_VERBOSITY', level)
+    if (level === 'debug') vi.stubEnv('EXTENSION_DEBUG', '1')
+
+    const client = new CDPClient(0, '127.0.0.1')
+    const pipeIn = new PassThrough()
+
+    await client.connectViaPipe(pipeIn, brokenPipe())
+    await expect(client.sendCommand('Target.getTargets')).rejects.toThrow(
+      /EPIPE/
+    )
+
+    expect(
+      printed.mock.calls.filter(([line]) =>
+        String(line).includes('[CDP] Pipe write error: write EPIPE')
+      )
+    ).toHaveLength(lines)
+
+    client.disconnect()
+    pipeIn.destroy()
+    printed.mockRestore()
+    vi.unstubAllEnvs()
+  })
+
   it('says the transport is gone only once', async () => {
     const client = new CDPClient(0, '127.0.0.1')
     const pipeIn = new PassThrough()

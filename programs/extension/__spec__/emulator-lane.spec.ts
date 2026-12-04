@@ -267,6 +267,37 @@ describe('emulator launcher', () => {
     expect(warnSpy).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['info', 1, 2],
+    ['warn', 0, 2],
+    ['error', 0, 0],
+    ['silent', 0, 0]
+  ])('prints its link at info and its two warnings from warn up, at %s', async (level, links, warnings) => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    vi.stubEnv('EXTENSION_VERBOSITY', level)
+
+    const controller = await launchEmulator(
+      {
+        browser: 'chromium-emulator',
+        mode: 'development',
+        emulatorViewerUrl: VIEWER_URL,
+        logLevel: 'info'
+      },
+      () => {},
+      (url) =>
+        probeEngineOrigin(url, async () => ({
+          status: 429,
+          json: async () => ({})
+        }))
+    )
+
+    await controller.enableUnifiedLogging()
+
+    expect(logSpy.mock.calls).toHaveLength(links)
+    expect(warnSpy.mock.calls).toHaveLength(warnings)
+  })
+
   it('refuses when the origin does not answer, naming it, and never dials it on a dry run', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const opened: string[] = []

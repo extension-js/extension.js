@@ -62,7 +62,9 @@ import {
   CODES,
   ENVELOPE,
   type EnvelopeError,
-  type ErrorCode
+  type ErrorCode,
+  errorLineAt,
+  fatalLine
 } from '../helpers/messaging'
 import {parsePositiveInt} from '../helpers/normalize-options'
 import {
@@ -84,6 +86,11 @@ import {
 } from '../helpers/session-project-path'
 import {markCommandFailure} from '../helpers/telemetry-cli'
 import {BROWSER_TARGETS_HELP} from '../helpers/vendors'
+import {
+  applyVerbosity,
+  VERBOSITY_FLAG,
+  VERBOSITY_HELP
+} from '../helpers/verbosity'
 import {formatPrettyLogLine, type LogEventLike} from './logs'
 
 export function readRecentConsole(
@@ -486,8 +493,7 @@ function fail(message: string, frame?: FailFrame): never {
       })
     )
   } else {
-    // eslint-disable-next-line no-console
-    console.error(message)
+    fatalLine(message)
   }
 
   exitWithFailure(frame?.code)
@@ -737,13 +743,11 @@ function printResult(
     const warnings = Array.isArray(result.warnings) ? result.warnings : []
 
     for (const warning of warnings) {
-      // eslint-disable-next-line no-console
-      console.error(`… ${warning}`)
+      errorLineAt('warn', `… ${warning}`)
     }
 
     if (result.truncated && warnings.length === 0) {
-      // eslint-disable-next-line no-console
-      console.error('… result truncated (byte cap)')
+      errorLineAt('warn', '… result truncated (byte cap)')
     }
 
     return
@@ -751,20 +755,17 @@ function printResult(
 
   if (pretty) {
     const {error} = buildActEnvelope(command, result) as {error: EnvelopeError}
-    // eslint-disable-next-line no-console
-    console.error(pretty.failure(error))
+    fatalLine(pretty.failure(error))
 
     return
   }
 
   const err = result.error || {name: 'Error', message: 'command failed'}
   const {error} = buildActEnvelope(command, result) as {error?: EnvelopeError}
-  // eslint-disable-next-line no-console
-  console.error(`${err.name}: ${err.message}${engineSuffix(err)}`)
+  fatalLine(`${err.name}: ${err.message}${engineSuffix(err)}`)
 
   if (error?.hint) {
-    // eslint-disable-next-line no-console
-    console.error(error.hint)
+    fatalLine(error.hint)
   }
 }
 
@@ -1527,7 +1528,9 @@ const commonOptions = (
     )
     .option('--timeout <ms>', 'command timeout in milliseconds (default 5000)')
     .option('--output <pretty|json>', 'output format (default pretty)')
+    .option(VERBOSITY_FLAG, VERBOSITY_HELP)
     .hook('preAction', refuseUnreadableOutput())
+    .hook('preAction', applyVerbosity())
     .hook('preAction', refuseUnlistedChoices(choiceCheck))
     .hook('preAction', refuseUnknownSessionBrowser())
 

@@ -8,7 +8,12 @@
 
 import readline from 'node:readline'
 import {recordBrowserInstall} from '../../helpers/browser-install-outcome'
-import {humanLine} from '../../helpers/messaging'
+import {
+  humanLine,
+  humanLineAt,
+  prints,
+  promptLine
+} from '../../helpers/messaging'
 import * as messages from './messages'
 import {resolveManagedBinaryIn} from './output-binaries-resolver'
 
@@ -97,9 +102,11 @@ export async function offerManagedInstall(
     install = installManagedBrowser
   }: OfferInstallOptions = {}
 ): Promise<boolean> {
-  if (!canPrompt()) return false
+  // A silent run asks nothing and takes the path of a session nobody can
+  // answer, so it ends with the install command instead of a prompt.
+  if (!canPrompt() || !prints('error')) return false
 
-  humanLine(messages.firstRunInstallOffer(target))
+  promptLine(messages.firstRunInstallOffer(target))
   recordBrowserInstall('offered', target)
   const accepted = await ask(messages.firstRunInstallQuestion(target))
 
@@ -120,7 +127,8 @@ export async function offerManagedInstall(
     return true
   } catch (error) {
     recordBrowserInstall('failed', target, (Date.now() - startedAt) / 1000)
-    humanLine(
+    humanLineAt(
+      'warn',
       messages.firstRunInstallFailed(
         target,
         error instanceof Error ? error.message : String(error)

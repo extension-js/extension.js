@@ -22,7 +22,7 @@ import {
 } from '../helpers/extension-develop-runtime'
 import {LOG_CONTEXTS} from '../helpers/log-contexts'
 import {commandDescriptions, usageRefusal} from '../helpers/messages'
-import {CODES, ENVELOPE} from '../helpers/messaging'
+import {CODES, ENVELOPE, errorLineAt, fatalLine} from '../helpers/messaging'
 import {parsePositiveInt} from '../helpers/normalize-options'
 import {refuseUnreadableOutput} from '../helpers/output-flag'
 import {
@@ -39,6 +39,11 @@ import {
   sessionReadyPath
 } from '../helpers/session-project-path'
 import {BROWSER_TARGETS_HELP} from '../helpers/vendors'
+import {
+  applyVerbosity,
+  VERBOSITY_FLAG,
+  VERBOSITY_HELP
+} from '../helpers/verbosity'
 
 // How `--since` is read, resolved by the develop bridge's query helpers so
 // the command and the published query agree: a sequence number, or a point
@@ -225,8 +230,8 @@ function resolveFormat(opts: LogsOptions): 'pretty' | 'json' | 'ndjson' {
 // Dropped events are reported on stderr, never as a record on stdout: a
 // consumer that reads every stdout line as a log event must keep working.
 function printGapNotice(gap: LogEventLike, where: string) {
-  // eslint-disable-next-line no-console
-  console.error(
+  errorLineAt(
+    'warn',
     colors.dim(
       colors.gray(`… ${gap.dropped} event(s) dropped (${gap.reason}), ${where}`)
     )
@@ -296,8 +301,8 @@ function printRotation(header: LogEventLike, file: string) {
   if (!header.rotatedFrom) return
 
   const rotated = file.replace(/\.ndjson$/, '.1.ndjson')
-  // eslint-disable-next-line no-console
-  console.error(
+  errorLineAt(
+    'info',
     colors.dim(
       colors.gray(
         `… earlier events of this session were rotated to ${rotated} at ${header.startedAt}`
@@ -366,12 +371,14 @@ export function registerLogsCommand(
       '--output <pretty|json|ndjson>',
       'output format. Defaults to pretty on a TTY, ndjson when piped'
     )
+    .option(VERBOSITY_FLAG, VERBOSITY_HELP)
     .hook(
       'preAction',
       refuseUnreadableOutput({choices: ['pretty', 'json', 'ndjson']})
     )
     // --level is read by the bridge's published rule, which also takes log
     // and any case, so the action checks it and this hook does not.
+    .hook('preAction', applyVerbosity())
     .hook('preAction', refuseUnlistedChoices({skip: ['--level']}))
     .hook(
       'preAction',
@@ -441,8 +448,7 @@ export function registerLogsCommand(
       )
 
       if (emulatorRefusal) {
-        // eslint-disable-next-line no-console
-        console.error(usageRefusal(emulatorRefusal))
+        fatalLine(usageRefusal(emulatorRefusal))
 
         if (format !== 'pretty') {
           writeFrame(
@@ -468,8 +474,8 @@ export function registerLogsCommand(
       // Silence would read as "my extension has no signals" when nothing emits
       // them. Warn on stderr so JSON stdout stays clean, one-shot and --follow.
       if (options.signalsOnly) {
-        // eslint-disable-next-line no-console
-        console.error(
+        errorLineAt(
+          'warn',
           'extension logs --signals-only: no signals emitter ships in this ' +
             'build, so dev sessions record no dx.signal events and this ' +
             'filter will print nothing.'
@@ -497,8 +503,7 @@ export function registerLogsCommand(
           `No logs found at ${file}. Start a dev session (extension dev) first, ` +
           `or pass --browser to match it.` +
           otherLogsNote(others)
-        // eslint-disable-next-line no-console
-        console.error(usageRefusal(message))
+        fatalLine(usageRefusal(message))
 
         if (format !== 'pretty') {
           writeFrame(
@@ -550,8 +555,7 @@ function refuseUsage(
     | typeof CODES.E_INVALID_OPTION
     | typeof CODES.E_FLAG_VALUE_INVALID = CODES.E_INVALID_OPTION
 ): never {
-  // eslint-disable-next-line no-console
-  console.error(usageRefusal(message))
+  fatalLine(usageRefusal(message))
 
   if (format !== 'pretty') {
     writeFrame(
@@ -597,8 +601,7 @@ async function followLogs(
           `Looked at ${readyPath}. ` +
           `Run \`extension dev --browser=${browser}\` first.`) +
       otherSessionsNote(others)
-    // eslint-disable-next-line no-console
-    console.error(usageRefusal(message))
+    fatalLine(usageRefusal(message))
 
     if (format !== 'pretty') {
       writeFrame(
@@ -658,8 +661,8 @@ async function followLogs(
 
       replayNoticed = true
       missingEvents += evicted
-      // eslint-disable-next-line no-console
-      console.error(
+      errorLineAt(
+        'warn',
         colors.dim(
           colors.gray(
             `… replay starts at seq ${frame.bufferedFrom}, ${evicted} earlier ` +
@@ -682,8 +685,8 @@ async function followLogs(
 
       consumer.close()
       const why = close.reason ? `${close.code}, ${close.reason}` : close.code
-      // eslint-disable-next-line no-console
-      console.error(
+      errorLineAt(
+        'warn',
         `extension logs --follow: the control channel closed (${why}) and the dev session is over.`
       )
 

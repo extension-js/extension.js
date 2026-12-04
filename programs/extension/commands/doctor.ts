@@ -35,7 +35,7 @@ import {
   doctorHeader,
   doctorRemedy
 } from '../helpers/messages'
-import {CODES, ENVELOPE, type ErrorCode} from '../helpers/messaging'
+import {CODES, ENVELOPE, type ErrorCode, fatalLine} from '../helpers/messaging'
 import {isJsonOutput, refuseUnreadableOutput} from '../helpers/output-flag'
 import {
   missingProjectFolder,
@@ -59,6 +59,11 @@ import {
   sessionReadyPath
 } from '../helpers/session-project-path'
 import {BROWSER_TARGETS_HELP} from '../helpers/vendors'
+import {
+  applyVerbosity,
+  VERBOSITY_FLAG,
+  VERBOSITY_HELP
+} from '../helpers/verbosity'
 
 type CheckStatus = 'pass' | 'fail' | 'warn' | 'skip'
 
@@ -1137,7 +1142,9 @@ export function registerDoctorCommand(
       '--output <pretty|json>',
       'result format. Use json for a schema-1 envelope on stdout'
     )
+    .option(VERBOSITY_FLAG, VERBOSITY_HELP)
     .hook('preAction', refuseUnreadableOutput())
+    .hook('preAction', applyVerbosity())
     .hook('preAction', refuseUnknownSessionBrowser())
     .description(commandDescriptions.doctor)
     .action(async (projectPathArg: string | undefined, opts: DoctorOptions) => {
@@ -1165,8 +1172,7 @@ export function registerDoctorCommand(
             )
           )
         } else {
-          // eslint-disable-next-line no-console
-          console.error(refusal.stderr)
+          fatalLine(refusal.stderr)
         }
 
         await exitFailedAfterDrain({code: error.code, exitCode: 1})
@@ -1190,8 +1196,7 @@ export function registerDoctorCommand(
             )
           )
         } else {
-          // eslint-disable-next-line no-console
-          console.error(message)
+          fatalLine(message)
         }
 
         await exitFailedAfterDrain({

@@ -33,12 +33,23 @@ import {
   loadExtensionDevelopBridgeModule
 } from '../helpers/extension-develop-runtime'
 import * as messages from '../helpers/messages'
-import {CODES, ENVELOPE, type ErrorCode, humanLine} from '../helpers/messaging'
+import {
+  CODES,
+  ENVELOPE,
+  type ErrorCode,
+  fatalLine,
+  humanLine
+} from '../helpers/messaging'
 import {
   normalizeOutputFormat,
   refuseUnreadableOutput
 } from '../helpers/output-flag'
 import {resolveSessionProjectPath} from '../helpers/session-project-path'
+import {
+  applyVerbosity,
+  VERBOSITY_FLAG,
+  VERBOSITY_HELP
+} from '../helpers/verbosity'
 
 export type SafariUiAction = (typeof messages.SAFARI_UI_ACTIONS)[number]
 
@@ -81,7 +92,7 @@ function fail(
   plain: string,
   hint?: string
 ): never {
-  console.error(human)
+  fatalLine(human)
 
   if (normalizeOutputFormat(output) === 'json') {
     writeFrame(
@@ -373,7 +384,9 @@ export function registerSafariCommand(
       'the Apple team id the app was signed with (default: an ad-hoc build)'
     )
     .option('--output <pretty|json>', 'output format (default pretty)')
+    .option(VERBOSITY_FLAG, VERBOSITY_HELP)
     .hook('preAction', refuseUnreadableOutput())
+    .hook('preAction', applyVerbosity())
     .action(
       async (
         action: string,
