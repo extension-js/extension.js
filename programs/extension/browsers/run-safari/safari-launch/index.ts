@@ -7,6 +7,7 @@
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
 import * as fs from 'node:fs'
+import * as path from 'node:path'
 import {
   CODES,
   humanError,
@@ -82,6 +83,7 @@ import {detectSafariToolchain} from './toolchain'
 import {
   createSafariTools,
   type SafariPipelineTools,
+  type SafariToolResult,
   toolOutputTail
 } from './tools'
 import {
@@ -804,6 +806,19 @@ export function stopWebDriverRequestWatchers(): void {
   requestWatchers.clear()
 }
 
+// The converter can fail to read back the project it just wrote while other
+// conversions run beside it, and the same conversion passes on the next try.
+function failedOpeningOwnProject(
+  converted: SafariToolResult,
+  config: SafariBuildConfig
+): boolean {
+  return (
+    converted.code === 70 &&
+    converted.output.includes('Error opening project') &&
+    fs.existsSync(path.dirname(xcodeProjectPath(config)))
+  )
+}
+
 async function runSafariPipeline(
   compilation: CompilationLike,
   host: SafariPluginLike,
@@ -873,7 +888,13 @@ async function runSafariPipeline(
 
     logger.info?.(messages.safariConverting(config.extensionDir))
 
-    const converted = await tools.runConverter(converterArgs)
+    let converted = await tools.runConverter(converterArgs)
+
+    // --force replaces whatever the first attempt left, as on any regeneration.
+    if (failedOpeningOwnProject(converted, config)) {
+      logger.warn?.(messages.safariConversionRetried())
+      converted = await tools.runConverter(converterArgs)
+    }
 
     if (!converted.ok) {
       const tail = toolOutputTail(converted.output)
