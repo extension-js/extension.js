@@ -388,8 +388,7 @@ jobs:
         run: pnpm smoke:bun
 
   # The Windows suites run as parallel jobs, so the slowest one sets the wait
-  # instead of the sum. The develop suite is the longest, so it runs as two
-  # vitest shards.
+  # instead of the sum. The develop and CLI suites each run as two vitest shards.
   tests-windows-develop:
     name: Run test suite (Windows, develop ${{ matrix.shard }}/2)
     needs: changes
@@ -423,11 +422,21 @@ jobs:
         run: pnpm -C programs/develop exec vitest run --shard=${{ matrix.shard }}/2
 
   tests-windows-cli:
-    name: Run test suite (Windows, CLI, install and create)
+    name: Run test suite (Windows, ${{ matrix.name }})
     needs: changes
     if: needs.changes.outputs.suites == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The second half of the CLI files is the shorter one, so it also
+        # runs the small install and create suites.
+        include:
+          - shard: 1
+            name: CLI 1/2
+          - shard: 2
+            name: CLI 2/2, install and create
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -448,12 +457,21 @@ jobs:
         run: pnpm --filter extension compile
 
       - name: Prove the system Edge is found with an empty managed cache
+        if: matrix.shard == 2
         run: node scripts/verify-edge-system-locate.mjs
 
-      - name: Run the CLI and install suites
-        run: pnpm test:cli
+      # PowerShell can swallow the bare -- that hands the shard to vitest, and
+      # under bash a session does not stop on Ctrl+C the way a Windows shell does.
+      - name: Run this half of the CLI suite
+        shell: cmd
+        run: pnpm exec turbo run test --filter ./programs/extension -- --shard=${{ matrix.shard }}/2
+
+      - name: Run the install suite
+        if: matrix.shard == 2
+        run: node scripts/run-test.mjs install
 
       - name: Run the create suite
+        if: matrix.shard == 2
         run: pnpm ci:test:create
 
   ci-passed:

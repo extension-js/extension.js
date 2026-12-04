@@ -216,7 +216,7 @@ test('every workflow path filter starts at a path the repo has', () => {
   }
 })
 
-test('windows runs the suites as parallel jobs, the develop one in two shards', () => {
+test('windows runs the suites as parallel jobs, develop and CLI in two shards each', () => {
   const ci = readWorkflow('ci.yml')
 
   assert.equal(ci.jobs['tests-windows'], undefined)
@@ -239,11 +239,57 @@ test('windows runs the suites as parallel jobs, the develop one in two shards', 
     `pnpm -C programs/develop exec vitest run --shard=${expr('matrix.shard')}/2`
   ])
 
+  // The CLI job keeps turbo, so each half runs with the same environment as
+  // the whole suite, and every shard of the count is in the matrix.
+  assert.deepEqual(cli.strategy.matrix.include, [
+    {shard: 1, name: 'CLI 1/2'},
+    {shard: 2, name: 'CLI 2/2, install and create'}
+  ])
+
+  assert.equal(cli.strategy['fail-fast'], false)
+  assert.equal(cli.name, `Run test suite (Windows, ${expr('matrix.name')})`)
+
+  const half = step(cli, 'Run this half of the CLI suite')
+  assert.equal(half.if, undefined)
+  assert.equal(half.shell, 'cmd')
+  assert.equal(
+    half.run,
+    `pnpm exec turbo run test --filter ./programs/extension -- --shard=${expr('matrix.shard')}/2`
+  )
+
+  for (const matrixJob of [develop, cli]) {
+    const count = Number(runText(matrixJob).match(/--shard=.+\/(\d+)$/m)?.[1])
+    const shards = (
+      matrixJob.strategy.matrix.shard ||
+      matrixJob.strategy.matrix.include.map((entry) => entry.shard)
+    ).toSorted()
+
+    assert.deepEqual(
+      shards,
+      Array.from({length: count}, (_, index) => index + 1)
+    )
+  }
+
+  // The suites that are not sharded run on one shard only, so once a run.
   const cliRuns = cli.steps.map((entry) => entry.run).filter(Boolean)
-  assert.ok(cliRuns.includes('pnpm test:cli'))
-  assert.ok(cliRuns.includes('pnpm ci:test:create'))
+  assert.ok(!cliRuns.includes('pnpm test:cli'))
+
+  for (const [name, run] of [
+    ['Run the install suite', 'node scripts/run-test.mjs install'],
+    ['Run the create suite', 'pnpm ci:test:create'],
+    [
+      'Prove the system Edge is found with an empty managed cache',
+      'node scripts/verify-edge-system-locate.mjs'
+    ]
+  ]) {
+    assert.equal(step(cli, name).run, run)
+    assert.equal(step(cli, name).if, 'matrix.shard == 2')
+    assert.equal(cliRuns.filter((entry) => entry === run).length, 1)
+  }
+
   assert.match(scripts['test:dev'], /run-test\.mjs develop$/)
   assert.match(scripts['test:cli'], /run-test\.mjs cli$/)
+  assert.match(scripts['ci:test:create'], /run-test\.mjs create$/)
 
   // The Edge locate proof reads the compiled CLI, so it stays beside it.
   assert.equal(
