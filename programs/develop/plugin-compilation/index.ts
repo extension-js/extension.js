@@ -31,6 +31,8 @@ export class CompilationPlugin {
   public readonly zipSource?: boolean
   public readonly zipFilename?: string
   public readonly zipDir?: string
+  public readonly zipSourceInclude?: string[]
+  public readonly zipSourceExclude?: string[]
   public readonly session?: PluginInterface['session']
   public readonly command?: 'dev' | 'start' | 'preview' | 'build'
   public readonly define?: Record<string, unknown>
@@ -42,6 +44,8 @@ export class CompilationPlugin {
       zipSource?: boolean
       zipFilename?: string
       zipDir?: string
+      zipSourceInclude?: string[]
+      zipSourceExclude?: string[]
       command?: 'dev' | 'start' | 'preview' | 'build'
       define?: Record<string, unknown>
       browserLaunchEnabled?: boolean
@@ -54,6 +58,8 @@ export class CompilationPlugin {
     this.zipSource = options.zipSource
     this.zipFilename = options.zipFilename
     this.zipDir = options.zipDir
+    this.zipSourceInclude = options.zipSourceInclude
+    this.zipSourceExclude = options.zipSourceExclude
     this.session = options.session
     this.command = options.command
     this.browserLaunchEnabled = options.browserLaunchEnabled
@@ -136,7 +142,9 @@ export class CompilationPlugin {
           zip: this.zip,
           zipSource: this.zipSource,
           zipFilename: this.zipFilename,
-          zipDir: this.zipDir
+          zipDir: this.zipDir,
+          zipSourceInclude: this.zipSourceInclude,
+          zipSourceExclude: this.zipSourceExclude
         }
       }).apply(compiler)
     } else {

@@ -143,6 +143,8 @@ const UNTYPED = {
   polyfill: undefined,
   zip: undefined,
   zipSource: undefined,
+  zipSourceInclude: undefined,
+  zipSourceExclude: undefined,
   zipFilename: undefined,
   zipDir: undefined,
   sourceMaps: undefined,
@@ -184,7 +186,19 @@ const FORWARDING: ForwardingRow[] = [
   {argv: ['--zip'], options: {zip: true}},
   {argv: ['--zip', 'false'], options: {zip: false}},
   {argv: ['--zip-source'], options: {zipSource: true}},
+  {
+    argv: ['--zip-source-include', 'generated/**, ../../patches'],
+    options: {zipSourceInclude: ['generated/**', '../../patches']}
+  },
+  {
+    argv: ['--zip-source-exclude', 'assets/raw'],
+    options: {zipSourceExclude: ['assets/raw']}
+  },
   {argv: ['--zip-filename', 'release'], options: {zipFilename: 'release'}},
+  {
+    argv: ['--zip-filename', '{name}-{versionName}'],
+    options: {zipFilename: '{name}-{versionName}'}
+  },
   {argv: ['--zip-dir', 'release'], options: {zipDir: 'release'}},
   {argv: ['--source-maps'], options: {sourceMaps: true}},
   {argv: ['--source-maps', 'false'], options: {sourceMaps: false}},

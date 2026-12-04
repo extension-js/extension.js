@@ -10,6 +10,13 @@ interface ZipArtifactRecord {
   kind: 'source' | 'dist'
   path: string
   size: number
+  // The entry names, in the order the archive stores them.
+  files: string[]
+  // The folder a source zip starts at, when that is above the project.
+  root?: string
+  // The project folder inside that root, with forward slashes.
+  projectInRoot?: string
+  outsideCount?: number
 }
 
 const ARTIFACTS_KEY = '__extensionJsZipArtifacts'

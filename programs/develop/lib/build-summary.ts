@@ -70,6 +70,16 @@ export type BuildSummary = {
     kind: 'source' | 'dist'
     path: string
     size: number
+    files_count: number
+    /** The entry names of a source archive, as the archive stores them. */
+    files?: string[]
+    /** The folder a source archive starts at, when the build uses files
+     * outside the project and the archive starts above it. */
+    root?: string
+    /** The project folder inside that root, with forward slashes. */
+    project_dir?: string
+    /** How many entries come from outside the project folder. */
+    outside_files_count?: number
   }>
 }
 

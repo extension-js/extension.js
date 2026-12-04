@@ -98,7 +98,13 @@ export function zipLeftOutSessionFolders(
   )
 }
 
-type ZipLeftOutReason = 'key' | 'registry' | 'archive' | 'build' | 'env'
+type ZipLeftOutReason =
+  | 'key'
+  | 'registry'
+  | 'registry-outside'
+  | 'archive'
+  | 'build'
+  | 'env'
 
 const ZIP_LEFT_OUT: Record<ZipLeftOutReason, {label: string; why: string}> = {
   key: {
@@ -108,6 +114,10 @@ const ZIP_LEFT_OUT: Record<ZipLeftOutReason, {label: string; why: string}> = {
   registry: {
     label: 'REGISTRY AUTH',
     why: `A registry file is packed once its auth value reads the environment, as in \${NPM_TOKEN}.`
+  },
+  'registry-outside': {
+    label: 'REGISTRY FILE',
+    why: 'A registry file above the project folder is never packed, whatever it holds.'
   },
   archive: {
     label: 'OLD ARCHIVE',
@@ -151,6 +161,31 @@ export function zipLeftOut(
 
 export function zipSourceEmpty() {
   return `${prefix('warn')} The source zip holds no files. Every file in the project is ignored or left out.`
+}
+
+// A rebuild from the zip fails without these, so the gap is said out loud.
+export function zipSourceUnreachable(paths: string[]) {
+  const one = paths.length === 1
+
+  return (
+    `${prefix('warn')} The source zip does not hold ${one ? 'a path' : `${paths.length} paths`} the build uses from outside the project, so a rebuild from the zip fails.\n` +
+    `${colors.gray('NOT PACKED')} ${[...paths].sort().join(', ')}\n` +
+    `No folder that is safe to publish holds both the project and ${one ? 'it' : 'them'}. Move ${one ? 'it' : 'them'} into the project or its workspace.`
+  )
+}
+
+export function zipSourceIncludeUnmatched(patterns: string[]) {
+  return (
+    `${prefix('warn')} ${colors.yellow('zipSourceInclude')} matched no file for ${patterns.map((pattern) => colors.yellow(pattern)).join(', ')}.\n` +
+    `A pattern is read from the project folder, as in ${colors.gray('assets/**')} or ${colors.gray('../../patches/**')}.`
+  )
+}
+
+export function zipFilenameUnknownTokens(unknown: string[], known: string[]) {
+  return (
+    `${prefix('warn')} The ZIP file name keeps ${unknown.map((token) => colors.yellow(token)).join(', ')} as written, because ${unknown.length === 1 ? 'it is not a token' : 'they are not tokens'} it knows.\n` +
+    `The tokens are ${known.map((token) => colors.gray(`{${token}}`)).join(', ')}.`
+  )
 }
 
 export function zipPackagingSkipped(reason: string) {

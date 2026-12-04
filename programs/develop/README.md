@@ -163,7 +163,9 @@ A host that learns a session cannot go on calls `endSessionAsFailed(code, messag
 | `minify`        | boolean       | Minify first-party code in a production build. On by default, off for `opera`                                          |
 | `zip`           | boolean       | Package `dist/<browser>` as an archive                                                                                 |
 | `zipSource`     | boolean       | Package the source files. Leaves out what `.gitignore` ignores, plus env files, keys and build output (see below)      |
-| `zipFilename`   | string        | Base name of the archives                                                                                              |
+| `zipSourceInclude` | string[]   | Globs, read from the project folder, of files the source archive takes even when `.gitignore` ignores them            |
+| `zipSourceExclude` | string[]   | Globs, read from the project folder, of files the source archive leaves out. An exclude wins over an include           |
+| `zipFilename`   | string        | Base name of the archives. Takes the tokens `{name}`, `{version}`, `{versionName}` and `{browser}`                     |
 | `zipDir`        | string        | Folder for the archives, relative to the project or absolute                                                           |
 | `sourceMaps`    | boolean       | Write a `.map` file beside each script and stylesheet of a production build, never zipped. `dev` always writes maps    |
 | `failOnWarning` | boolean       | Deprecated. Nothing reads it, a build never fails on a warning                                                         |
@@ -324,6 +326,10 @@ export default {
 
 - Both archives are written beside the browser folder, never inside it: `dist/<name>-<version>-<browser>.zip` and `dist/<name>-<version>-source.zip`.
 - File names default to a sanitized form of `manifest.name` plus `manifest.version` (override with `zipFilename`).
+- `zipFilename` fills the tokens `{name}`, `{version}`, `{versionName}` and `{browser}`. `{versionName}` is the manifest `version_name`, or the version when the manifest has none. A name that holds `{browser}` gets no second browser appended.
+- When the build uses a package installed from disk (a workspace member, a `file:`, `link:` or `portal:` dependency) or reads a file outside the project folder, the source archive starts at the workspace root, or at the nearest folder that holds everything when there is no workspace. It then also carries the root `package.json`, `pnpm-workspace.yaml` and lockfile. A project with nothing outside its folder keeps the project folder as the root.
+- `zipSourceInclude` and `zipSourceExclude` take globs read from the project folder. An include brings back what `.gitignore` leaves out and nothing else. An exclude wins over an include.
+- The build prints the file count of each archive and, for a source archive of up to 20 files, the file names. Under `--output json` each entry of `zip_artifacts` carries `files_count`, and the source entry carries `files`, plus `root`, `project_dir` and `outside_files_count` when it starts above the project.
 - `zipDir` moves both archives to another folder. A relative path has to stay inside the project, an absolute path is taken as written, and a folder inside `dist/<browser>` is refused.
 - The source archive leaves out what the root `.gitignore` and every nested one ignore, read the way git reads them: the deepest file with a rule for a path decides, so a nested `!file` takes a file back, and nothing inside an ignored folder comes back.
 - `.gitignore` is not the boundary. Whatever it says, the source archive never holds `.git`, `node_modules`, `.extension-js`, env files other than `*.example`, the top-level `dist`, the output and session folders, companion extensions under `./extensions`, operating system files, or the `.claude` and `.vercel` folders.

@@ -347,6 +347,11 @@ type BuildSummary = {
         kind: 'source' | 'dist';
         path: string;
         size: number;
+        files_count: number;
+        files?: string[];
+        root?: string;
+        project_dir?: string;
+        outside_files_count?: number;
     }>;
 };
 
@@ -1170,7 +1175,7 @@ interface FileConfig {
             define?: Record<string, unknown>;
             folders?: SpecialFoldersConfig;
         };
-        build?: Pick<BuildOptions, 'outDir' | 'zipFilename' | 'zipDir' | 'zip' | 'zipSource' | 'sourceMaps' | 'polyfill' | 'silent' | 'addonLint' | 'minify' | 'safariBinary' | 'appName' | 'bundleId' | 'developmentTeam' | 'macOsOnly' | 'appIcon' | 'forceRegenerate'> & {
+        build?: Pick<BuildOptions, 'outDir' | 'zipFilename' | 'zipDir' | 'zip' | 'zipSource' | 'zipSourceInclude' | 'zipSourceExclude' | 'sourceMaps' | 'polyfill' | 'silent' | 'addonLint' | 'minify' | 'safariBinary' | 'appName' | 'bundleId' | 'developmentTeam' | 'macOsOnly' | 'appIcon' | 'forceRegenerate'> & {
             browser?: BrowserType;
             extensions?: CompanionExtensionsConfig;
             transpilePackages?: string[];
@@ -1251,6 +1256,8 @@ interface PublicBuildOptions {
     zipDir?: string;
     zip?: boolean;
     zipSource?: boolean;
+    zipSourceInclude?: string[];
+    zipSourceExclude?: string[];
     sourceMaps?: boolean;
     polyfill?: boolean;
     silent?: boolean;

@@ -96,6 +96,8 @@ describe('the top-level help', () => {
   it.each([
     '--no-addon-lint',
     '--zip-dir',
+    '--zip-source-include',
+    '--zip-source-exclude',
     '--source-maps'
   ])('lists %s', (flag) => {
     expect(programUserHelp()).toContain(flag)

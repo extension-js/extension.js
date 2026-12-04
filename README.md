@@ -122,8 +122,9 @@ npx extension@latest build --browser=safari
 Useful flags:
 
 - `--zip` packages the build into a ZIP ready for store upload
-- `--zip-source` includes source files for store source-code review
-- `--zip-filename <name>` controls the output filename, written as `dist/<name>-<browser>.zip`
+- `--zip-source` writes a second ZIP file of the source for store source-code review. When the build uses a workspace package, a `file:` dependency or a file outside the project folder, that ZIP file starts at the workspace root and carries them with the root `package.json` and lockfile, so a reviewer can install and build from it
+- `--zip-source-include <globs>` and `--zip-source-exclude <globs>` add files to the source ZIP file or keep files out of it, as comma-separated globs read from the project folder
+- `--zip-filename <name>` controls the output filename, written as `dist/<name>-<browser>.zip`. The tokens `{name}`, `{version}`, `{versionName}` and `{browser}` are filled from the manifest and the build
 - `--zip-dir <path>` writes the ZIP files to that folder instead of `dist`, relative to the project root or absolute
 - `--source-maps` writes a source map beside each script and stylesheet of a production build. The maps stay out of the ZIP file, and the build total counts them apart
 - `--out-dir <path>` writes the build to `<path>/<browser>` instead of `dist/<browser>`. A build into the folder a live dev session serves is refused, so this is how a build runs beside a dev session

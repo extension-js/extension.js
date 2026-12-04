@@ -50,6 +50,8 @@ interface BuildCommandConfig extends SafariConfig {
     polyfill?: boolean;
     zip?: boolean;
     zipSource?: boolean;
+    zipSourceInclude?: string[];
+    zipSourceExclude?: string[];
     zipFilename?: string;
     zipDir?: string;
     sourceMaps?: boolean;
