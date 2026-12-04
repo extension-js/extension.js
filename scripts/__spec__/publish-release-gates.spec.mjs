@@ -156,6 +156,34 @@ test('a canary run that read the corpus and the templates green stands for the g
   assert.match(result.log, /api repos\/o\/r\/actions\/runs\/77\/jobs/)
 })
 
+test('a Safari reading split across shards proves the commit', () => {
+  const sharded = GREEN_CANARY_RUN.flatMap((line) =>
+    line === 'success\tcorpus-published / safari'
+      ? [1, 2, 3, 4]
+          .map((n) => `success\tcorpus-published / safari (${n}/4)`)
+          .concat(line)
+      : [line]
+  )
+  const proved = findCanary({appearsAt: 1, jobs: sharded})
+
+  assert.equal(proved.status, 0, proved.stderr)
+  assert.match(proved.outputs, /proved=true/)
+
+  // One failed shard fails the job that repeats their verdict, and the proof.
+  const broken = sharded.map((line) =>
+    line
+      .replace(
+        'success\tcorpus-published / safari (2/4)',
+        'failure\tcorpus-published / safari (2/4)'
+      )
+      .replace(/^success(\tcorpus-published \/ safari)$/, 'failure$1')
+  )
+  const unproved = findCanary({appearsAt: 1, jobs: broken})
+
+  assert.equal(unproved.status, 0, unproved.stderr)
+  assert.equal(unproved.outputs, `canary=${CANARY}`)
+})
+
 test('the gates run when the canary run proves less than they would', () => {
   const without = (name) =>
     GREEN_CANARY_RUN.filter((line) => !line.endsWith(`\t${name}`))

@@ -21,9 +21,21 @@ export function neverStarted(job) {
   )
 }
 
+// A roll-up only repeats the verdict of other jobs: "CI passed", or a job
+// whose name other jobs carry with a shard suffix, as in "safari (2/4)".
+export function isRollUp(job, jobs) {
+  if (/(^|\/ )CI passed$/.test(job.name)) return true
+
+  return jobs.some(
+    (other) =>
+      other.name.startsWith(`${job.name} (`) &&
+      /^\(\d+\/\d+\)$/.test(other.name.slice(job.name.length + 1))
+  )
+}
+
 // Re-run only when the run failed (a run canceled by hand is left alone),
 // attempts remain, and every failed job either never started or is a
-// "CI passed" roll-up that failed because one of those did.
+// roll-up that failed because one of those did.
 export function rerunDecision(run, jobs) {
   if (run.conclusion !== 'failure') {
     return {rerun: false, reason: 'run did not fail'}
@@ -42,9 +54,7 @@ export function rerunDecision(run, jobs) {
     return {rerun: false, reason: 'every failed job ran'}
   }
 
-  const real = failed.filter(
-    (j) => !neverStarted(j) && !/(^|\/ )CI passed$/.test(j.name)
-  )
+  const real = failed.filter((j) => !neverStarted(j) && !isRollUp(j, jobs))
 
   if (real.length > 0) {
     return {
