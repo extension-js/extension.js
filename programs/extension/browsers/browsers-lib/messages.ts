@@ -1326,6 +1326,10 @@ export function safariConverting(extensionDir: string) {
   )
 }
 
+export function safariConversionRetried() {
+  return `${getLoggingPrefix('warn')} safari-web-extension-converter could not open the project it had just written, so the conversion is retried once.`
+}
+
 export function safariConverted(projectDir: string) {
   return (
     `${getLoggingPrefix('success')} Generated the Safari Xcode project.\n` +
