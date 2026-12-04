@@ -113,6 +113,17 @@ describe('extension create', () => {
     })
   })
 
+  it('passes --no-git through as git: false', async () => {
+    expect(await run(['create', 'my-extension', '--no-git'])).toBe(0)
+
+    expect(extensionCreate).toHaveBeenCalledWith('my-extension', {
+      template: undefined,
+      install: false,
+      git: false,
+      cliVersion: '9.9.9'
+    })
+  })
+
   it('respects a preset EXTENSION_CREATE_DEVELOP_ROOT', async () => {
     process.env.EXTENSION_CREATE_DEVELOP_ROOT = '/preset/root'
     expect(await run(['create', 'my-extension'])).toBe(0)

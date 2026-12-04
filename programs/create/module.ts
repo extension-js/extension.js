@@ -28,6 +28,7 @@ export interface CreateLogger {
 export interface CreateOptions {
   template?: string
   install?: boolean
+  git?: boolean
   cliVersion?: string
   logger?: CreateLogger
 }
@@ -54,7 +55,19 @@ export interface CreateResult {
 
 export async function extensionCreate(
   projectNameInput: string | undefined,
-  {cliVersion, template, install = false, logger = console}: CreateOptions
+  {
+    cliVersion,
+    template,
+    install = false,
+    git = true,
+    logger = console
+  }: CreateOptions
 ): Promise<CreateResult> {
-  return runCreate(projectNameInput, {cliVersion, template, install, logger})
+  return runCreate(projectNameInput, {
+    cliVersion,
+    template,
+    install,
+    git,
+    logger
+  })
 }

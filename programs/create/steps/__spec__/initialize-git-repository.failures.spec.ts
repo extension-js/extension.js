@@ -277,6 +277,7 @@ describe('initializeGitRepository when git fails', () => {
   })
 
   it('leaves a repository that already has history alone', async () => {
+    await fs.mkdir(path.join(projectPath, '.git'))
     const {spawn, calls} = fakeSpawn(() => ({exit: 0}))
     const {notices, logger} = recordingLogger()
 
@@ -299,6 +300,34 @@ describe('initializeGitRepository when git fails', () => {
     expect(notices).toHaveLength(1)
     expect(notices[0].replace(/^\S+ /, '')).toBe(
       'my-extension is already a git repository with history.\n' +
+        'Left it uncommitted. Review the scaffold and run git add -A && git commit yourself.'
+    )
+  })
+
+  it('creates no repository inside the work tree of another one', async () => {
+    const {spawn, calls} = fakeSpawn(() => ({exit: 0}))
+    const {notices, logger} = recordingLogger()
+    const before = await scaffoldOnDisk()
+
+    await initializeGitRepository(
+      projectPath,
+      'my-extension',
+      'react',
+      logger,
+      {
+        spawn,
+        readIdentity: identity
+      }
+    )
+
+    expect(calls.map((call) => call.args)).toEqual([
+      ['rev-parse', '--is-inside-work-tree']
+    ])
+
+    expect(await scaffoldOnDisk()).toEqual(before)
+    expect(notices).toHaveLength(1)
+    expect(notices[0].replace(/^\S+ /, '')).toBe(
+      'my-extension is inside a git repository, so it got no repository of its own.\n' +
         'Left it uncommitted. Review the scaffold and run git add -A && git commit yourself.'
     )
   })

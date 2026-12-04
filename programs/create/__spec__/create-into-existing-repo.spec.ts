@@ -35,13 +35,18 @@ function git(cwd: string, args: string[]): string {
 const OWNER_MCP_CONFIG = '{"mcpServers":{"mine":{"command":"true"}}}'
 const TEMPLATE_MCP_CONFIG = '{"mcpServers":{"shipped":{"command":"true"}}}\n'
 
-async function runCreate(dir: string, template = 'javascript') {
+async function runCreate(
+  dir: string,
+  template = 'javascript',
+  options: {git?: boolean} = {}
+) {
   const {extensionCreate} = await import('../module')
 
   try {
     await extensionCreate(dir, {
       template,
       install: false,
+      ...options,
       cliVersion: '4.1.12',
       logger
     })
@@ -112,6 +117,25 @@ beforeAll(async () => {
   }
 
   R.adoptedLogs = logs.join('\n')
+
+  // A workspace whose own repository has no commit yet, and a package in it.
+  const workspace = path.join(root, 'workspace')
+  await fs.mkdir(workspace, {recursive: true})
+  git(workspace, ['init', '--quiet'])
+  R.workspace = workspace
+  R.nested = path.join(workspace, 'packages', 'my-extension')
+  logs.length = 0
+  expect(await runCreate(R.nested)).toEqual({ok: true, error: ''})
+  R.nestedLogs = logs.join('\n')
+
+  R.withoutGit = path.join(root, 'without-git')
+  logs.length = 0
+  expect(await runCreate(R.withoutGit, 'javascript', {git: false})).toEqual({
+    ok: true,
+    error: ''
+  })
+
+  R.withoutGitLogs = logs.join('\n')
 
   // The same owner file meets both copies: the bundled template, and a
   // catalog template that arrives as an archive.
@@ -186,6 +210,24 @@ describe('create into a directory that is already a repository', () => {
     expect(git(R.empty, ['rev-list', '--count', 'HEAD'])).toBe('1')
     expect(existsSync(path.join(R.bare, 'src', 'manifest.json'))).toBe(true)
     expect(git(R.bare, ['rev-list', '--count', 'HEAD'])).toBe('1')
+  })
+
+  it('creates no repository inside the work tree of another one, and says so', () => {
+    expect(existsSync(path.join(R.nested, 'src', 'manifest.json'))).toBe(true)
+    expect(existsSync(path.join(R.nested, '.git'))).toBe(false)
+    expect(git(R.workspace, ['rev-list', '--all', '--count'])).toBe('0')
+    expect(git(R.workspace, ['status', '--porcelain'])).toContain('packages/')
+    expect(R.nestedLogs).toMatch(/is inside a git repository/)
+  })
+
+  it('leaves git alone when the caller asks for no repository', () => {
+    expect(existsSync(path.join(R.withoutGit, 'src', 'manifest.json'))).toBe(
+      true
+    )
+
+    expect(existsSync(path.join(R.withoutGit, '.git'))).toBe(false)
+    expect(existsSync(path.join(R.withoutGit, '.gitignore'))).toBe(true)
+    expect(R.withoutGitLogs).not.toMatch(/git repository|git init/)
   })
 
   it('keeps the MCP client file the owner wrote, byte for byte, and says so', async () => {
