@@ -29,6 +29,7 @@ vi.mock('../../run-chromium/chromium-launch/process-handlers', () => ({
   setupProcessSignalHandlers: vi.fn(() => () => {})
 }))
 
+import type {LaunchMachine} from '../../browsers-lib/launch-host'
 import type {BrowserLogger} from '../../browsers-types'
 import {createChromiumContext} from '../../run-chromium/chromium-context'
 import {ChromiumLaunchPlugin} from '../../run-chromium/chromium-launch'
@@ -43,6 +44,7 @@ function makeChild(): FakeChild {
 interface LaunchInternals {
   logger: BrowserLogger
   didReportReady: boolean
+  deps: {machine: () => LaunchMachine}
   launchWithDirectSpawn: (
     binary: string,
     args: string[],
@@ -54,7 +56,25 @@ function internals(plugin: ChromiumLaunchPlugin) {
   return plugin as unknown as LaunchInternals
 }
 
-async function launchAndCrash(stderr: string, didReportReady = false) {
+const WSL1: LaunchMachine = {
+  platform: 'linux',
+  wsl: true,
+  wsl1: true,
+  display: true
+}
+
+async function launchAndCrash(
+  stderr: string,
+  didReportReady = false,
+  exit: {
+    code: number | null
+    signal: string | null
+    machine?: LaunchMachine
+  } = {
+    code: 1,
+    signal: null
+  }
+) {
   const child = makeChild()
   fakeChild.current = child
   const logger = {info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn()}
@@ -65,10 +85,17 @@ async function launchAndCrash(stderr: string, didReportReady = false) {
   internals(plugin).logger = logger
   internals(plugin).didReportReady = didReportReady
 
+  if (exit.machine) {
+    internals(plugin).deps = {
+      ...internals(plugin).deps,
+      machine: () => exit.machine as LaunchMachine
+    }
+  }
+
   await internals(plugin).launchWithDirectSpawn('/bin/chrome', [], false)
   child.stdio[2].write(stderr)
   await new Promise((resolve) => setImmediate(resolve))
-  child.emit('close', 1, null)
+  child.emit('close', exit.code, exit.signal)
 
   return logger.error.mock.calls.map((call: unknown[]) => String(call[0]))
 }
@@ -105,5 +132,42 @@ describe('a Chromium that exits before the extension loaded', () => {
 
     expect(lines).toHaveLength(1)
     expect(lines[0]).toContain('[browser] edge crashed (exit code 1)')
+  })
+
+  it('names WSL1 and the way to WSL2 when the browser dies at startup there', async () => {
+    const lines = await launchAndCrash('', false, {
+      code: null,
+      signal: 'SIGTRAP',
+      machine: WSL1
+    })
+
+    expect(lines[0]).toContain('[browser] edge was killed by signal SIGTRAP')
+    expect(lines[1].split('\n')).toEqual([
+      "Edge can't run under WSL1, its startup needs a Linux kernel that WSL1 does not have.",
+      'Move the distribution to WSL2: run wsl --set-version <distro> 2 in Windows (wsl -l -v lists the names).',
+      'Or run with --browser firefox and EXTENSION_HEADLESS=1, which works under WSL1.'
+    ])
+  })
+
+  it('says nothing of WSL1 for a clean quit there, a death after ready, or WSL2', async () => {
+    const quit = await launchAndCrash('', false, {
+      code: 0,
+      signal: null,
+      machine: WSL1
+    })
+    const late = await launchAndCrash('', true, {
+      code: null,
+      signal: 'SIGTRAP',
+      machine: WSL1
+    })
+    const wsl2 = await launchAndCrash('', false, {
+      code: null,
+      signal: 'SIGTRAP',
+      machine: {...WSL1, wsl1: false}
+    })
+
+    for (const lines of [quit, late, wsl2]) {
+      expect(lines.join('\n')).not.toContain('WSL1')
+    }
   })
 })

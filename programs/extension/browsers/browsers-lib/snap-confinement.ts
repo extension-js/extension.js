@@ -18,12 +18,27 @@ export interface SnapProbes {
   platform: NodeJS.Platform
   home: () => string
   resolveLinks: (target: string) => string
+  // The Snap's own description, where it says how it is confined.
+  describeSnap?: (name: string) => string
 }
 
 export const snapProbes: SnapProbes = {
   platform: process.platform,
   home: () => os.homedir(),
-  resolveLinks: (target) => (fs.realpathSync.native || fs.realpathSync)(target)
+  resolveLinks: (target) => (fs.realpathSync.native || fs.realpathSync)(target),
+  describeSnap: (name) =>
+    fs.readFileSync(`/snap/${name}/current/meta/snap.yaml`, 'utf8')
+}
+
+// A classic Snap runs unconfined and reads what any program reads.
+function isClassicSnap(name: string, probes: SnapProbes): boolean {
+  try {
+    return /^confinement:\s*classic\s*$/m.test(
+      probes.describeSnap?.(name) ?? ''
+    )
+  } catch {
+    return false
+  }
 }
 
 const SNAP_COMMAND = /^\/snap\/bin\/([^/.]+)(?:\.[^/]+)?$/
@@ -31,6 +46,7 @@ const SNAP_PROGRAM = /^\/snap\/(?!bin\/)([^/]+)\/[^/]+\//
 
 // /snap/bin/<name> links to the snap command, so the link target says nothing.
 // The program a running Snap shows sits under /snap/<name>/<revision>.
+// Only a confined Snap counts, the rules below are its confinement.
 export function snapNameOf(
   binaryPath: string | null | undefined,
   probes: SnapProbes = snapProbes
@@ -40,7 +56,9 @@ export function snapNameOf(
   const binary = String(binaryPath || '').trim()
   const named = SNAP_COMMAND.exec(binary) || SNAP_PROGRAM.exec(binary)
 
-  return named ? named[1] : null
+  if (!named || isClassicSnap(named[1], probes)) return null
+
+  return named[1]
 }
 
 function placeUnder(root: string, target: string, probes: SnapProbes) {
@@ -51,7 +69,7 @@ function placeUnder(root: string, target: string, probes: SnapProbes) {
   return {inside, firstFolder: inside ? relative.split(path.sep)[0] : ''}
 }
 
-// A Snap is known to read the regular folders of the home folder.
+// A strict Snap reads the regular folders of the home folder.
 export function snapCanRead(
   target: string,
   probes: SnapProbes = snapProbes
@@ -61,8 +79,12 @@ export function snapCanRead(
   return place.inside && !place.firstFolder.startsWith('.')
 }
 
-// And known to be shut out of a dot folder there and of /tmp, which it sees
-// as a folder of its own. Any other place is not judged.
+// Mounts a Snap reads once its removable-media plug is connected, which the
+// session can't tell, so a path there is left to the browser.
+const MOUNT_ROOTS = ['/mnt', '/media', '/run/media']
+
+// The Snap sees its own root, not the machine's, so it is shut out of a dot
+// folder of the home folder and of every folder outside it but the mounts.
 export function snapIsShutOutOf(
   target: string,
   probes: SnapProbes = snapProbes
@@ -71,7 +93,7 @@ export function snapIsShutOutOf(
 
   if (place.inside) return place.firstFolder.startsWith('.')
 
-  return placeUnder('/tmp', target, probes).inside
+  return !MOUNT_ROOTS.some((root) => placeUnder(root, target, probes).inside)
 }
 
 const BUNDLED_COMPANION_DIRS = ['extension-js-devtools', 'extension-js-theme']

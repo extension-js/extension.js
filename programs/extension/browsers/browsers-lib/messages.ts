@@ -525,7 +525,7 @@ export function snapBrowserCannotRead(
         (each) => `${colors.gray('NOT READABLE')} ${colors.underline(each)}\n`
       )
       .join('') +
-    `A Snap can't read /tmp or a dot folder of your home folder, it reads the regular folders there.\n` +
+    `A Snap reads the regular folders of your home folder, and can't read a dot folder there, /tmp or a folder outside it.\n` +
     `Keep the project and the profile in a regular folder of your home folder.\n` +
     otherBrowser
   )
@@ -1080,6 +1080,16 @@ export function browserGoneBeforeReady(browser: Browser, pinNote = '') {
     `${getLoggingPrefix('error')} ${capitalizedBrowserName(browser)} exited before the extension loaded, so nothing is running.\n` +
     (pinNote ? `${colors.red(pinNote)}\n` : '') +
     `The dev server keeps watching, but nothing will load until the browser is relaunched. Restart "extension dev".`
+  )
+}
+
+// WSL1 has no real Linux kernel, and Chromium's sandbox setup traps on it.
+// Printed after the exit line, since only the startup death proves the cause.
+export function chromiumCannotRunUnderWsl1(browser: Browser | string) {
+  return (
+    `${capitalizedBrowserName(browser as Browser)} can't run under WSL1, its startup needs a Linux kernel that WSL1 does not have.\n` +
+    `Move the distribution to WSL2: run ${colors.blue('wsl --set-version <distro> 2')} in Windows (${colors.blue('wsl -l -v')} lists the names).\n` +
+    `Or run with ${colors.blue('--browser firefox')} and ${colors.blue('EXTENSION_HEADLESS=1')}, which works under WSL1.`
   )
 }
 
