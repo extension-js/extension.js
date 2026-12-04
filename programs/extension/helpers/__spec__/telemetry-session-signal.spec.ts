@@ -2,7 +2,11 @@ import {EventEmitter} from 'node:events'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {afterEach, describe, expect, it, vi} from 'vitest'
-import {exitAfterDrain, exitFailedAfterDrain} from '../exit-after-drain'
+import {
+  exitAfterDrain,
+  exitFailedAfterDrain,
+  exitWhenDone
+} from '../exit-after-drain'
 import type {TelemetryCli} from '../telemetry-cli'
 import {
   createTelemetrySignals,
@@ -730,6 +734,33 @@ describe('a command that exits on purpose still reports', () => {
 
     expect(JSON.stringify(box.sentRows())).not.toContain('private folder')
     expect(exits).toEqual([1])
+  })
+
+  it('waits for the send of a finished command past the half second a plain exit allows', async () => {
+    vi.useFakeTimers()
+    const posted: string[] = []
+    const box = sandbox({
+      env: {EXTENSION_TELEMETRY: '1', EXTENSION_TELEMETRY_SAMPLE_RATE: '1'},
+      deps: {
+        send: (_url: string, init: {body: string}) =>
+          new Promise<void>((resolve) => {
+            setTimeout(() => {
+              posted.push(init.body)
+              resolve()
+            }, 900)
+          })
+      }
+    })
+    const {cli} = cliRun(box, {argv: ['node', 'extension', 'build']})
+    const exits: number[] = []
+
+    void exitWhenDone(0, {cli, exit: (code) => exits.push(code)})
+    await vi.advanceTimersByTimeAsync(899)
+    expect(exits).toEqual([])
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(posted).toEqual([expect.stringContaining('command_executed')])
+    expect(exits).toEqual([0])
   })
 
   it('still exits, with its code, when the collector never answers', async () => {

@@ -119,6 +119,25 @@ export async function exitFailedAfterDrain(
   )
 }
 
+// For a command that is done and used to end when the event loop emptied.
+// The send keeps its own time budget, far longer than the drain allows it.
+export async function exitWhenDone(
+  code: number,
+  deps: Partial<ExitAfterDrainDeps> = {}
+): Promise<void> {
+  const cli = deps.cli ?? telemetryCli
+
+  markOutcomeForExit(cli, code)
+
+  try {
+    await cli.telemetry.flush()
+  } catch {
+    // A failed send is never a reason to change the exit code.
+  }
+
+  await exitAfterDrain(code, deps)
+}
+
 // Node writes to a piped stdout/stderr asynchronously, so process.exit right
 // after a large frame drops every byte past the first pipe buffer.
 export async function exitAfterDrain(

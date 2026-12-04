@@ -52,7 +52,7 @@ import {
   claimInterruptFrame,
   interruptedAfterBuildTold
 } from './helpers/early-interrupt'
-import {exitAfterDrain} from './helpers/exit-after-drain'
+import {exitAfterDrain, exitWhenDone} from './helpers/exit-after-drain'
 import {resolveExtensionDevelopVersion} from './helpers/extension-develop-runtime'
 import * as messages from './helpers/messages'
 import {CODES} from './helpers/messaging'
@@ -95,6 +95,20 @@ export function processRunDeps(): RunDeps {
   }
 }
 
+// These hand off to a session that runs until a signal ends it.
+const SESSION_COMMANDS: ReadonlySet<string> = new Set([
+  'dev',
+  'start',
+  'preview'
+])
+
+// The code a finished command left on the process, 0 when it left none.
+function exitCodeOfFinishedRun(): number {
+  const code = Number(process.exitCode ?? 0)
+
+  return Number.isInteger(code) ? code : 1
+}
+
 // Thrown after deps.exit so an in-process run stops where a real exit would.
 class RunEnded extends Error {
   constructor(readonly code: number) {
@@ -119,8 +133,8 @@ function resolveAIHelpFormatFromArgv(argv: string[]): string {
   return 'pretty'
 }
 
-// Resolves with the exit code the run chose, or 0 when the command finished
-// and left the process to end on its own.
+// Resolves with the exit code the run ended on, or 0 for a session that
+// stays up and leaves the process to end on a signal.
 export async function run(argv: string[], deps: RunDeps): Promise<number> {
   try {
     return await runUntilEnd(argv, deps)
@@ -461,9 +475,20 @@ async function runUntilEnd(argv: string[], deps: RunDeps): Promise<number> {
 
     // The command wrote its own ending, so a late signal adds no frame.
     claimInterruptFrame()
-    markCommandSuccess()
 
-    return 0
+    if (typedCommand && SESSION_COMMANDS.has(typedCommand)) {
+      markCommandSuccess()
+
+      return 0
+    }
+
+    // A timer or a server the project config left open would hold a finished
+    // command forever, so it ends here, once its output has drained.
+    const exitCode = exitCodeOfFinishedRun()
+
+    await exitWhenDone(exitCode, {exit: deps.exit})
+
+    return exitCode
   } catch (err: unknown) {
     if (err instanceof RunEnded) throw err
 
