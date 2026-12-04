@@ -72,8 +72,9 @@ jobs:
             ps -eo pid,ppid,args | grep -E 'chrome|msedge|firefox' | grep -v -E 'grep|timeout|npx|npm' | cut -c1-260 | head -12
           }
           killwin() {
-            for n in chrome.exe msedge.exe firefox.exe; do
-              (cd /mnt/c && taskkill.exe /F /T /IM "$n" >/dev/null 2>&1)
+            local image
+            for image in chrome.exe msedge.exe firefox.exe; do
+              (cd /mnt/c && taskkill.exe /F /T /IM "$image" >/dev/null 2>&1)
             done
           }
           killlin() {
@@ -89,6 +90,7 @@ jobs:
             printf 'console.log("probe content script")\n' > "$1/content.js"
           }
           show_contract() {
+            local f
             for f in $(find "$1/dist" -name ready.json 2>/dev/null); do
               echo "--- $f"
               cat "$f"
@@ -101,6 +103,7 @@ jobs:
           }
           # run_state <label> <env arguments for env(1)...>
           run_state() {
+            local state b d n
             state=$1
             shift
             n=0
@@ -207,6 +210,54 @@ jobs:
           s.on('error', (e) => end('error: ' + e.message, 1))
           setTimeout(() => end('no greeting within 3s, received: ' + JSON.stringify(buf), 1), 3000)
           EOF
+          cat > /home/dev/probe/port.js <<'EOF'
+          // Starts a browser with a debugging port and reads it from both sides.
+          const {spawn, spawnSync} = require('node:child_process')
+          const [bin, port, udd, ext, cwd] = process.argv.slice(2)
+          const args = [`--remote-debugging-port=${port}`, '--headless=new', `--user-data-dir=${udd}`, `--load-extension=${ext}`, '--disable-features=DisableLoadExtensionCommandLineSwitch', '--enable-logging=stderr', '--no-first-run', '--no-default-browser-check', 'about:blank']
+          console.log('cwd', cwd, 'argv', JSON.stringify(args.slice(2, 4)))
+          const child = spawn(bin, args, {cwd, stdio: ['ignore', 'pipe', 'pipe']})
+          let err = ''
+          let exited = null
+          child.stderr.on('data', (d) => (err += d))
+          child.stdout.on('data', (d) => (err += d))
+          child.on('error', (e) => (exited = 'spawn error: ' + e.message))
+          child.on('exit', (code, signal) => (exited = `exit code ${code} signal ${signal}`))
+          const linux = async (pathname) => {
+            try {
+              const r = await fetch(`http://127.0.0.1:${port}${pathname}`, {signal: AbortSignal.timeout(2000)})
+              return (await r.text()).replace(/\s+/g, ' ').slice(0, 1400)
+            } catch (e) {
+              return null
+            }
+          }
+          const windows = (pathname) => {
+            const r = spawnSync('curl.exe', ['-s', '-m', '4', `http://127.0.0.1:${port}${pathname}`], {cwd: '/mnt/c', encoding: 'utf8'})
+            return String(r.stdout || '').replace(/\s+/g, ' ').slice(0, 1400) || null
+          }
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+          ;(async () => {
+            let l = null
+            let w = null
+            for (let i = 0; i < 25 && !exited; i++) {
+              l = await linux('/json/version')
+              if (l) break
+              w = w || windows('/json/version')
+              if (w && i > 8) break
+              await sleep(1000)
+            }
+            console.log('Linux side /json/version:', l || 'NOT REACHABLE')
+            console.log('Windows side /json/version:', w || windows('/json/version') || 'NOT REACHABLE')
+            await sleep(2000)
+            console.log('targets:', (await linux('/json/list')) || windows('/json/list') || 'none read')
+            console.log('browser process:', exited || 'still running')
+            const lines = err.split(/\r?\n/).filter(Boolean)
+            const telling = lines.filter((line) => /ERROR|FATAL|xtension|rofile|user data|DevTools listening/i.test(line))
+            console.log('browser output, telling lines:\n' + telling.slice(0, 14).map((line) => '  ' + line.slice(0, 300)).join('\n'))
+            try { child.kill('SIGKILL') } catch {}
+            process.exit(0)
+          })()
+          EOF
           echo written
 
       - name: Environment
@@ -262,26 +313,11 @@ jobs:
           mkdir -p "$WINTMP/q3ext"
           cp /home/dev/q3/ext/* "$WINTMP/q3ext/"
           port_case() {
+            local label bin port udd ext cwd
             label=$1; bin=$2; port=$3; udd=$4; ext=$5; cwd=$6
-            say "$label (cwd $cwd)"
-            echo "argv: --user-data-dir=$udd --load-extension=$ext"
-            (
-              cd "$cwd"
-              "$bin" "--remote-debugging-port=$port" --headless=new "--user-data-dir=$udd" "--load-extension=$ext" --disable-features=DisableLoadExtensionCommandLineSwitch --no-first-run --no-default-browser-check about:blank > "/home/dev/probe/$label.log" 2>&1 &
-            )
-            ok=no
-            for i in $(seq 1 20); do
-              if curl -s -m 2 "http://127.0.0.1:$port/json/version" > "/home/dev/probe/$label.linux.json" 2>/dev/null; then ok=yes; break; fi
-              sleep 1
-            done
-            echo "Linux side http://127.0.0.1:$port/json/version reachable: $ok"
-            head -c 400 "/home/dev/probe/$label.linux.json"; echo
-            echo "Windows side /json/version:"
-            (cd /mnt/c && curl.exe -s -m 5 "http://127.0.0.1:$port/json/version" | head -c 400); echo
-            echo "Windows side /json/list:"
-            (cd /mnt/c && curl.exe -s -m 5 "http://127.0.0.1:$port/json/list" | head -c 1500); echo
-            echo "browser output:"
-            tail -12 "/home/dev/probe/$label.log" | cut -c1-400
+            say "$label"
+            node /home/dev/probe/port.js "$bin" "$port" "$udd" "$ext" "$cwd"
+            winprocs
             killwin
             sleep 2
           }
@@ -320,6 +356,7 @@ jobs:
           }
           GATEWAY=$(ip route 2>/dev/null | awk '/^default/ {print $3; exit}')
           fx_case() {
+            local label port profile_arg cwd ok i
             label=$1; port=$2; profile_arg=$3; cwd=$4
             say "$label (cwd $cwd)"
             echo "argv: -headless --no-remote --new-instance -profile $profile_arg -start-debugger-server $port"
@@ -355,8 +392,12 @@ jobs:
         run: |
           . /home/dev/probe/lib.sh
           run_state no-linux-browser-no-display -u DISPLAY -u WAYLAND_DISPLAY
-          start_xvfb
-          run_state no-linux-browser-xvfb DISPLAY=:99
+          if [ -d /mnt/wslg ]; then
+            run_state no-linux-browser-wslg-display
+          else
+            start_xvfb
+            run_state no-linux-browser-xvfb DISPLAY=:99
+          fi
 
       - name: Install Linux browsers in the distribution
         shell: wsl-bash -u root {0}
@@ -398,8 +439,12 @@ jobs:
           . /home/dev/probe/lib.sh
           run_state linux-browsers-no-display -u DISPLAY -u WAYLAND_DISPLAY
           run_state linux-browsers-no-display-headless -u DISPLAY -u WAYLAND_DISPLAY EXTENSION_HEADLESS=1
+          if [ -d /mnt/wslg ]; then
+            echo "WSLg display: DISPLAY=[${DISPLAY-unset}] WAYLAND_DISPLAY=[${WAYLAND_DISPLAY-unset}]"
+            run_state linux-browsers-wslg-display
+          fi
           start_xvfb
-          run_state linux-browsers-xvfb DISPLAY=:99
+          run_state linux-browsers-xvfb DISPLAY=:99 -u WAYLAND_DISPLAY
 
   snap:
     name: Snap browsers
@@ -446,6 +491,7 @@ jobs:
             printf 'console.log("probe content script")\n' > "$1/content.js"
           }
           show_contract() {
+            local f
             for f in $(find "$1/dist" -name ready.json 2>/dev/null); do
               echo "--- $f"
               cat "$f"
@@ -458,6 +504,7 @@ jobs:
           }
           # run_place <label> <project folder> <firefox arguments> <chromium arguments>
           run_place() {
+            local label base fxargs crargs n b d extra
             label=$1; base=$2; fxargs=$3; crargs=$4
             n=0
             for b in firefox chromium; do
