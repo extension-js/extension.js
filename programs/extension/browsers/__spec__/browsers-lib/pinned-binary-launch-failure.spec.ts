@@ -133,8 +133,7 @@ describe.runIf(process.platform === 'win32')('a text file named .exe', () => {
     const refused = await spawnChromiumProcess({
       binary: file,
       launchArgs: ['--version'],
-      stdio: 'ignore',
-      browser: 'chromium'
+      stdio: 'ignore'
     }).then(
       () => {
         throw new Error('Windows ran a text file')

@@ -16,10 +16,6 @@ import {
 
 export {hasGuiDisplay, isWslEnv, normalizeBinaryPathForWsl}
 
-type ChromiumLogger = {
-  warn?: (...args: unknown[]) => void
-}
-
 // Known Linux install locations, in preference order. Real binaries come before
 // bash wrappers so `--remote-debugging-pipe` keeps its FDs open.
 const LINUX_BROWSER_PATHS: Record<string, string[]> = {
@@ -41,10 +37,10 @@ const LINUX_BROWSER_PATHS: Record<string, string[]> = {
   edge: ['/opt/microsoft/msedge/msedge', '/usr/bin/microsoft-edge']
 }
 
-// Native Linux browser binary for WSL+GUI; prefers real binaries over wrapper
-// scripts. Returns null outside WSL+GUI or when no candidate exists on disk.
+// Native Linux browser binary under WSL, real binaries before wrapper scripts.
+// A headless launch needs no display, so the display is not asked about here.
 export function resolveWslLinuxBinary(browser: string): string | null {
-  if (!isWslEnv() || !hasGuiDisplay()) return null
+  if (!isWslEnv()) return null
 
   const candidates = LINUX_BROWSER_PATHS[browser] || LINUX_BROWSER_PATHS.chrome
 
@@ -90,43 +86,12 @@ export function preferRealChromeBinary(
   return binary
 }
 
-export function resolveWslWindowsBinary(browser: string): string | null {
-  if (!isWslEnv()) return null
-
-  const chromeCandidates = [
-    '/mnt/c/Program Files/Google/Chrome/Application/chrome.exe',
-    '/mnt/c/Program Files (x86)/Google/Chrome/Application/chrome.exe'
-  ]
-  const chromiumCandidates = [
-    '/mnt/c/Program Files/Chromium/Application/chrome.exe',
-    '/mnt/c/Program Files (x86)/Chromium/Application/chrome.exe'
-  ]
-  const edgeCandidates = [
-    '/mnt/c/Program Files/Microsoft/Edge/Application/msedge.exe',
-    '/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
-  ]
-  const candidates =
-    browser === 'edge'
-      ? edgeCandidates
-      : browser === 'chromium' || browser === 'chromium-based'
-        ? [...chromiumCandidates, ...chromeCandidates]
-        : chromeCandidates
-
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) return candidate
-  }
-
-  return null
-}
-
 export async function spawnChromiumProcess(opts: {
   binary: string
   launchArgs: string[]
   stdio: StdioOptions
-  browser: string
-  logger?: ChromiumLogger
 }): Promise<ChildProcess> {
-  const {binary, launchArgs, stdio, browser, logger} = opts
+  const {binary, launchArgs, stdio} = opts
   const isWin = process.platform === 'win32'
 
   const spawnOnce = async (bin: string) => {
@@ -153,21 +118,6 @@ export async function spawnChromiumProcess(opts: {
     return child
   }
 
-  try {
-    return await spawnOnce(binary)
-  } catch (error) {
-    if (isWslEnv()) {
-      const fallback = resolveWslWindowsBinary(browser)
-
-      if (fallback && fallback !== binary) {
-        logger?.warn?.(
-          '[browser] WSL detected: retrying with Windows browser binary.'
-        )
-
-        return await spawnOnce(fallback)
-      }
-    }
-
-    throw error
-  }
+  // One try: a Windows browser would start and never see the debugging pipe.
+  return await spawnOnce(binary)
 }

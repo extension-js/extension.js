@@ -23,9 +23,15 @@ describe('browserNotInstalledError (WSL)', () => {
   it('includes a WSL hint when running under WSL env', () => {
     vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu')
     const msg = browserNotInstalledError('chrome', '')
-    expect(msg).toMatch(/WSL detected/)
-    expect(msg).toMatch(/--chromium-binary/)
-    expect(msg).toMatch(/\/mnt\/c\//)
+    expect(msg).toMatch(
+      /Under WSL this needs a Linux browser, installed inside the distribution/
+    )
+
+    expect(msg).toMatch(/--no-browser/)
+    expect(msg).toMatch(/dist\/chrome/)
+    // A Windows browser can't be controlled, so no path to one is offered.
+    expect(msg).not.toMatch(/\/mnt\/c\//)
+    expect(msg).not.toMatch(/--chromium-binary/)
   })
 
   it('does not include a WSL hint when not running under WSL env', () => {
@@ -33,7 +39,7 @@ describe('browserNotInstalledError (WSL)', () => {
     vi.stubEnv('WSL_INTEROP', undefined)
     vi.stubEnv('WSLENV', undefined)
     const msg = browserNotInstalledError('chrome', '')
-    expect(msg).not.toMatch(/WSL detected/)
+    expect(msg).not.toMatch(/Under WSL/)
   })
 
   it('does not include WSL hint on native Windows with only WSLENV set', () => {
@@ -42,6 +48,6 @@ describe('browserNotInstalledError (WSL)', () => {
     vi.stubEnv('WSL_DISTRO_NAME', undefined)
     vi.stubEnv('WSL_INTEROP', undefined)
     const msg = browserNotInstalledError('chrome', '')
-    expect(msg).not.toMatch(/WSL detected/)
+    expect(msg).not.toMatch(/Under WSL/)
   })
 })

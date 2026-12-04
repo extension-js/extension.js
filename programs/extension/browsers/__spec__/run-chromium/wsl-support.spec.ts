@@ -67,23 +67,9 @@ describe('chromium wsl-support', () => {
     )
   })
 
-  it('resolves Windows Chrome path on WSL', async () => {
-    const mod = await loadModule()
-    process.env.WSL_DISTRO_NAME = 'Ubuntu'
-    const fs = await import('node:fs')
-    const existsSync = fs.existsSync as unknown as ReturnType<typeof vi.fn>
-    existsSync.mockImplementation(
-      (p) => p === '/mnt/c/Program Files/Google/Chrome/Application/chrome.exe'
-    )
-
-    expect(mod.resolveWslWindowsBinary('chrome')).toBe(
-      '/mnt/c/Program Files/Google/Chrome/Application/chrome.exe'
-    )
-
-    expect(existsSync).toHaveBeenCalled()
-  })
-
-  it('retries spawn with Windows binary on WSL failure', async () => {
+  // A Windows browser would start and never see the debugging pipe, so a
+  // failed spawn is the answer and nothing else is tried.
+  it('does not retry a failed spawn with a Windows browser on WSL', async () => {
     const mod = await loadModule()
     process.env.WSL_DISTRO_NAME = 'Ubuntu'
     const fs = await import('node:fs')
@@ -93,30 +79,20 @@ describe('chromium wsl-support', () => {
     )
 
     const spawnMock = await getSpawnMock()
-    const child1 = createChild()
-    const child2 = createChild()
-    spawnMock.mockReturnValueOnce(child1).mockReturnValueOnce(child2)
-    const logger = {warn: vi.fn()}
+    const child = createChild()
+    spawnMock.mockReturnValueOnce(child)
 
     const promise = mod.spawnChromiumProcess({
       binary: '/usr/bin/google-chrome',
       launchArgs: [],
-      stdio: 'ignore',
-      browser: 'chrome',
-      logger
+      stdio: 'ignore'
     })
 
-    setImmediate(() => child1.emit('error', new Error('spawn failed')))
-    setImmediate(() => child2.emit('spawn'))
+    setImmediate(() => child.emit('error', new Error('spawn failed')))
 
-    const result = await promise
-    expect(result).toBe(child2)
-    expect(spawnMock).toHaveBeenCalledTimes(2)
-    expect(spawnMock.mock.calls[1][0]).toBe(
-      '/mnt/c/Program Files/Google/Chrome/Application/chrome.exe'
-    )
-
-    expect(logger.warn).toHaveBeenCalled()
+    await expect(promise).rejects.toThrow('spawn failed')
+    expect(spawnMock).toHaveBeenCalledTimes(1)
+    expect(mod).not.toHaveProperty('resolveWslWindowsBinary')
   })
 
   // Node has no `group` spawn option, so passing one only reads as a setting.
@@ -129,8 +105,7 @@ describe('chromium wsl-support', () => {
     const promise = mod.spawnChromiumProcess({
       binary: '/usr/bin/google-chrome',
       launchArgs: [],
-      stdio: 'ignore',
-      browser: 'chrome'
+      stdio: 'ignore'
     })
 
     setImmediate(() => child.emit('spawn'))
@@ -152,8 +127,7 @@ describe('chromium wsl-support', () => {
     const promise = mod.spawnChromiumProcess({
       binary: 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
       launchArgs: ['--remote-debugging-port=9222'],
-      stdio: 'ignore',
-      browser: 'edge'
+      stdio: 'ignore'
     })
 
     setImmediate(() => child.emit('spawn'))
@@ -191,11 +165,29 @@ describe('chromium wsl-support', () => {
     )
   })
 
-  it('resolveWslLinuxBinary is null without GUI', async () => {
+  // A headless launch needs no display, and without this answer the launch
+  // went to a Windows browser it could not control.
+  it('resolveWslLinuxBinary finds the Linux browser with no display', async () => {
     const mod = await loadModule()
     process.env.WSL_DISTRO_NAME = 'Ubuntu'
     delete process.env.DISPLAY
     delete process.env.WAYLAND_DISPLAY
+    const fs = await import('node:fs')
+    const existsSync = fs.existsSync as unknown as ReturnType<typeof vi.fn>
+    existsSync.mockImplementation((p) => p === '/opt/microsoft/msedge/msedge')
+    expect(mod.resolveWslLinuxBinary('edge')).toBe(
+      '/opt/microsoft/msedge/msedge'
+    )
+  })
+
+  it('resolveWslLinuxBinary is null outside WSL', async () => {
+    const mod = await loadModule()
+    delete process.env.WSL_DISTRO_NAME
+    delete process.env.WSL_INTEROP
+    delete process.env.WSLENV
+    const fs = await import('node:fs')
+    const existsSync = fs.existsSync as unknown as ReturnType<typeof vi.fn>
+    existsSync.mockImplementation(() => true)
     expect(mod.resolveWslLinuxBinary('chrome')).toBeNull()
   })
 
@@ -233,8 +225,7 @@ describe('chromium wsl-support', () => {
     const promise = mod.spawnChromiumProcess({
       binary: '/usr/bin/google-chrome',
       launchArgs: ['--remote-debugging-port=9222'],
-      stdio: 'ignore',
-      browser: 'chrome'
+      stdio: 'ignore'
     })
 
     setImmediate(() => child.emit('spawn'))

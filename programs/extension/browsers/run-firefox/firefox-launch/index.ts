@@ -24,6 +24,11 @@ import {
 import {expectedGeckoExtensionId} from '../../browsers-lib/banner'
 import {binaryOverrideNaming} from '../../browsers-lib/binary-env-override'
 import {setInstancePorts} from '../../browsers-lib/instance-registry'
+import {
+  isWindowsBinaryUnderWsl,
+  refuseLaunchWithoutDisplay,
+  windowsBinaryRefusal
+} from '../../browsers-lib/launch-host'
 import {scanSystem} from '../../browsers-lib/locator-env'
 import {readGeckoRefusalCause} from '../../browsers-lib/manifest-refusal'
 import * as messages from '../../browsers-lib/messages'
@@ -98,12 +103,7 @@ import {ensureManagedGeckoUpdatePolicy} from './managed-update-policy'
 import type {AdoptedPid, FirefoxBrowserKind} from './process-handlers'
 import {removeSessionPreferences} from './session-preferences'
 import type {setupRdpAfterLaunch} from './setup-rdp-after-launch'
-import {
-  isWslEnv,
-  normalizeBinaryPathForWsl,
-  resolveWslLinuxBinary as resolveWslLinuxFirefox,
-  resolveWslWindowsBinary
-} from './wsl-support'
+import {normalizeBinaryPathForWsl} from './wsl-support'
 
 const DRY_RUN_NO_BROWSER =
   'a dry run prints the Firefox launch plan and starts no browser'
@@ -509,8 +509,15 @@ export class FirefoxLaunchPlugin {
       isNamedGeckoFork
         ? null
         : normalizePath(resolveFromBinaries(compilation, 'firefox') || null)
-    const resolveWslFallback = (): string | null =>
-      scanSystem(() => resolveWslWindowsBinary())
+    const machine = this.deps.machine()
+
+    // The session can neither see a Windows Firefox exit nor end it from
+    // inside WSL, so one that is pinned is refused and none is looked for.
+    const refuseWindowsPin = (pinned: string, pinnedBy: string) => {
+      if (isWindowsBinaryUnderWsl(machine, pinned)) {
+        throw windowsBinaryRefusal(pinned, pinnedBy, String(this.host.browser))
+      }
+    }
 
     const getInstallGuidanceText = (): string => {
       try {
@@ -587,21 +594,16 @@ export class FirefoxLaunchPlugin {
       this.host.browser === 'gecko-based' ||
       this.host.browser === 'firefox-based'
 
-    if (!browserBinaryLocation && !engineBased && isWslEnv()) {
-      // WSL+GUI: prefer a Linux-native Firefox so the dev loop stays on the Linux
-      // side; fall back to the Windows binary via /mnt/c.
-      const linuxFallback = scanSystem(() => resolveWslLinuxFirefox())
+    if (fromEnv) refuseWindowsPin(fromEnv.path, fromEnv.name)
+
+    if (!browserBinaryLocation && !engineBased && machine.wsl) {
+      // A Linux Firefox keeps the whole session on the Linux side, so it is
+      // read first, with or without a display.
+      const linuxFallback = scanSystem(() => this.deps.wslLinuxBinary())
 
       if (linuxFallback) {
         browserBinaryLocation = linuxFallback
         skipDetection = true
-      } else {
-        const wslFallback = resolveWslFallback()
-
-        if (wslFallback) {
-          browserBinaryLocation = wslFallback
-          skipDetection = true
-        }
       }
     }
 
@@ -708,27 +710,32 @@ export class FirefoxLaunchPlugin {
         if (engineBased || this.host.geckoBinary) {
           failGeckoBinaryRequirement()
         } else {
-          const linuxFallback = scanSystem(() => resolveWslLinuxFirefox())
+          const linuxFallback = machine.wsl
+            ? scanSystem(() => this.deps.wslLinuxBinary())
+            : null
 
           if (linuxFallback) {
             browserBinaryLocation = linuxFallback
           } else {
-            const wslFallback = resolveWslFallback()
-
-            if (wslFallback) {
-              browserBinaryLocation = wslFallback
-            } else {
-              this.printInstallHint(compilation, getInstallGuidanceText())
-              throwNotInstalled()
-            }
+            this.printInstallHint(compilation, getInstallGuidanceText())
+            throwNotInstalled()
           }
         }
       }
     }
 
     const binaryPath = browserBinaryLocation as string
-    const wslFallbackBinary =
-      isWslEnv() && !engineBased ? resolveWslFallback() : null
+
+    if (this.host.geckoBinary) {
+      refuseWindowsPin(String(this.host.geckoBinary), pinLabel)
+    }
+
+    // A locator that answers with a Windows program names nothing to run
+    // here, the same as nothing installed.
+    if (isWindowsBinaryUnderWsl(machine, binaryPath)) {
+      this.printInstallHint(compilation, getInstallGuidanceText())
+      throwNotInstalled()
+    }
 
     // The identity card names the exact binary this session runs, the same
     // contract the Chromium card keeps. The RDP layer prints the card, so the
@@ -843,11 +850,15 @@ export class FirefoxLaunchPlugin {
       this.host.launchProfilePath = profilePath
 
       try {
-        this.child = await this.spawnFirefoxChild(
-          binary,
-          args,
-          wslFallbackBinary
-        )
+        refuseLaunchWithoutDisplay({
+          machine,
+          browser: String(this.host.browser),
+          headless:
+            isFirefoxHeadlessRequested() ||
+            args.some((arg) => /^--?headless(=|$)/.test(arg))
+        })
+
+        this.child = await this.spawnFirefoxChild(binary, args)
       } catch (error) {
         // No browser will bind the port, so the next session may take it.
         portClaim.release()
@@ -989,17 +1000,11 @@ export class FirefoxLaunchPlugin {
       : (['ignore', 'ignore', 'ignore'] as const)
   }
 
-  private async spawnFirefoxChild(
-    binary: string,
-    args: string[],
-    fallbackBinary?: string | null
-  ) {
+  private async spawnFirefoxChild(binary: string, args: string[]) {
     return await this.deps.spawn({
       binary,
       args,
-      stdio: [...this.resolveSpawnStdio()],
-      fallbackBinary,
-      logger: this.ctx.logger
+      stdio: [...this.resolveSpawnStdio()]
     })
   }
 

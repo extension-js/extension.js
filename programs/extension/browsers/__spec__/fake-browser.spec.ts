@@ -50,8 +50,7 @@ describe('the fake browser the launcher specs share', () => {
     fake.deps.spawn({
       binary: fake.project.plantBinary(),
       launchArgs: [`--remote-debugging-port=${fake.port}`],
-      stdio: [...PIPE_STDIO],
-      browser: 'chrome'
+      stdio: [...PIPE_STDIO]
     })
 
   const spawnFirefox = (fake: FakeFirefox) =>

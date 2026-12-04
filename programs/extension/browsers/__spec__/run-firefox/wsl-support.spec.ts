@@ -67,22 +67,6 @@ describe('firefox wsl-support', () => {
     )
   })
 
-  it('resolves Windows Firefox path on WSL', async () => {
-    const mod = await loadModule()
-    process.env.WSL_DISTRO_NAME = 'Ubuntu'
-    const fs = await import('node:fs')
-    const existsSync = fs.existsSync as unknown as ReturnType<typeof vi.fn>
-    existsSync.mockImplementation(
-      (p) => p === '/mnt/c/Program Files/Mozilla Firefox/firefox.exe'
-    )
-
-    expect(mod.resolveWslWindowsBinary()).toBe(
-      '/mnt/c/Program Files/Mozilla Firefox/firefox.exe'
-    )
-
-    expect(existsSync).toHaveBeenCalled()
-  })
-
   it('hasGuiDisplay reads DISPLAY / WAYLAND_DISPLAY', async () => {
     const mod = await loadModule()
     delete process.env.DISPLAY
@@ -105,39 +89,33 @@ describe('firefox wsl-support', () => {
     expect(mod.resolveWslLinuxBinary()).toBe('/usr/bin/firefox')
   })
 
-  it('resolveWslLinuxBinary is null without GUI', async () => {
+  it('resolveWslLinuxBinary finds Linux Firefox with no display', async () => {
     const mod = await loadModule()
     process.env.WSL_DISTRO_NAME = 'Ubuntu'
     delete process.env.DISPLAY
     delete process.env.WAYLAND_DISPLAY
-    expect(mod.resolveWslLinuxBinary()).toBeNull()
+    const fs = await import('node:fs')
+    const existsSync = fs.existsSync as unknown as ReturnType<typeof vi.fn>
+    existsSync.mockImplementation((p) => p === '/usr/bin/firefox')
+    expect(mod.resolveWslLinuxBinary()).toBe('/usr/bin/firefox')
   })
 
-  it('retries spawn with Windows binary on WSL failure', async () => {
+  it('does not retry a failed spawn with another binary on WSL', async () => {
     const mod = await loadModule()
     process.env.WSL_DISTRO_NAME = 'Ubuntu'
     const spawnMock = await getSpawnMock()
-    const child1 = createChild()
-    const child2 = createChild()
-    spawnMock.mockReturnValueOnce(child1).mockReturnValueOnce(child2)
-    const logger = {warn: vi.fn()}
-    const fallbackBinary = '/mnt/c/Program Files/Mozilla Firefox/firefox.exe'
+    const child = createChild()
+    spawnMock.mockReturnValueOnce(child)
 
     const promise = mod.spawnFirefoxProcess({
       binary: '/usr/bin/firefox',
       args: [],
-      stdio: 'ignore',
-      fallbackBinary,
-      logger
+      stdio: 'ignore'
     })
 
-    setImmediate(() => child1.emit('error', new Error('spawn failed')))
-    setImmediate(() => child2.emit('spawn'))
+    setImmediate(() => child.emit('error', new Error('spawn failed')))
 
-    const result = await promise
-    expect(result).toBe(child2)
-    expect(spawnMock).toHaveBeenCalledTimes(2)
-    expect(spawnMock.mock.calls[1][0]).toBe(fallbackBinary)
-    expect(logger.warn).toHaveBeenCalled()
+    await expect(promise).rejects.toThrow('spawn failed')
+    expect(spawnMock).toHaveBeenCalledTimes(1)
   })
 })
