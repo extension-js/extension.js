@@ -64,12 +64,13 @@ function transliterate(input: string): string {
     .replace(/[ßæœøłđðþ]/g, (letter) => LATIN_LIGATURES[letter])
 }
 
-// Transliterates before stripping, so "análise" keeps its letters as "analise"
+// Transliterates before stripping, so "análise" keeps its letters as "analise".
+// A hyphen or underscore in the name stays, so "tab-manager" is not "tabmanager".
 export function sanitize(input: string): string {
   const slug = transliterate(input)
-    .replace(/[^a-z0-9 ]/gi, '')
-    .trim()
-    .replace(/\s+/g, '-')
+    .replace(/[^a-z0-9 _-]/gi, '')
+    .replace(/[\s-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
 
   return slug || 'extension'
 }

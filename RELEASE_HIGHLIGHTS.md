@@ -84,3 +84,4 @@
 - On Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` set, `start` and `preview` exit 1 with the new code `E_NO_DISPLAY` before any browser is started, unless the launch is headless. Set `EXTENSION_HEADLESS=1` or run under a display server.
 - Under WSL, `--chromium-binary` or `--gecko-binary` pointing at a Windows `.exe` is refused with `E_BROWSER_BINARY_INVALID`. Install a Linux browser in the distribution.
 - `--silent` together with `--debug` is now an error. Pass one, or `--verbosity`.
+- The zip file name keeps a hyphen or underscore the extension name has: `tab-manager` now gives `tab-manager-1.0.0-chrome.zip` where it gave `tabmanager-1.0.0-chrome.zip`. Update a script that reads the old name.
