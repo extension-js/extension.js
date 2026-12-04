@@ -282,7 +282,8 @@ test('a stable publishes only after both gates, and both read the same canary', 
   assert.deepEqual(publish.needs, [
     'corpus-target',
     'corpus-gate',
-    'templates-gate'
+    'templates-gate',
+    'tests-proof'
   ])
 
   assert.match(

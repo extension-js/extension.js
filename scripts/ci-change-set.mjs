@@ -13,6 +13,7 @@ export const INERT_SCRIPTS = [
   'scripts/check-bundled-template-drift.sh',
   'scripts/check-ci-results.sh',
   'scripts/check-installer-pins.mjs',
+  'scripts/ci-proves-commit.mjs',
   'scripts/clean-release-notes.mjs',
   'scripts/close-red-lane.sh',
   'scripts/corpus-release-line.mjs',
@@ -31,6 +32,7 @@ export const INERT_SCRIPTS = [
   'scripts/rerun-unacquired-jobs.mjs',
   'scripts/run-optional-deps-smoke.mjs',
   'scripts/verify-npm-publish.sh',
+  'scripts/verify-npm-publishes.sh',
   'scripts/verify-published-artifact.mjs'
 ]
 
