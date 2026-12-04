@@ -127,6 +127,9 @@ export interface BrowserLaunchOptions {
   // Present only when the background names a content script registration:
   // the launcher holds the starting URL on it, bounded by the wait it passes.
   awaitBootRegistrations?: (timeoutMs: number) => Promise<'settled' | 'timeout'>
+  // The session brings a closed browser back on a line typed at its
+  // terminal, so the launcher's exit line can say so.
+  reopenable?: boolean
 }
 
 /** Browser-generated log entry normalized by the launcher's CDP controller. */
@@ -168,6 +171,10 @@ export interface BrowserController {
   /** Start a suspended background again. Firefox only. */
   wakeBackground?(): Promise<boolean>
 }
+
+// How an ask to bring a closed browser back ended. Unavailable means no
+// build exists yet to load, or a launch is already on its way.
+type BrowserReopenOutcome = 'reopened' | 'failed' | 'unavailable'
 
 export type BrowserLauncherFn = (
   opts: BrowserLaunchOptions
@@ -227,6 +234,11 @@ export class BrowsersPlugin implements RunnerPlugin {
   private instanceId: string | undefined
   private readyListener: (() => void) | undefined
   private launchSettledListener: (() => void) | undefined
+  private reopenable = false
+  // The build that is compiling now, which a reopen waits out so the browser
+  // never reads a dist that is being written.
+  private building: Promise<void> | null = null
+  private buildEnded: (() => void) | null = null
   // The refusal text last shown to the operator, so repeats stay quiet.
   private lastReportedRefusal: string | null | undefined
   // The last reason a retry could not be asked, so a save loop says it once.
@@ -300,6 +312,62 @@ export class BrowsersPlugin implements RunnerPlugin {
     this.launchSettledListener = listener
   }
 
+  // The dev server says a person at the terminal can ask for the browser
+  // back. Called once, before the first compile.
+  setReopenable(reopenable: boolean): void {
+    this.reopenable = reopenable
+  }
+
+  // Launches the browser again on the newest build, with the options the
+  // session started with. The build is the one it loads, so nothing reloads.
+  async reopenBrowser(): Promise<BrowserReopenOutcome> {
+    if (this.launchStillRunning || this.launchHeld) return 'unavailable'
+
+    if (this.building) {
+      await waitAtMost(this.building, BROWSER_REQUEST_TIMEOUT_MS)
+    }
+
+    const build = this.lastBuild
+
+    if (!build || this.launchStillRunning || this.launchHeld) {
+      return 'unavailable'
+    }
+
+    const outputPath = String(build.options?.output?.path || '')
+    const contextDir = String(build.options?.context || '')
+
+    // A compile that ends while the launch runs is a save, not a first build.
+    this.isFirstCompile = false
+
+    const launch = this.launchBrowser(build, outputPath, contextDir)
+    const held: Promise<void> = launch.then(
+      () => this.launchNoLongerHeld(held),
+      () => this.launchNoLongerHeld(held)
+    )
+
+    this.launchHeld = held
+
+    if (!(await launch)) return 'failed'
+
+    this.reloads.loaded(this.lastBuild || build)
+
+    return 'reopened'
+  }
+
+  private buildStarted(): void {
+    if (this.building) return
+
+    this.building = new Promise<void>((resolve) => {
+      this.buildEnded = resolve
+    })
+  }
+
+  private buildSettled(): void {
+    this.buildEnded?.()
+    this.building = null
+    this.buildEnded = null
+  }
+
   private announceLaunchSettled(): void {
     try {
       this.launchSettledListener?.()
@@ -333,6 +401,7 @@ export class BrowsersPlugin implements RunnerPlugin {
         contextDir,
         extensionsToLoad: this.extensionsToLoad,
         logSink: this.logSink,
+        ...(this.reopenable ? {reopenable: true} : {}),
         ...this.bootRegistrationsHold(compilation),
         ...(this.options.browserOptions.instanceId || !this.instanceId
           ? {}
@@ -576,13 +645,23 @@ export class BrowsersPlugin implements RunnerPlugin {
   apply(compiler: Compiler) {
     const builds = this.reloads.watch(compiler)
 
+    // A restart retires the compiler whose build a reopen could be waiting on.
+    this.buildSettled()
+
     // The browser reads the dist as it starts, and a done hook that is still
     // out does not keep the bundler from starting a build, so it waits here.
     compiler.hooks.watchRun.tapPromise(BrowsersPlugin.name, async () => {
       if (this.launchHeld) await this.launchHeld
+
+      this.buildStarted()
     })
 
+    compiler.hooks.failed.tap(BrowsersPlugin.name, () => this.buildSettled())
+
     compiler.hooks.done.tapPromise(BrowsersPlugin.name, async (stats) => {
+      // The dist is written by now, so a reopen that waited can read it.
+      this.buildSettled()
+
       const compilation = stats.compilation
       const hasErrors = compilation.errors.length > 0
 

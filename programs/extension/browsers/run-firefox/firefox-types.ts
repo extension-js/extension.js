@@ -57,6 +57,8 @@ export interface FirefoxPluginRuntime extends FirefoxPluginLike {
   // A production run whose built background names a registration: no dev
   // server answers for it, so the launcher asks the background itself.
   bootRegistrationsFromBackground?: boolean
+  // The dev session reopens a closed browser on a line typed at its terminal.
+  reopenable?: boolean
   // Set by the launcher, so the debugger dial stops waiting on a browser
   // whose process has already left.
   isBrowserGone?: () => boolean

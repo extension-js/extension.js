@@ -253,6 +253,76 @@ describe('stampReadyBrowserLaunch', () => {
     expect(ready.runId).toBe('run-A')
   })
 
+  it('takes the exit of the browser before it off the record when a new one launches', () => {
+    fs.writeFileSync(
+      readyPath,
+      JSON.stringify({
+        status: 'ready',
+        browser: 'chrome',
+        command: 'dev',
+        runId: 'run-A',
+        browserPid: 4242
+      })
+    )
+
+    stampReadyBrowserExited(outputPath, null, 'SIGKILL', 'run-A')
+
+    const exited = JSON.parse(fs.readFileSync(readyPath, 'utf-8'))
+    expect(exited.browserExitedAt).toMatch(ISO_INSTANT)
+    expect(exited.browserExitSignal).toBe('SIGKILL')
+
+    stampReadyBrowserLaunch(outputPath, {browserPid: 5151}, 'run-A')
+
+    const reopened = JSON.parse(fs.readFileSync(readyPath, 'utf-8'))
+    expect(reopened.browserPid).toBe(5151)
+    expect(reopened.status).toBe('ready')
+    expect('browserExitedAt' in reopened).toBe(false)
+    expect('browserExitCode' in reopened).toBe(false)
+    expect('browserExitSignal' in reopened).toBe(false)
+  })
+
+  it('clears the verdict of a browser that left before the extension loaded', () => {
+    fs.writeFileSync(
+      readyPath,
+      JSON.stringify({
+        status: 'ready',
+        browser: 'chrome',
+        command: 'dev',
+        runId: 'run-A'
+      })
+    )
+
+    stampReadyBrowserExited(outputPath, 1, null, 'run-A', {beforeReady: true})
+    expect(JSON.parse(fs.readFileSync(readyPath, 'utf-8')).code).toBe(
+      'browser_exited'
+    )
+
+    stampReadyBrowserLaunch(outputPath, {browserPid: 5151}, 'run-A')
+
+    const reopened = JSON.parse(fs.readFileSync(readyPath, 'utf-8'))
+    expect(reopened.status).toBe('ready')
+    expect('code' in reopened).toBe(false)
+    expect('message' in reopened).toBe(false)
+  })
+
+  it('keeps the exit stamp when a launch names no browser process', () => {
+    fs.writeFileSync(
+      readyPath,
+      JSON.stringify({
+        status: 'ready',
+        browser: 'chrome',
+        command: 'dev',
+        browserExitedAt: '2026-07-12T00:00:00.000Z'
+      })
+    )
+
+    stampReadyBrowserLaunch(outputPath, {profilePath: '/tmp/profile'})
+
+    expect(
+      JSON.parse(fs.readFileSync(readyPath, 'utf-8')).browserExitedAt
+    ).toBe('2026-07-12T00:00:00.000Z')
+  })
+
   describe('on Windows, where dating a pid takes a PowerShell start', () => {
     const STARTED = '2026-11-28T10:00:00.000Z'
     const read = () => JSON.parse(fs.readFileSync(readyPath, 'utf-8'))
@@ -1098,7 +1168,9 @@ describe('stampReadyBrowserExited on a dev session', () => {
 
     stampReadyBrowserExited(outputPath, 1, null, 'run-A')
 
-    expect(readReady().message).not.toMatch(/may not be a browser/)
+    expect(String(readReady().message ?? '')).not.toMatch(
+      /may not be a browser/
+    )
   })
 })
 

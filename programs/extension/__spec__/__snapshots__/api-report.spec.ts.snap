@@ -412,6 +412,7 @@ interface BrowserLaunchOptions {
     logSink?: BrowserLogSink;
     awaitBootRegistrations?: BootRegistrationsWait;
     emulatorViewerUrl?: string;
+    reopenable?: boolean;
 }
 
 ## extension/browsers/index#launchBrowser

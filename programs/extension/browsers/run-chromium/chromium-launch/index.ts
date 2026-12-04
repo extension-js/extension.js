@@ -1930,7 +1930,8 @@ export class ChromiumLaunchPlugin {
               this.options.browser,
               code,
               signal,
-              this.closeHandlerContext?.command || 'preview'
+              this.closeHandlerContext?.command || 'preview',
+              this.options.reopenable === true
             )
           )
 

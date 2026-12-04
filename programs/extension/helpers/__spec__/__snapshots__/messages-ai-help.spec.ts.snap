@@ -51,6 +51,7 @@ exports[`programAIHelp > matches the published AI-help JSON contract shape 1`] =
         "compile_success",
         "compile_error",
         "browser_exited",
+        "browser_reopened",
         "browser_launch_failed",
         "restart_failed",
         "warning",

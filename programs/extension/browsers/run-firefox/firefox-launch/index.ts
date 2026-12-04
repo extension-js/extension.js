@@ -1102,7 +1102,11 @@ export class FirefoxLaunchPlugin {
       this.ctx.logger?.error?.(
         `[browser] ${this.host.browser} exited (${
           code == null ? `signal ${signal || 'unknown'}` : `code ${code}`
-        }) without being asked to. The add-on may have been rejected or the browser crashed; the session cannot be driven.`
+        }) without being asked to. The add-on may have been rejected or the browser crashed${
+          this.host.reopenable
+            ? `. The dev server is still running. ${messages.pressEnterToReopen(this.host.browser)}`
+            : '; the session cannot be driven.'
+        }`
       )
 
       stampReadyBrowserExited(

@@ -6,6 +6,8 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "autoExitForceKill: function(1)",
     "autoExitModeEnabled: function(1)",
     "autoExitTriggered: function(1)",
+    "browserNotReopened: function(2)",
+    "browserReopening: function(1)",
     "browserRunnerDisabled: function(1)",
     "bundlerFatalError: function(1)",
     "bundlerRecompiling: function(0)",

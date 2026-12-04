@@ -48,7 +48,12 @@ import {
 import {LOG_CONTEXTS} from '../helpers/log-contexts'
 import * as messages from '../helpers/messages'
 import {commandDescriptions} from '../helpers/messages'
-import {CODES, ENVELOPE, type ErrorCode} from '../helpers/messaging'
+import {
+  CODES,
+  ENVELOPE,
+  type ErrorCode,
+  isMachineOutput
+} from '../helpers/messaging'
 import {
   BROWSER_LAUNCH_HELP_FOOTER,
   NO_OPEN_FLAG_DESCRIPTION,
@@ -78,6 +83,7 @@ import {
   noteRunBrowsers,
   reportCommandFailureNow
 } from '../helpers/telemetry-cli'
+import {interactiveTerminal} from '../helpers/terminal-input'
 import {
   BROWSER_TARGETS_HELP,
   type Browser,
@@ -854,6 +860,12 @@ export function registerDevCommand(
             // front, it announced a run that a missing manifest then refused.
             onSessionStart: printStartedFrame,
             onExitError: reportExitError,
+            // Only a person at the terminal can answer a closed browser.
+            reopenTerminal: interactiveTerminal({
+              machineOutput: asJson || isMachineOutput(),
+              input: () => process.stdin,
+              output: process.stdout
+            }),
             // The hint of a terminal failed or usage frame the engine writes
             // with none of its own.
             hintFor: devFailureHint,

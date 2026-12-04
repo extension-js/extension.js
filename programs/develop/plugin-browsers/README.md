@@ -17,7 +17,13 @@ for library callers:
   `BrowserLaunchOptions` and keeps the `BrowserController` it returns. Each
   later build asks `plugin-reload` what to reload and sends it over the
   reload broker the dev server hands in.
-- `SafariDevPlugin`, for Safari. The first build runs the full package
+  `reopenBrowser()` launches the browser again on the newest build with the
+  options the session started with, after a build that is compiling ends. It
+  answers `reopened`, `failed` (the launcher reported why) or `unavailable`
+  (no build yet, or a launch already running). `setReopenable(true)` makes the
+  launcher's exit line name the way back.
+- `SafariDevPlugin`, for Safari. It has no `reopenBrowser`: Safari is opened
+  by the system and its exit is not watched. The first build runs the full package
   (convert, xcodebuild, open, guided enable). Each later build runs a resync,
   awaited by that build. Builds that end while a package still runs collapse
   into one follow-up, which never starts while a build is compiling.

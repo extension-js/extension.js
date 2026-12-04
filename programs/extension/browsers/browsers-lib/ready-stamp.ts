@@ -407,6 +407,19 @@ export function stampReadyBrowserLaunch(
       Number.isFinite(details.browserPid)
     ) {
       stampLaunchedProcess(ready, 'browser', details.browserPid, probes)
+
+      // A browser reopened in the same session is the one running now, so
+      // the exit of the one before it comes off the record.
+      delete ready.browserExitedAt
+      delete ready.browserExitCode
+      delete ready.browserExitSignal
+
+      if (ready.code === 'browser_exited') {
+        ready.status = 'ready'
+        delete ready.code
+        delete ready.message
+        dateStatus(ready)
+      }
     }
 
     if (

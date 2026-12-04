@@ -66,6 +66,7 @@ export type ReadyContractEvent = {
     | 'compile_error'
     | 'shutdown'
     | 'browser_exited'
+    | 'browser_reopened'
     | 'browser_launch_failed'
     | 'restart_failed'
     | 'warning'

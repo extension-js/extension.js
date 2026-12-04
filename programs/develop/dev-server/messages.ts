@@ -240,6 +240,24 @@ export function lateBootRegistration(afterMs?: number) {
   return `${getLoggingPrefix('warn')} The background registered a content script ${when}, when the first page was already open. If the script did not run on that page, reload it.`
 }
 
+export function browserReopening(browser: string) {
+  return `${getLoggingPrefix('info')} Reopening ${browser}…`
+}
+
+// The launcher already said why a launch failed, so this only says what the
+// terminal still takes.
+export function browserNotReopened(
+  browser: string,
+  outcome: 'failed' | 'unavailable'
+) {
+  const why =
+    outcome === 'failed'
+      ? `${browser} did not come back.`
+      : `${browser} cannot be reopened yet, a build or a launch is still running.`
+
+  return `${getLoggingPrefix('warn')} ${why} Press Enter in this terminal to try again.`
+}
+
 export function controlBridgeUnavailable(reason: string) {
   return (
     `${getLoggingPrefix('error')} Extension.js couldn't open the control port.\n` +

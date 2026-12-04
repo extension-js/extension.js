@@ -85,6 +85,11 @@ import type {
   ConfigHookContext,
   DevOptions
 } from '../types'
+import {
+  createBrowserReopen,
+  type ReopenOutcome,
+  type ReopenTerminal
+} from './browser-reopen'
 import {setupCleanupHandlers} from './cleanup'
 import {
   setupCompilerLifecycleHooks,
@@ -267,6 +272,7 @@ async function startDevSession(
     authorMode?: boolean
     onSessionStart?: () => void
     onExitError?: (error: unknown, code?: string) => void
+    reopenTerminal?: ReopenTerminal
     browsersPlugin?: {
       setReloadBroker?: (broker: unknown) => void
       setRestartHold?: (
@@ -278,6 +284,8 @@ async function startDevSession(
       setReadyListener?: (listener: () => void) => void
       setLaunchSettledListener?: (listener: () => void) => void
       wakeBackground?: () => Promise<boolean>
+      setReopenable?: (reopenable: boolean) => void
+      reopenBrowser?: () => Promise<ReopenOutcome>
     }
   }
   // Probe on the same host the server binds, so a port free on localhost but
@@ -534,6 +542,15 @@ async function startDevSession(
   if (launchedPlugin && typeof launchedPlugin.setInstanceId === 'function') {
     launchedPlugin.setInstanceId(currentInstance.instanceId)
   }
+
+  // Only a launcher plugin that can launch again, watched from a terminal,
+  // brings a closed browser back. Safari and library hosts keep today's line.
+  const reopenTerminal =
+    launchedPlugin && typeof launchedPlugin.reopenBrowser === 'function'
+      ? extendedOptions.reopenTerminal
+      : undefined
+
+  if (reopenTerminal) launchedPlugin?.setReopenable?.(true)
 
   const announceReady = createReadyAnnouncer(extendedOptions.onReady)
 
@@ -1075,30 +1092,59 @@ async function startDevSession(
   // a machine consumer learns the browser died without scraping prose. The
   // same read tells the broker, so act verbs name the exit instead of an
   // idle worker, and lands on the events timeline beside the compiles.
-  const stopBrowserExitWatch = lifecycle.watchBrowserExit(1000, (ready) => {
-    const exitCode =
-      typeof ready.browserExitCode === 'number' ? ready.browserExitCode : null
-    const exitSignal =
-      typeof ready.browserExitSignal === 'string'
-        ? ready.browserExitSignal
-        : null
-    const browserExitedAt = String(ready.browserExitedAt)
-    const how =
-      exitCode == null
-        ? `signal ${exitSignal ?? 'unknown'}`
-        : `code ${exitCode}`
+  let stopBrowserExitWatch = () => {}
 
-    bridgeBroker.noteBrowserExited(browserExitedAt, how)
-    metadata.appendEvent({
-      type: 'browser_exited',
-      ts: new Date().toISOString(),
-      command: 'dev',
-      browser: browserName,
-      exitCode,
-      exitSignal,
-      browserExitedAt
+  const browserReopen = reopenTerminal
+    ? createBrowserReopen({
+        terminal: reopenTerminal,
+        reopen: async () =>
+          (await launchedPlugin?.reopenBrowser?.()) ?? 'unavailable',
+        onReopening: () => humanLine(messages.browserReopening(browserName)),
+        onReopened: () => {
+          metadata.appendEvent({
+            type: 'browser_reopened',
+            ts: new Date().toISOString(),
+            command: 'dev',
+            browser: browserName
+          })
+
+          watchBrowserExit()
+        },
+        onNotReopened: (outcome) =>
+          humanLine(messages.browserNotReopened(browserName, outcome))
+      })
+    : null
+
+  function watchBrowserExit() {
+    stopBrowserExitWatch = lifecycle.watchBrowserExit(1000, (ready) => {
+      const exitCode =
+        typeof ready.browserExitCode === 'number' ? ready.browserExitCode : null
+      const exitSignal =
+        typeof ready.browserExitSignal === 'string'
+          ? ready.browserExitSignal
+          : null
+      const browserExitedAt = String(ready.browserExitedAt)
+      const how =
+        exitCode == null
+          ? `signal ${exitSignal ?? 'unknown'}`
+          : `code ${exitCode}`
+
+      bridgeBroker.noteBrowserExited(browserExitedAt, how)
+      metadata.appendEvent({
+        type: 'browser_exited',
+        ts: new Date().toISOString(),
+        command: 'dev',
+        browser: browserName,
+        exitCode,
+        exitSignal,
+        browserExitedAt
+      })
+
+      browserReopen?.offer()
     })
-  })
+  }
+
+  watchBrowserExit()
 
   // Same mirror for a browser that never came up: the launcher stamps why on
   // the contract, and the timeline says so beside the compile that tried.
@@ -1129,7 +1175,8 @@ async function startDevSession(
     recordLaunchFailure
   )
 
-  holdings.addEarly(stopBrowserExitWatch)
+  holdings.addEarly(() => stopBrowserExitWatch())
+  holdings.addEarly(() => browserReopen?.dispose())
   holdings.addEarly(stopLaunchFailureWatch)
 
   const disposeCleanupHandlers = setupCleanupHandlers(
