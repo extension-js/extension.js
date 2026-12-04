@@ -614,6 +614,61 @@ describe('setupCdpAfterLaunch', () => {
     expect(loadCompanionsSpy).not.toHaveBeenCalled()
   })
 
+  describe('the companions on branded Chrome, which drops --load-extension', () => {
+    const STABLE_CHROME =
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+    const MANAGED_CHROME =
+      '/cache/chrome/mac_arm-158.0.8127.88/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'
+
+    async function launch(binaryPath: string) {
+      const companionDir = makeCompanionDir()
+      const themeDir = makeExtensionDir({
+        manifest_version: 3,
+        name: 'Extension.js Theme',
+        theme: {colors: {}}
+      })
+      const userDir = makeExtensionDir({manifest_version: 3, name: 'User'})
+
+      await setupCdpAfterLaunch(
+        {options: {mode: 'development', output: {path: userDir}}},
+        runtime({browser: 'chrome', port: 9333, instanceId: 'i', binaryPath}),
+        [
+          `--load-extension=${[companionDir, themeDir, userDir].join()}`,
+          '--remote-debugging-port=9333',
+          `--user-data-dir=${PROFILE}`,
+          '--disable-blink-features=AutomationControlled'
+        ]
+      )
+
+      return companionDir
+    }
+
+    it('are handed over CDP after the guest, so the welcome page opens', async () => {
+      const companionDir = await launch(STABLE_CHROME)
+
+      expect(loadCompanionsSpy).toHaveBeenCalledTimes(1)
+      expect(loadCompanionsSpy).toHaveBeenCalledWith([companionDir])
+      expect(ensureLoadedSpy.mock.invocationCallOrder[0]).toBeLessThan(
+        loadCompanionsSpy.mock.invocationCallOrder[0]
+      )
+    })
+
+    it('arrive after the launch tab swap, so the welcome page is not closed', async () => {
+      await launch(STABLE_CHROME)
+
+      expect(replaceLaunchNewTabSpy).toHaveBeenCalledTimes(1)
+      expect(replaceLaunchNewTabSpy.mock.invocationCallOrder[0]).toBeLessThan(
+        loadCompanionsSpy.mock.invocationCallOrder[0]
+      )
+    })
+
+    it('stay with --load-extension on the managed Chrome for Testing', async () => {
+      await launch(MANAGED_CHROME)
+
+      expect(loadCompanionsSpy).not.toHaveBeenCalled()
+    })
+  })
+
   it('opens a fresh new tab when the manifest overrides the new tab (#50)', async () => {
     const extDir = makeExtensionDir({
       manifest_version: 3,

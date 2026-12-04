@@ -181,6 +181,15 @@ async function openStartingUrlAfterLoad(
   void hold.pageOpened().catch(() => {})
 }
 
+// Branded Chrome ignores --load-extension like the CDP only forks do, so
+// the guest and the companions all reach it over the debugging channel.
+function dropsCommandLineExtensions(plugin: ChromiumPluginRuntime): boolean {
+  return (
+    loadsExtensionsOverCdpOnly(plugin.browser) ||
+    looksOfficialChromeBinaryPath(String(plugin.binaryPath || ''))
+  )
+}
+
 function launchTabKeepsWarningBar(
   plugin: ChromiumPluginRuntime,
   chromiumArgs: string[]
@@ -600,10 +609,20 @@ export async function setupCdpAfterLaunch(
     }
   }
 
+  // Branded Chrome pins a navigator.webdriver warning bar to its launch tab,
+  // so a fresh tab takes its place before the companion picks one to swap.
+  try {
+    if (launchTabKeepsWarningBar(plugin, chromiumArgs)) {
+      await cdpExtensionController.replaceLaunchNewTab()
+    }
+  } catch {
+    // best-effort only, the bar stays and the session still works
+  }
+
   // The companions only reach a browser that ignores --load-extension over
   // CDP, after the guest so the welcome page finds the extension it names.
   try {
-    if (loadsExtensionsOverCdpOnly(plugin.browser)) {
+    if (dropsCommandLineExtensions(plugin)) {
       const results = await cdpExtensionController.loadCompanions(
         companionPathsForCdpLoad(extensionPaths, extensionOutputPath)
       )
@@ -714,16 +733,6 @@ export async function setupCdpAfterLaunch(
     }
   } catch {
     // Ignore
-  }
-
-  // Branded Chrome answers the navigator.webdriver override with a warning
-  // bar on the tab it launched with, which only a starting page replaces.
-  try {
-    if (launchTabKeepsWarningBar(plugin, chromiumArgs)) {
-      await cdpExtensionController.replaceLaunchNewTab()
-    }
-  } catch {
-    // best-effort only, the bar stays and the session still works
   }
 
   plugin.cdpController = cdpExtensionController
