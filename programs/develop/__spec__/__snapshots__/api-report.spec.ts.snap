@@ -1063,6 +1063,9 @@ interface BrowserConfig extends Omit<BrowserOptionsBase, 'browser'> {
     developmentTeam?: SafariOptions['developmentTeam'];
     macOsOnly?: SafariOptions['macOsOnly'];
     appIcon?: SafariOptions['appIcon'];
+    appCategory?: SafariOptions['appCategory'];
+    usesNonExemptEncryption?: SafariOptions['usesNonExemptEncryption'];
+    buildNumber?: SafariOptions['buildNumber'];
     forceRegenerate?: SafariOptions['forceRegenerate'];
     folders?: SpecialFoldersConfig;
     include?: IncludeFilesConfig;
@@ -1152,7 +1155,7 @@ interface FileConfig {
         [K in BrowserType]?: BrowserConfig;
     };
     commands?: {
-        dev?: Pick<DevOptions, 'profile' | 'chromiumBinary' | 'geckoBinary' | 'safariBinary' | 'appName' | 'bundleId' | 'developmentTeam' | 'macOsOnly' | 'appIcon' | 'forceRegenerate' | 'noOpen' | 'noBrowser' | 'polyfill' | 'strictPort'> & Pick<DevOptions, 'logLevel' | 'logContexts' | 'logFormat' | 'logTimestamps' | 'logColor' | 'logUrl' | 'logTab' | 'hashContentScripts'> & {
+        dev?: Pick<DevOptions, 'profile' | 'chromiumBinary' | 'geckoBinary' | 'safariBinary' | 'appName' | 'bundleId' | 'developmentTeam' | 'macOsOnly' | 'appIcon' | 'appCategory' | 'usesNonExemptEncryption' | 'buildNumber' | 'forceRegenerate' | 'noOpen' | 'noBrowser' | 'polyfill' | 'strictPort'> & Pick<DevOptions, 'logLevel' | 'logContexts' | 'logFormat' | 'logTimestamps' | 'logColor' | 'logUrl' | 'logTab' | 'hashContentScripts'> & {
             browser?: BrowserType;
             browserFlags?: string[];
             excludeBrowserFlags?: string[];
@@ -1191,7 +1194,7 @@ interface FileConfig {
             define?: Record<string, unknown>;
             folders?: SpecialFoldersConfig;
         };
-        build?: Pick<BuildOptions, 'outDir' | 'zipFilename' | 'zipDir' | 'zip' | 'zipSource' | 'zipSourceInclude' | 'zipSourceExclude' | 'sourceMaps' | 'polyfill' | 'silent' | 'addonLint' | 'minify' | 'safariBinary' | 'appName' | 'bundleId' | 'developmentTeam' | 'macOsOnly' | 'appIcon' | 'forceRegenerate'> & {
+        build?: Pick<BuildOptions, 'outDir' | 'zipFilename' | 'zipDir' | 'zip' | 'zipSource' | 'zipSourceInclude' | 'zipSourceExclude' | 'sourceMaps' | 'polyfill' | 'silent' | 'addonLint' | 'minify' | 'safariBinary' | 'appName' | 'bundleId' | 'developmentTeam' | 'macOsOnly' | 'appIcon' | 'appCategory' | 'usesNonExemptEncryption' | 'buildNumber' | 'forceRegenerate'> & {
             browser?: BrowserType;
             extensions?: CompanionExtensionsConfig;
             transpilePackages?: string[];
@@ -1287,6 +1290,9 @@ interface PublicBuildOptions {
     developmentTeam?: SafariOptions['developmentTeam'];
     macOsOnly?: SafariOptions['macOsOnly'];
     appIcon?: SafariOptions['appIcon'];
+    appCategory?: SafariOptions['appCategory'];
+    usesNonExemptEncryption?: SafariOptions['usesNonExemptEncryption'];
+    buildNumber?: SafariOptions['buildNumber'];
     forceRegenerate?: boolean;
     safariPackager?: SafariPackagerFn;
 }
@@ -1318,6 +1324,9 @@ interface PublicDevOptions extends BrowserOptionsBase, LogOptions {
     developmentTeam?: SafariOptions['developmentTeam'];
     macOsOnly?: SafariOptions['macOsOnly'];
     appIcon?: SafariOptions['appIcon'];
+    appCategory?: SafariOptions['appCategory'];
+    usesNonExemptEncryption?: SafariOptions['usesNonExemptEncryption'];
+    buildNumber?: SafariOptions['buildNumber'];
     forceRegenerate?: boolean;
     safariPackager?: SafariPackagerFn;
 }
@@ -1368,6 +1377,9 @@ interface SafariOptions extends BrowserOptionsBase {
     developmentTeam?: string;
     macOsOnly?: boolean;
     appIcon?: string;
+    appCategory?: string;
+    usesNonExemptEncryption?: boolean;
+    buildNumber?: string | number;
     forceRegenerate?: boolean;
 }
 
@@ -1381,6 +1393,9 @@ interface SafariPackagerOverrides {
     developmentTeam?: string;
     macOsOnly?: boolean;
     appIcon?: string;
+    appCategory?: string;
+    usesNonExemptEncryption?: boolean;
+    buildNumber?: string | number;
     forceRegenerate?: boolean;
     safariBinary?: string;
     noOpen?: boolean;

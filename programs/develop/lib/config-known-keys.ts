@@ -38,10 +38,12 @@ const COMMAND_KEYS: Record<keyof CommandBlocks, readonly string[]> = {
     'allowControl',
     'allowEval',
     'allowedHosts',
+    'appCategory',
     'appIcon',
     'appName',
     'browser',
     'browserFlags',
+    'buildNumber',
     'bundleId',
     'chromiumBinary',
     'copyFromProfile',
@@ -82,13 +84,16 @@ const COMMAND_KEYS: Record<keyof CommandBlocks, readonly string[]> = {
     'safariBinary',
     'safariPackager',
     'startingUrl',
-    'transpilePackages'
+    'transpilePackages',
+    'usesNonExemptEncryption'
   ]),
   build: keysOf<NonNullable<CommandBlocks['build']> & BuildOptions>()([
     'addonLint',
+    'appCategory',
     'appIcon',
     'appName',
     'browser',
+    'buildNumber',
     'bundleId',
     'chromiumBinary',
     'define',
@@ -116,6 +121,7 @@ const COMMAND_KEYS: Record<keyof CommandBlocks, readonly string[]> = {
     'silent',
     'sourceMaps',
     'transpilePackages',
+    'usesNonExemptEncryption',
     'zip',
     'zipDir',
     'zipFilename',
@@ -203,10 +209,12 @@ const COMMAND_KEYS: Record<keyof CommandBlocks, readonly string[]> = {
 // does. The vendor names stay open: a fork may name its own block.
 const BROWSER_BLOCK_KEYS: ReadonlySet<string> = new Set([
   ...keysOf<BrowserConfig>()([
+    'appCategory',
     'appIcon',
     'appName',
     'browser',
     'browserFlags',
+    'buildNumber',
     'bundleId',
     'chromiumBinary',
     'copyFromProfile',
@@ -229,7 +237,8 @@ const BROWSER_BLOCK_KEYS: ReadonlySet<string> = new Set([
     'profile',
     'safariBinary',
     'startingUrl',
-    'transpilePackages'
+    'transpilePackages',
+    'usesNonExemptEncryption'
   ]),
   ...Object.values(COMMAND_KEYS).flat()
 ])

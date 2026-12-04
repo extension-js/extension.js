@@ -22,6 +22,11 @@ export type SafariPluginLike = Pick<
   macOsOnly?: boolean
   // Absolute path of a square PNG the app icon set is made from, unchanged.
   appIcon?: string
+  // What an App Store submission reads off the app: its category, its
+  // export compliance answer and a build number of its own.
+  appCategory?: string
+  usesNonExemptEncryption?: boolean
+  buildNumber?: string | number
   forceRegenerate?: boolean
   // Opened in the automation window once the dev session holds one.
   startingUrl?: string
@@ -47,8 +52,8 @@ export interface SafariBuildConfig {
   appName: string
   bundleIdentifier: string
   bundleIdDerived: boolean
-  // Stamped as MARKETING_VERSION and CURRENT_PROJECT_VERSION, from the
-  // manifest version. See xcodeAppVersion in safari-config.
+  // Stamped as MARKETING_VERSION, and as CURRENT_PROJECT_VERSION when no
+  // build number is set. See xcodeAppVersion in safari-config.
   appVersion: string
   macOsOnly: boolean
   language: 'swift' | 'objc'
@@ -56,4 +61,11 @@ export interface SafariBuildConfig {
   safariBinary?: string
   developmentTeam?: string
   appIcon?: string
+  // Stamped as CURRENT_PROJECT_VERSION. Unset, the app version is.
+  buildNumber?: string
+  // Written as LSApplicationCategoryType, such as
+  // public.app-category.productivity.
+  appCategory?: string
+  // Written as ITSAppUsesNonExemptEncryption. Unset, the key is left out.
+  usesNonExemptEncryption?: boolean
 }

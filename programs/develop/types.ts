@@ -240,6 +240,12 @@ export interface SafariOptions extends BrowserOptionsBase {
    * the project. Unset, Apple's converter builds it from the manifest icons.
    */
   appIcon?: string
+  /** App Store category, such as `public.app-category.productivity`. */
+  appCategory?: string
+  /** The export compliance answer. Unset, each upload asks for it. */
+  usesNonExemptEncryption?: boolean
+  /** Build number of the app. Defaults to the manifest version. */
+  buildNumber?: string | number
   /** Regenerate the Xcode project even when its fingerprint is current. */
   forceRegenerate?: boolean
 }
@@ -256,6 +262,9 @@ export interface SafariPackagerOverrides {
   macOsOnly?: boolean
   /** Absolute path of the PNG the app icon set is made from. */
   appIcon?: string
+  appCategory?: string
+  usesNonExemptEncryption?: boolean
+  buildNumber?: string | number
   forceRegenerate?: boolean
   safariBinary?: string
   /** When set, overrides the factory `noOpen` for this packaging call. */
@@ -358,6 +367,9 @@ export interface PublicDevOptions extends BrowserOptionsBase, LogOptions {
   developmentTeam?: SafariOptions['developmentTeam']
   macOsOnly?: SafariOptions['macOsOnly']
   appIcon?: SafariOptions['appIcon']
+  appCategory?: SafariOptions['appCategory']
+  usesNonExemptEncryption?: SafariOptions['usesNonExemptEncryption']
+  buildNumber?: SafariOptions['buildNumber']
   forceRegenerate?: boolean
   safariPackager?: SafariPackagerFn
 }
@@ -453,6 +465,9 @@ export interface PublicBuildOptions {
   developmentTeam?: SafariOptions['developmentTeam']
   macOsOnly?: SafariOptions['macOsOnly']
   appIcon?: SafariOptions['appIcon']
+  appCategory?: SafariOptions['appCategory']
+  usesNonExemptEncryption?: SafariOptions['usesNonExemptEncryption']
+  buildNumber?: SafariOptions['buildNumber']
   forceRegenerate?: boolean
   safariPackager?: SafariPackagerFn
 }
@@ -599,6 +614,9 @@ export interface BrowserConfig extends Omit<BrowserOptionsBase, 'browser'> {
   developmentTeam?: SafariOptions['developmentTeam']
   macOsOnly?: SafariOptions['macOsOnly']
   appIcon?: SafariOptions['appIcon']
+  appCategory?: SafariOptions['appCategory']
+  usesNonExemptEncryption?: SafariOptions['usesNonExemptEncryption']
+  buildNumber?: SafariOptions['buildNumber']
   forceRegenerate?: SafariOptions['forceRegenerate']
   /** Where the special folders live for this browser, or `false` to skip one. */
   folders?: SpecialFoldersConfig
@@ -724,6 +742,9 @@ export interface FileConfig {
       | 'developmentTeam'
       | 'macOsOnly'
       | 'appIcon'
+      | 'appCategory'
+      | 'usesNonExemptEncryption'
+      | 'buildNumber'
       | 'forceRegenerate'
       | 'noOpen'
       | 'noBrowser'
@@ -842,6 +863,9 @@ export interface FileConfig {
       | 'developmentTeam'
       | 'macOsOnly'
       | 'appIcon'
+      | 'appCategory'
+      | 'usesNonExemptEncryption'
+      | 'buildNumber'
       | 'forceRegenerate'
     > & {
       browser?: BrowserType

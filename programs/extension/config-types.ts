@@ -140,6 +140,21 @@ export interface SafariConfig {
    * relative to the project. Unset, the manifest icon on a white plate.
    */
   appIcon?: string
+  /**
+   * App Store category of the macOS app, such as
+   * `public.app-category.productivity`. A store upload needs one.
+   */
+  appCategory?: string
+  /**
+   * The export compliance answer. `false` says the app uses no encryption
+   * beyond what the system provides. Unset, each upload asks for it.
+   */
+  usesNonExemptEncryption?: boolean
+  /**
+   * Build number of the app, one to three period-separated integers.
+   * Defaults to the manifest version.
+   */
+  buildNumber?: string | number
   /** Regenerate the Xcode project even when it is up to date. */
   forceRegenerate?: boolean
 }

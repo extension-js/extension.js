@@ -99,7 +99,13 @@ export function resolveSafariBuildConfig(
     open: !host.noOpen,
     safariBinary: host.safariBinary,
     developmentTeam: String(host.developmentTeam || '').trim() || undefined,
-    appIcon: String(host.appIcon || '').trim() || undefined
+    appIcon: String(host.appIcon || '').trim() || undefined,
+    buildNumber: String(host.buildNumber ?? '').trim() || undefined,
+    appCategory: String(host.appCategory || '').trim() || undefined,
+    usesNonExemptEncryption:
+      typeof host.usesNonExemptEncryption === 'boolean'
+        ? host.usesNonExemptEncryption
+        : undefined
   }
 }
 
@@ -149,6 +155,28 @@ export function builtAppPath(config: SafariBuildConfig) {
   )
 }
 
+// The generated project makes each Info.plist from INFOPLIST_KEY_ settings,
+// so the store fields are build settings and no plist file is edited.
+const APP_CATEGORY_SETTING = 'INFOPLIST_KEY_LSApplicationCategoryType'
+const ENCRYPTION_SETTING = 'INFOPLIST_KEY_ITSAppUsesNonExemptEncryption'
+
+function storeSettings(config: SafariBuildConfig): Array<[string, string]> {
+  const settings: Array<[string, string]> = []
+
+  if (config.appCategory) {
+    settings.push([APP_CATEGORY_SETTING, config.appCategory])
+  }
+
+  if (config.usesNonExemptEncryption !== undefined) {
+    settings.push([
+      ENCRYPTION_SETTING,
+      config.usesNonExemptEncryption ? 'YES' : 'NO'
+    ])
+  }
+
+  return settings
+}
+
 // xcodebuild args. Local builds use ad-hoc signing (identity '-') so the
 // embedded .appex still passes ValidateEmbeddedBinary; real signing is a deploy stage.
 export function composeXcodebuildArgs(config: SafariBuildConfig): string[] {
@@ -165,7 +193,8 @@ export function composeXcodebuildArgs(config: SafariBuildConfig): string[] {
     // passing them here as well makes the build fingerprint move on a version
     // bump, so a reused project still gets a rebuilt app with the new number.
     `MARKETING_VERSION=${config.appVersion}`,
-    `CURRENT_PROJECT_VERSION=${config.appVersion}`
+    `CURRENT_PROJECT_VERSION=${config.buildNumber ?? config.appVersion}`,
+    ...storeSettings(config).map(([key, value]) => `${key}=${value}`)
   ]
 
   // Measured on Safari 26: an ad-hoc app runs only while unsigned extensions
@@ -430,7 +459,8 @@ export function alignBundleIdentifiers(
 // the appex and a hand archive in Xcode all carry the number the manifest has.
 export function alignProjectVersion(
   pbxprojContent: string,
-  appVersion: string
+  appVersion: string,
+  buildNumber: string = appVersion
 ): string {
   return pbxprojContent
     .replace(
@@ -439,8 +469,35 @@ export function alignProjectVersion(
     )
     .replace(
       /CURRENT_PROJECT_VERSION = ("?)[^;"]*\1;/g,
-      `CURRENT_PROJECT_VERSION = ${appVersion};`
+      `CURRENT_PROJECT_VERSION = ${buildNumber};`
     )
+}
+
+// A hand archive in Xcode reads the project file, so the store fields are
+// written there too. A field that is no longer set is taken back out.
+export function alignStoreSettings(
+  pbxprojContent: string,
+  config: SafariBuildConfig
+): string {
+  const wanted = new Map(storeSettings(config))
+  let result = pbxprojContent
+
+  for (const key of [APP_CATEGORY_SETTING, ENCRYPTION_SETTING]) {
+    result = result.replace(
+      new RegExp(`^[ \\t]*${key} = [^;]*;\\r?\\n`, 'gm'),
+      ''
+    )
+
+    const value = wanted.get(key)
+    if (value === undefined) continue
+
+    result = result.replace(
+      /^([ \t]*)GENERATE_INFOPLIST_FILE = YES;\r?\n/gm,
+      (line, indent) => `${line}${indent}${key} = "${value}";\n`
+    )
+  }
+
+  return result
 }
 
 export const PRESERVED_SETTINGS = [

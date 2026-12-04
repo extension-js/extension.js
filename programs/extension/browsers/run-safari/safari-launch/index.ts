@@ -50,6 +50,7 @@ import {
 import {
   alignBundleIdentifiers,
   alignProjectVersion,
+  alignStoreSettings,
   backupAndRestoreXcodeSettings,
   builtAppPath,
   composeBuildFingerprint,
@@ -613,7 +614,10 @@ function stampProjectVersion(config: SafariBuildConfig): void {
   if (!fs.existsSync(projFile)) return
 
   const content = fs.readFileSync(projFile, 'utf8')
-  const aligned = alignProjectVersion(content, config.appVersion)
+  const aligned = alignStoreSettings(
+    alignProjectVersion(content, config.appVersion, config.buildNumber),
+    config
+  )
 
   if (aligned !== content) fs.writeFileSync(projFile, aligned, 'utf8')
 }
@@ -1057,6 +1061,7 @@ async function runSafariPipeline(
       bundleId: config.bundleIdentifier,
       bundleIdDerived: config.bundleIdDerived,
       version: config.appVersion,
+      buildNumber: config.buildNumber,
       signed: isSigned,
       team: signature.team,
       requestedTeam: requestedTeam || undefined,

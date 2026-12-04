@@ -128,18 +128,21 @@ Each table lists fields of the exported option types `DevOptions`, `BuildOptions
 
 ### dev and build
 
-| Option            | Type / Values | Description                                                                                                                                                                   |
-| ----------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `polyfill`        | boolean       | Bundle `webextension-polyfill` on a Chromium target, off by default                                                                                                           |
-| `safariBinary`    | string        | Path of a Safari or WebKit-based app to run                                                                                                                                   |
-| `appName`         | string        | Safari app name, the manifest name by default                                                                                                                                 |
-| `bundleId`        | string        | Safari bundle identifier                                                                                                                                                      |
-| `developmentTeam` | string        | Apple development team that signs the Safari app                                                                                                                              |
-| `macOsOnly`       | boolean       | Generate the macOS-only Xcode project, on by default                                                                                                                          |
-| `appIcon`         | string        | Square 1024 px PNG the Safari app icon set is made from, relative to the project                                                                                              |
-| `forceRegenerate` | boolean       | Regenerate the Xcode project even when it is current                                                                                                                          |
-| `safariPackager`  | function      | The callback that packages the Safari app. Without it no Safari app is produced                                                                                               |
-| `exitOnError`     | boolean       | `dev`: exit the process with code 1 on a failed session, off by default for a library. Deprecated and ignored by `build`: a failed build rejects and the caller owns the exit |
+| Option                    | Type / Values | Description                                                                                                                                                                   |
+| ------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `polyfill`                | boolean       | Bundle `webextension-polyfill` on a Chromium target, off by default                                                                                                           |
+| `safariBinary`            | string        | Path of a Safari or WebKit-based app to run                                                                                                                                   |
+| `appName`                 | string        | Safari app name, the manifest name by default                                                                                                                                 |
+| `bundleId`                | string        | Safari bundle identifier                                                                                                                                                      |
+| `developmentTeam`         | string        | Apple development team that signs the Safari app                                                                                                                              |
+| `macOsOnly`               | boolean       | Generate the macOS-only Xcode project, on by default                                                                                                                          |
+| `appIcon`                 | string        | Square 1024 px PNG the Safari app icon set is made from, relative to the project                                                                                              |
+| `appCategory`             | string        | App Store category of the Safari app, such as `public.app-category.productivity`                                                                                              |
+| `usesNonExemptEncryption` | boolean       | Answer to the export compliance question, written to the Safari app so an upload does not ask                                                                                 |
+| `buildNumber`             | string        | Build number of the Safari app, one to three whole numbers joined by periods. The manifest version by default                                                                 |
+| `forceRegenerate`         | boolean       | Regenerate the Xcode project even when it is current                                                                                                                          |
+| `safariPackager`          | function      | The callback that packages the Safari app. Without it no Safari app is produced                                                                                               |
+| `exitOnError`             | boolean       | `dev`: exit the process with code 1 on a failed session, off by default for a library. Deprecated and ignored by `build`: a failed build rejects and the caller owns the exit |
 
 ### dev
 

@@ -10,8 +10,11 @@ import * as path from 'node:path'
 import {type Command, Option} from 'commander'
 import {launchBrowser} from '../browsers'
 import {
+  SAFARI_APP_CATEGORY_HELP,
   SAFARI_APP_ICON_HELP,
-  SAFARI_DEVELOPMENT_TEAM_HELP
+  SAFARI_BUILD_NUMBER_HELP,
+  SAFARI_DEVELOPMENT_TEAM_HELP,
+  SAFARI_ENCRYPTION_HELP
 } from '../browsers/browsers-lib/messages'
 import {normalizeProfileOption} from '../browsers/browsers-lib/resolve-profile'
 import {safariPreflightError} from '../browsers/run-safari/safari-launch'
@@ -115,6 +118,9 @@ export type DevOptions = {
   developmentTeam?: string
   macosOnly?: boolean
   appIcon?: string
+  appCategory?: string
+  usesNonExemptEncryption?: boolean
+  buildNumber?: string
   forceRegenerate?: boolean
   enableExtension?: boolean
   polyfill?: boolean | string
@@ -255,6 +261,13 @@ export function registerDevCommand(
       parseOptionalBoolean
     )
     .option('--app-icon <path>', SAFARI_APP_ICON_HELP)
+    .option('--app-category <type>', SAFARI_APP_CATEGORY_HELP)
+    .option(
+      '--uses-non-exempt-encryption [boolean]',
+      SAFARI_ENCRYPTION_HELP,
+      parseOptionalBoolean
+    )
+    .option('--build-number <number>', SAFARI_BUILD_NUMBER_HELP)
     .option(
       '--force-regenerate',
       'regenerate the Safari Xcode project even when up to date (safari targets only)'
@@ -568,6 +581,8 @@ export function registerDevCommand(
           ['--bundle-id', devOptions.bundleId],
           ['--development-team', devOptions.developmentTeam],
           ['--app-icon', devOptions.appIcon],
+          ['--app-category', devOptions.appCategory],
+          ['--build-number', devOptions.buildNumber],
           ['--force-regenerate', devOptions.forceRegenerate],
           ['--enable-extension', devOptions.enableExtension]
         ]
@@ -578,6 +593,10 @@ export function registerDevCommand(
         // rather than an unset flag; only `undefined` means it was not passed.
         if (devOptions.macosOnly !== undefined) {
           safariOnlyFlags.push('--macos-only')
+        }
+
+        if (devOptions.usesNonExemptEncryption !== undefined) {
+          safariOnlyFlags.push('--uses-non-exempt-encryption')
         }
 
         if (safariOnlyFlags.length > 0 && !list.some(isSafariVendor)) {
@@ -850,6 +869,9 @@ export function registerDevCommand(
             bundleId: devOptions.bundleId,
             developmentTeam: devOptions.developmentTeam,
             appIcon: devOptions.appIcon,
+            appCategory: devOptions.appCategory,
+            usesNonExemptEncryption: devOptions.usesNonExemptEncryption,
+            buildNumber: devOptions.buildNumber,
             forceRegenerate: devOptions.forceRegenerate,
             port: devOptions.port,
             strictPort: devOptions.strictPort,

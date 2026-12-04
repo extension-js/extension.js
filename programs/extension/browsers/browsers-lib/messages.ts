@@ -1378,6 +1378,8 @@ export interface SafariAppIdentity {
   bundleId: string
   bundleIdDerived: boolean
   version: string
+  // The build number the configuration set. Unset, the version is the build.
+  buildNumber?: string
   // What codesign read off the built app, not what the configuration asked.
   signed: boolean
   team: string | null
@@ -1404,6 +1406,22 @@ function safariSigningLine(identity: SafariAppIdentity) {
   return `ad-hoc, so ${toggle} (pass ${colors.blue('--development-team')} to sign)`
 }
 
+function safariVersionLine(identity: SafariAppIdentity) {
+  const upload = 'App Store Connect wants a new build number per upload'
+
+  if (identity.buildNumber) {
+    return (
+      `${colors.yellow(identity.version)} (build ${colors.yellow(identity.buildNumber)}), the version from the manifest and the build from ${colors.blue('buildNumber')}. ` +
+      `${upload}, so raise ${colors.blue('buildNumber')} before the next archive.`
+    )
+  }
+
+  return (
+    `${colors.yellow(identity.version)} (build ${identity.version}), from the manifest version. ` +
+    `${upload}, so bump the manifest version or set ${colors.blue('browser.safari.buildNumber')} (${colors.blue('--build-number')}) before the next archive.`
+  )
+}
+
 // One block after "Built the Safari app.": the facts build-summary.json
 // records, said to the person who has to write them into a README or a store
 // listing. Every value is read, none is guessed: the id and version from the
@@ -1418,8 +1436,7 @@ export function safariAppIdentity(identity: SafariAppIdentity) {
     `${getLoggingPrefix('info')} Safari app identity\n` +
     `  ${label('App bundle id')} ${bundleIdLine}\n` +
     `  ${label('Extension bundle id')} ${colors.yellow(`${identity.bundleId}.Extension`)}\n` +
-    `  ${label('Version')} ${colors.yellow(identity.version)} (build ${identity.version}), from the manifest version. ` +
-    `App Store Connect wants a new build number per upload, so bump the manifest version before the next archive.\n` +
+    `  ${label('Version')} ${safariVersionLine(identity)}\n` +
     `  ${label('Signing')} ${safariSigningLine(identity)}\n` +
     `  ${label('Xcode project')} ${colors.underline(identity.xcodeProjectPath)}`
   )
@@ -1576,6 +1593,15 @@ export const SAFARI_DEVELOPMENT_TEAM_HELP =
   'sign the Safari app with an Apple Developer team id (safari targets only), so Safari loads it with no per-launch toggle. ' +
   `Without it the build is ad-hoc signed. ${SAFARI_AD_HOC_LOADING} (Settings ▸ Developer ▸ Allow unsigned extensions). ` +
   `${SAFARI_TEAM_SIGNED_LOADING}`
+
+export const SAFARI_APP_CATEGORY_HELP =
+  'set the App Store category of the Safari app, such as public.app-category.productivity (safari targets only). App Store Connect refuses a macOS app without one'
+
+export const SAFARI_ENCRYPTION_HELP =
+  'answer the export compliance question in the Safari app (safari targets only). Pass `false` when the app uses no encryption beyond what the system provides, so an upload does not wait for the answer'
+
+export const SAFARI_BUILD_NUMBER_HELP =
+  'set the build number of the Safari app, one to three period-separated integers (safari targets only). Raise it to upload the same version again. Defaults to the manifest version'
 
 export const SAFARI_APP_ICON_HELP =
   'make the Safari app icon from this square PNG, 1024 px, unchanged (safari targets only). Defaults to the icon set the converter builds from the manifest icons'

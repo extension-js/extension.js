@@ -17,6 +17,7 @@ import {
 import {
   alignBundleIdentifiers,
   alignProjectVersion,
+  alignStoreSettings,
   applyXcodeUserSettings,
   builtAppPath,
   composeConverterArgs,
@@ -169,6 +170,112 @@ describe('run-safari config', () => {
     expect(aligned.match(/CURRENT_PROJECT_VERSION = 0\.2\.0;/g)).toHaveLength(2)
     expect(aligned).not.toMatch(/= 1\.0;|= 1;|"7"/)
     expect(aligned).toContain('PRODUCT_BUNDLE_IDENTIFIER = "com.example.app";')
+  })
+
+  it('keeps the build number apart from the app version when one is set', () => {
+    writeManifest(distDir, {name: 'Uploaded Twice', version: '0.2.0'})
+    const config = resolveSafariBuildConfig(makeCompilation(distDir), {
+      extension: [distDir],
+      browser: 'safari',
+      buildNumber: 42
+    } as SafariPluginLike)
+    const args = composeXcodebuildArgs(config)
+
+    expect(config.appVersion).toBe('0.2.0')
+    expect(config.buildNumber).toBe('42')
+    expect(args).toContain('MARKETING_VERSION=0.2.0')
+    expect(args).toContain('CURRENT_PROJECT_VERSION=42')
+    expect(args).not.toContain('CURRENT_PROJECT_VERSION=0.2.0')
+
+    const aligned = alignProjectVersion(
+      'CURRENT_PROJECT_VERSION = 1;\nMARKETING_VERSION = 1.0;\n',
+      '0.2.0',
+      '42'
+    )
+
+    expect(aligned).toBe(
+      'CURRENT_PROJECT_VERSION = 42;\nMARKETING_VERSION = 0.2.0;\n'
+    )
+  })
+
+  it('hands xcodebuild the app category and the export compliance answer', () => {
+    writeManifest(distDir, {name: 'Store Bound', version: '1.0.0'})
+    const plain = resolveSafariBuildConfig(makeCompilation(distDir), {
+      extension: [distDir],
+      browser: 'safari'
+    } as SafariPluginLike)
+    const store = resolveSafariBuildConfig(makeCompilation(distDir), {
+      extension: [distDir],
+      browser: 'safari',
+      appCategory: ' public.app-category.productivity ',
+      usesNonExemptEncryption: false
+    } as SafariPluginLike)
+
+    expect(composeXcodebuildArgs(plain).join(' ')).not.toMatch(/INFOPLIST_KEY/)
+    expect(composeXcodebuildArgs(store)).toContain(
+      'INFOPLIST_KEY_LSApplicationCategoryType=public.app-category.productivity'
+    )
+
+    expect(composeXcodebuildArgs(store)).toContain(
+      'INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=NO'
+    )
+
+    expect(
+      composeXcodebuildArgs({...store, usesNonExemptEncryption: true})
+    ).toContain('INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=YES')
+  })
+
+  it('writes the store fields beside each generated Info.plist setting, and takes them back out', () => {
+    const pbxproj = [
+      'buildSettings = {',
+      '\t\t\t\tGENERATE_INFOPLIST_FILE = YES;',
+      '\t\t\t\tINFOPLIST_KEY_CFBundleDisplayName = "Store Bound";',
+      '};',
+      'buildSettings = {',
+      '\t\t\t\tGENERATE_INFOPLIST_FILE = YES;',
+      '};',
+      'buildSettings = {',
+      '\t\t\t\tSDKROOT = macosx;',
+      '};',
+      ''
+    ].join('\n')
+    const config = resolveSafariBuildConfig(makeCompilation(distDir), {
+      extension: [distDir],
+      browser: 'safari',
+      appCategory: 'public.app-category.productivity',
+      usesNonExemptEncryption: false
+    } as SafariPluginLike)
+
+    const written = alignStoreSettings(pbxproj, config)
+
+    expect(
+      written.match(
+        /\t{4}INFOPLIST_KEY_LSApplicationCategoryType = "public\.app-category\.productivity";/g
+      )
+    ).toHaveLength(2)
+
+    expect(
+      written.match(/\t{4}INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = "NO";/g)
+    ).toHaveLength(2)
+
+    // A second pass leaves one copy, and a new value replaces the old one.
+    expect(alignStoreSettings(written, config)).toBe(written)
+
+    const moved = alignStoreSettings(written, {
+      ...config,
+      appCategory: 'public.app-category.utilities'
+    })
+
+    expect(moved).not.toContain('productivity')
+    expect(moved.match(/public\.app-category\.utilities/g)).toHaveLength(2)
+
+    expect(
+      alignStoreSettings(written, {
+        ...config,
+        appCategory: undefined,
+        usesNonExemptEncryption: undefined
+      })
+    ).toBe(pbxproj)
   })
 
   it('validates bundle identifiers by the characters Apple accepts', () => {
@@ -1276,6 +1383,64 @@ describe('safari pipeline through the injected tool host', () => {
     )
 
     expect(bumped.result.version).toBe('0.3.0')
+  })
+
+  it('carries the store fields into the project and the build, and drops them when unset', async () => {
+    const store = await runPipeline(
+      {...manifest, version: '0.2.0'},
+      {
+        host: {
+          appCategory: 'public.app-category.productivity',
+          usesNonExemptEncryption: false,
+          buildNumber: '7'
+        }
+      }
+    )
+    const config = configFor()
+    const built = store.tools.calls.xcodebuild[0]
+
+    expect(built).toContain('MARKETING_VERSION=0.2.0')
+    expect(built).toContain('CURRENT_PROJECT_VERSION=7')
+    expect(built).toContain(
+      'INFOPLIST_KEY_LSApplicationCategoryType=public.app-category.productivity'
+    )
+
+    expect(built).toContain('INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=NO')
+
+    const pbxproj = fs.readFileSync(pbxprojPath(config), 'utf8')
+    expect(pbxproj.match(/MARKETING_VERSION = 0\.2\.0;/g)).toHaveLength(2)
+    expect(pbxproj.match(/CURRENT_PROJECT_VERSION = 7;/g)).toHaveLength(2)
+    expect(
+      pbxproj.match(
+        /INFOPLIST_KEY_LSApplicationCategoryType = "public\.app-category\.productivity";/g
+      )
+    ).toHaveLength(2)
+
+    expect(
+      pbxproj.match(/INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = "NO";/g)
+    ).toHaveLength(2)
+
+    const identity = store.logs.find((line) => /Safari app identity/.test(line))
+    expect(identity).toMatch(/Version\s+.*0\.2\.0.*\(build .*7.*\)/)
+    expect(identity).toMatch(/raise .*buildNumber.* before the next archive/)
+
+    // The same project with the options gone: the app is built again
+    // without them, and the project file no longer names them.
+    const plain = await runPipeline({...manifest, version: '0.2.0'})
+
+    expect(plain.tools.calls.converter).toHaveLength(0)
+    expect(plain.tools.calls.xcodebuild).toHaveLength(1)
+    expect(plain.tools.calls.xcodebuild[0]).toContain(
+      'CURRENT_PROJECT_VERSION=0.2.0'
+    )
+
+    expect(plain.tools.calls.xcodebuild[0].join(' ')).not.toMatch(
+      /INFOPLIST_KEY/
+    )
+
+    expect(fs.readFileSync(pbxprojPath(config), 'utf8')).not.toMatch(
+      /INFOPLIST_KEY/
+    )
   })
 
   it('names the app identity after the build: both bundle ids, the signing and the project', async () => {

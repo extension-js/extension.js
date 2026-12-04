@@ -78,12 +78,14 @@ function writeConvertedProject(args: string[]) {
     [
       'buildSettings = {',
       '  CURRENT_PROJECT_VERSION = 1;',
+      '  GENERATE_INFOPLIST_FILE = YES;',
       '  MARKETING_VERSION = 1.0;',
       `  PRODUCT_BUNDLE_IDENTIFIER = "com.converter.${derived}";`,
       '  PRODUCT_NAME = "$(TARGET_NAME)";',
       '};',
       'buildSettings = {',
       '  CURRENT_PROJECT_VERSION = 1;',
+      '  GENERATE_INFOPLIST_FILE = YES;',
       '  MARKETING_VERSION = 1.0;',
       `  PRODUCT_BUNDLE_IDENTIFIER = "com.converter.${derived}.Extension";`,
       '};'

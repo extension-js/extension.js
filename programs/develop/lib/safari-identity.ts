@@ -21,6 +21,16 @@ function isValidBundleId(value: string): boolean {
   return /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/.test(value)
 }
 
+// Apple names every App Store category as a public.app-category.* type.
+function isAppCategory(value: string): boolean {
+  return /^public\.app-category\.[a-z0-9]+(-[a-z0-9]+)*$/.test(value)
+}
+
+// CFBundleVersion takes one to three period-separated integers.
+function isBuildNumber(value: string): boolean {
+  return /^\d+(\.\d+){0,2}$/.test(value)
+}
+
 // The identity the packager gets, read off the fully merged option layers so a
 // value from any config layer meets the same gate as the CLI flag.
 // A relative appIcon is read from the project, the folder extension.config.js
@@ -46,12 +56,33 @@ export function resolveSafariIdentity(
     )
   }
 
+  const appCategory = String(merged.appCategory ?? '').trim() || undefined
+
+  if (appCategory && !isAppCategory(appCategory)) {
+    throw codedError(
+      CODES.E_INVALID_OPTION,
+      messages.safariInvalidAppCategory(appCategory)
+    )
+  }
+
+  const buildNumber = String(merged.buildNumber ?? '').trim() || undefined
+
+  if (buildNumber && !isBuildNumber(buildNumber)) {
+    throw codedError(
+      CODES.E_INVALID_OPTION,
+      messages.safariInvalidBuildNumber(buildNumber)
+    )
+  }
+
   return {
     appName: merged.appName,
     bundleId: merged.bundleId,
     developmentTeam: merged.developmentTeam,
     macOsOnly: merged.macOsOnly,
     appIcon,
+    appCategory,
+    usesNonExemptEncryption: merged.usesNonExemptEncryption,
+    buildNumber,
     forceRegenerate: merged.forceRegenerate,
     safariBinary: merged.safariBinary
   }
