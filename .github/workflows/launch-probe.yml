@@ -40,7 +40,7 @@ jobs:
           set +e
           export DEBIAN_FRONTEND=noninteractive
           apt-get update -qq
-          apt-get install -y -qq curl ca-certificates xvfb procps iproute2 netcat-openbsd psmisc >/dev/null
+          apt-get install -y -qq git curl ca-certificates xvfb procps iproute2 netcat-openbsd psmisc >/dev/null
           id dev >/dev/null 2>&1 || useradd -m -s /bin/bash dev
           NODE_TGZ=$(curl -fsSL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep 'linux-x64.tar.gz' | awk '{print $2}')
           curl -fsSL "https://nodejs.org/dist/latest-v22.x/$NODE_TGZ" | tar -xz -C /usr/local --strip-components=1
@@ -129,6 +129,8 @@ jobs:
             say "$state: Windows browser processes at T+95s"
             winprocs
             wait
+            say "$state: Windows browser processes after the CLI exited"
+            winprocs
             for b in chrome edge firefox; do
               d=/home/dev/runs/$state-$b
               say "$state $b: CLI output (exit code $(cat "$d/exit-code"), 124 means still running at the timeout)"
@@ -305,152 +307,23 @@ jobs:
           EOF
           echo written
 
-      - name: Environment
+      - name: Build the fix branch inside the distribution
         if: ${{ !cancelled() }}
         shell: wsl-bash -u dev {0}
         run: |
           . /home/dev/probe/lib.sh
-          say "kernel and WSL markers"
-          uname -a
-          cat /proc/version
-          echo "WSL_DISTRO_NAME=[${WSL_DISTRO_NAME-unset}] WSL_INTEROP=[${WSL_INTEROP-unset}] WSLENV=[${WSLENV-unset}]"
-          echo "DISPLAY=[${DISPLAY-unset}] WAYLAND_DISPLAY=[${WAYLAND_DISPLAY-unset}] XDG_RUNTIME_DIR=[${XDG_RUNTIME_DIR-unset}] CI=[${CI-unset}]"
-          ls -d /mnt/wslg 2>&1
-          ls -la /tmp/.X11-unix 2>&1
-          cat /proc/sys/fs/binfmt_misc/WSLInterop 2>&1 | head -5
-          (cd /mnt/c && wsl.exe --version 2>&1 | tr -d '\0' | head -8)
-          (cd /mnt/c && wsl.exe -l -v 2>&1 | tr -d '\0')
-          say "network"
-          ip route 2>&1 | head -5
-          cat /etc/resolv.conf 2>&1 | grep -v '^#'
-          say "Windows browsers"
-          ls -la "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" "/mnt/c/Program Files (x86)/Google/Chrome/Application/chrome.exe" "/mnt/c/Program Files/Microsoft/Edge/Application/msedge.exe" "/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" "/mnt/c/Program Files/Mozilla Firefox/firefox.exe" "/mnt/c/Program Files (x86)/Mozilla Firefox/firefox.exe" 2>&1
-          say "Linux browsers"
-          which -a google-chrome google-chrome-stable chromium chromium-browser microsoft-edge firefox 2>&1
-          say "CLI"
+          say "kernel and display"
+          uname -r
+          echo "DISPLAY=[${DISPLAY-unset}] WAYLAND_DISPLAY=[${WAYLAND_DISPLAY-unset}] WSL_INTEROP=[${WSL_INTEROP-unset}]"
           cd /home/dev
-          cli --version
-
-      - name: Question 1, the debugging pipe into a Windows browser
-        if: ${{ !cancelled() }}
-        shell: wsl-bash -u dev {0}
-        run: |
-          . /home/dev/probe/lib.sh
-          cd /mnt/c
-          WINTMP_W=$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')
-          echo "Windows temp: $WINTMP_W"
-          cd /home/dev
-          for bin in "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" "/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" "/mnt/c/Program Files/Microsoft/Edge/Application/msedge.exe"; do
-            [ -f "$bin" ] || continue
-            say "pipe: $bin"
-            node /home/dev/probe/pipe.js "$bin" "$WINTMP_W\\probe-pipe-$(basename "$bin" .exe)"
-            killwin
-          done
-
-      - name: Question 3, Linux paths handed to a Windows browser
-        if: ${{ !cancelled() }}
-        shell: wsl-bash -u dev {0}
-        run: |
-          . /home/dev/probe/lib.sh
-          cd /mnt/c
-          WINTMP_W=$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')
-          WINTMP=$(wslpath -u "$WINTMP_W")
-          mkdir -p /home/dev/q3/ext
-          printf '{"manifest_version":3,"name":"Probe paths","version":"0.0.1","background":{"service_worker":"bg.js"}}\n' > /home/dev/q3/ext/manifest.json
-          printf 'console.log("probe background")\n' > /home/dev/q3/ext/bg.js
-          mkdir -p "$WINTMP/q3ext"
-          cp /home/dev/q3/ext/* "$WINTMP/q3ext/"
-          port_case() {
-            local label bin port udd ext cwd
-            label=$1; bin=$2; port=$3; udd=$4; ext=$5; cwd=$6
-            say "$label"
-            node /home/dev/probe/port.js "$bin" "$port" "$udd" "$ext" "$cwd"
-            winprocs
-            killwin
-            sleep 2
-          }
-          n=0
-          for bin in "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" "/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"; do
-            [ -f "$bin" ] || continue
-            name=$(basename "$bin" .exe)
-            n=$((n + 10))
-            port_case "$name-linux-paths" "$bin" $((9300 + n + 1)) "/home/dev/q3/udd-$name-linux" /home/dev/q3/ext /home/dev
-            echo "Linux side of the profile path:"; ls -la "/home/dev/q3/udd-$name-linux" 2>&1 | head -6
-            echo "C: drive view of the same path:"; ls -la "/mnt/c/home/dev/q3" 2>&1 | head -6
-            port_case "$name-linux-paths-windows-cwd" "$bin" $((9300 + n + 2)) "/home/dev/q3/udd-$name-linux2" /home/dev/q3/ext /mnt/c
-            echo "Linux side of the profile path:"; ls -la "/home/dev/q3/udd-$name-linux2" 2>&1 | head -6
-            echo "C: drive view of the same path:"; ls -la "/mnt/c/home/dev/q3" 2>&1 | head -6
-            port_case "$name-unc-paths" "$bin" $((9300 + n + 3)) "$(wslpath -w /home/dev/q3)\\udd-$name-unc" "$(wslpath -w /home/dev/q3/ext)" /home/dev
-            echo "Linux side of the profile path:"; ls -la "/home/dev/q3/udd-$name-unc" 2>&1 | head -6
-            port_case "$name-windows-paths" "$bin" $((9300 + n + 4)) "$WINTMP_W\\q3udd-$name" "$WINTMP_W\\q3ext" /home/dev
-            echo "Profile under the Windows temp folder:"; ls "$WINTMP/q3udd-$name" 2>&1 | head -6
-          done
-
-      - name: Question 4, the debugger port of a Windows Firefox
-        if: ${{ !cancelled() }}
-        shell: wsl-bash -u dev {0}
-        run: |
-          . /home/dev/probe/lib.sh
-          cd /mnt/c
-          WINTMP_W=$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')
-          WINTMP=$(wslpath -u "$WINTMP_W")
-          FX=""
-          for c in "/mnt/c/Program Files/Mozilla Firefox/firefox.exe" "/mnt/c/Program Files (x86)/Mozilla Firefox/firefox.exe"; do
-            [ -f "$c" ] && FX=$c
-          done
-          if [ -z "$FX" ]; then echo "no Windows Firefox on this runner"; exit 0; fi
-          prefs() {
-            mkdir -p "$1"
-            printf 'user_pref("devtools.debugger.remote-enabled", true);\nuser_pref("devtools.chrome.enabled", true);\nuser_pref("devtools.debugger.prompt-connection", false);\n' > "$1/user.js"
-          }
-          GATEWAY=$(ip route 2>/dev/null | awk '/^default/ {print $3; exit}')
-          fx_case() {
-            local label port profile_arg cwd ok i
-            label=$1; port=$2; profile_arg=$3; cwd=$4
-            say "$label (cwd $cwd)"
-            echo "argv: -headless --no-remote --new-instance -profile $profile_arg -start-debugger-server $port"
-            (
-              cd "$cwd"
-              "$FX" -headless --no-remote --new-instance -profile "$profile_arg" -start-debugger-server "$port" > "/home/dev/probe/$label.log" 2>&1 &
-            )
-            ok=1
-            for i in $(seq 1 25); do
-              node /home/dev/probe/rdp.js 127.0.0.1 "$port" > "/home/dev/probe/$label.rdp" 2>&1
-              ok=$?
-              [ "$ok" = 0 ] && break
-              sleep 1
-            done
-            echo "Linux side 127.0.0.1:$port ->"; cat "/home/dev/probe/$label.rdp"
-            if [ -n "$GATEWAY" ]; then echo "Linux side $GATEWAY:$port (default gateway) ->"; node /home/dev/probe/rdp.js "$GATEWAY" "$port"; fi
-            echo "Windows side 127.0.0.1:$port ->"
-            (cd /mnt/c && powershell.exe -NoProfile -Command "try { \$c = New-Object Net.Sockets.TcpClient('127.0.0.1', $port); \$s = \$c.GetStream(); \$s.ReadTimeout = 3000; \$b = New-Object byte[] 200; \$n = \$s.Read(\$b, 0, 200); [Text.Encoding]::ASCII.GetString(\$b, 0, \$n) } catch { 'failed: ' + \$_.Exception.Message }" 2>&1 | tr -d '\r' | head -5)
-            echo "browser output:"; tail -8 "/home/dev/probe/$label.log" | cut -c1-300
-            if [ "$ok" = 0 ]; then
-              echo "add-on install over the Linux side connection, Linux path:"
-              node /home/dev/probe/rdp-install.js 127.0.0.1 "$port" /home/dev/q4/ext
-              echo "add-on install over the Linux side connection, UNC path:"
-              node /home/dev/probe/rdp-install.js 127.0.0.1 "$port" "$(wslpath -w /home/dev/q4/ext)"
-              echo "add-on install over the Linux side connection, Windows path:"
-              node /home/dev/probe/rdp-install.js 127.0.0.1 "$port" "$WINTMP_W\\q4ext"
-            fi
-            winprocs | head -3
-            killwin
-            sleep 2
-          }
-          mkdir -p /home/dev/q4/ext "$WINTMP/q4ext"
-          printf '{"manifest_version":2,"name":"Probe paths","version":"0.0.1","background":{"scripts":["bg.js"]},"browser_specific_settings":{"gecko":{"id":"probe@example.com"}}}\n' > /home/dev/q4/ext/manifest.json
-          printf 'console.log("probe background")\n' > /home/dev/q4/ext/bg.js
-          cp /home/dev/q4/ext/* "$WINTMP/q4ext/"
-          prefs /home/dev/q4/prof-unc
-          fx_case firefox-unc-profile 6083 "$(wslpath -w /home/dev/q4/prof-unc)" /home/dev
-          echo "Linux side of the UNC profile:"; ls -la /home/dev/q4/prof-unc 2>&1 | head -6
-          prefs "$WINTMP/q4prof"
-          fx_case firefox-windows-profile 6081 "$WINTMP_W\\q4prof" /home/dev
-          prefs /home/dev/q4/prof
-          fx_case firefox-linux-profile 6082 /home/dev/q4/prof /home/dev
-          echo "Linux side of the profile:"; ls /home/dev/q4/prof 2>&1 | head -8
-          echo "C: drive view:"; ls /mnt/c/home/dev/q4 2>&1 | head
-          true
+          git clone --quiet --depth 1 -b wsl-browser-launch https://github.com/extension-js/extension.js.git cli
+          cd cli
+          git log --oneline -1
+          npx -y pnpm@10.28.0 install --frozen-lockfile > /home/dev/probe/install.log 2>&1 || tail -30 /home/dev/probe/install.log
+          npx -y pnpm@10.28.0 compile > /home/dev/probe/compile.log 2>&1 || tail -30 /home/dev/probe/compile.log
+          ls -la programs/extension/dist/cli.cjs programs/develop/dist/module.mjs
+          echo /home/dev/cli/programs/extension/bin/extension.cjs > /home/dev/probe/local-cli
+          cd /home/dev && cli --version
 
       - name: Question 2, the CLI with no Linux browser
         if: ${{ !cancelled() }}
@@ -487,20 +360,6 @@ jobs:
           head -c 200 /usr/bin/google-chrome-stable; echo
           file /usr/bin/firefox 2>/dev/null || head -c 120 /usr/bin/firefox | od -c | head -3
 
-      - name: Control, the debugging pipe into a Linux Chrome
-        if: ${{ !cancelled() }}
-        shell: wsl-bash -u dev {0}
-        run: |
-          . /home/dev/probe/lib.sh
-          cd /home/dev
-          say "pipe: /opt/google/chrome/chrome with --no-sandbox"
-          node /home/dev/probe/pipe.js /opt/google/chrome/chrome /home/dev/probe/udd-linux-chrome --no-sandbox
-          say "pipe: /opt/google/chrome/chrome with the sandbox"
-          node /home/dev/probe/pipe.js /opt/google/chrome/chrome /home/dev/probe/udd-linux-chrome-sandbox
-          say "pipe: /usr/bin/google-chrome-stable (the wrapper) with --no-sandbox"
-          node /home/dev/probe/pipe.js /usr/bin/google-chrome-stable /home/dev/probe/udd-linux-chrome-wrapper --no-sandbox
-          killlin
-
       - name: Question 2, the CLI with Linux browsers
         if: ${{ !cancelled() }}
         shell: wsl-bash -u dev {0}
@@ -513,7 +372,7 @@ jobs:
             run_state linux-browsers-wslg-display
           fi
           start_xvfb
-          run_state linux-browsers-xvfb DISPLAY=:99 -u WAYLAND_DISPLAY
+          run_state linux-browsers-xvfb -u WAYLAND_DISPLAY DISPLAY=:99
 
   snap:
     name: Snap browsers
@@ -666,41 +525,20 @@ jobs:
           EOF
           (Xvfb :99 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 &)
           . "$HOME/probe/lib.sh"
+          true
+
+      - name: Build the fix branch in a dot folder, where npx keeps the CLI
+        if: ${{ !cancelled() }}
+        run: |
+          . "$HOME/probe/lib.sh"
+          git clone --quiet --depth 1 -b snap-browser-profile https://github.com/extension-js/extension.js.git "$HOME/.probe-cli"
+          cd "$HOME/.probe-cli"
+          git log --oneline -1
+          npx -y pnpm@10.28.0 install --frozen-lockfile > "$HOME/probe/install.log" 2>&1 || tail -30 "$HOME/probe/install.log"
+          npx -y pnpm@10.28.0 compile > "$HOME/probe/compile.log" 2>&1 || tail -30 "$HOME/probe/compile.log"
+          ls -d programs/develop/dist/extension-js-devtools programs/develop/dist/extension-js-theme
+          echo "$HOME/.probe-cli/programs/extension/bin/extension.cjs" > "$HOME/probe/local-cli"
           cd "$HOME" && cli --version
-
-      - name: The debugging pipe and the debugging port of a Snap Chromium
-        if: ${{ !cancelled() }}
-        run: |
-          . "$HOME/probe/lib.sh"
-          (Xvfb :99 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 &)
-          sleep 2
-          cd "$HOME"
-          say "pipe: /snap/bin/chromium"
-          node "$HOME/probe/pipe.js" /snap/bin/chromium "$HOME/probe-udd-snap-pipe" --no-sandbox
-          say "what the Snap launcher is"
-          readlink -f /snap/bin/chromium
-          snap run --help 2>&1 | head -3
-          cat /snap/chromium/current/meta/snap.yaml | sed -n '1,40p'
-          say "port: /snap/bin/chromium"
-          (/snap/bin/chromium --remote-debugging-port=9555 --headless=new "--user-data-dir=$HOME/probe-udd-snap-port" --no-sandbox about:blank >"$HOME/probe/snap-port.log" 2>&1 &)
-          for _ in $(seq 1 15); do
-            curl -s -m 2 http://127.0.0.1:9555/json/version && break
-            sleep 1
-          done
-          echo
-          tail -5 "$HOME/probe/snap-port.log"
-          pkill -9 -f chrom
-          say "pipe: the preinstalled Chromium that is not a Snap, as a control"
-          ls -la /usr/bin/chromium /usr/bin/chromium-browser 2>&1
-          node "$HOME/probe/pipe.js" "$(readlink -f /usr/bin/chromium-browser || echo /usr/bin/chromium)" "$HOME/probe-udd-control" --no-sandbox
-
-      - name: Question 5, the CLI installed in the project, a regular home folder
-        if: ${{ !cancelled() }}
-        run: |
-          . "$HOME/probe/lib.sh"
-          (Xvfb :99 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 &)
-          sleep 2
-          PROBE_LOCAL_INSTALL=1 run_place local-install "$HOME/snap-local-install" "--gecko-binary /snap/bin/firefox" "--chromium-binary /snap/bin/chromium"
 
       - name: Question 5, Snap binaries named by flag in three places
         if: ${{ !cancelled() }}
