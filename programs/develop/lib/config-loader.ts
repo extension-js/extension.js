@@ -12,7 +12,6 @@ import * as path from 'node:path'
 import {pathToFileURL} from 'node:url'
 import * as vm from 'node:vm'
 import type {Configuration} from '@rspack/core'
-import dotenv from 'dotenv'
 import type {
   BrowserConfig,
   ConfigHookContext,
@@ -28,6 +27,11 @@ import {
   isGeckoBasedBrowser,
   isWebkitBasedBrowser
 } from './constants'
+import {
+  type EnvFileEntry,
+  expandEnvReferences,
+  parseEnvFile
+} from './env-references'
 import * as messages from './messages'
 import {CODES, debugLine, isDebug} from './messaging'
 import type {ParsedJson} from './parse-json-safe'
@@ -162,18 +166,6 @@ export function holdPreloadedEnvOf(projectPath: string): () => void {
     }
 
     forgetPreloadedEnv()
-  }
-}
-
-function applyEnvFile(filePath: string, shellOwned: ReadonlySet<string>) {
-  const parsed = dotenv.parse(fs.readFileSync(filePath))
-
-  for (const [key, value] of Object.entries(parsed)) {
-    if (shellOwned.has(key)) continue
-
-    process.env[key] = value
-    preloadedEnvKeys.add(key)
-    preloadedEnvValues.set(key, value)
   }
 }
 
@@ -354,18 +346,31 @@ export function findNearestWorkspaceRoot(startDir: string): string | undefined {
 function preloadEnvFilePaths(filePaths: string[]): void {
   // Snapshot before any file loads: a later, stronger file may override an
   // earlier file's value but never a value the shell or CI exported.
-  const shellOwned = new Set(
-    Object.keys(process.env).filter((key) => !preloadedEnvKeys.has(key))
+  const shellEnv = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !preloadedEnvKeys.has(key))
   )
+  const entries: Record<string, EnvFileEntry> = {}
 
   for (const filePath of filePaths) {
     if (!fs.existsSync(filePath)) continue
 
     try {
-      applyEnvFile(filePath, shellOwned)
+      Object.assign(entries, parseEnvFile(fs.readFileSync(filePath)))
     } catch {
       // Ignore
     }
+  }
+
+  // Filled once every file is merged, so the config file reads the same
+  // value for a reference as the bundle does.
+  const {values} = expandEnvReferences(entries, shellEnv)
+
+  for (const [key, value] of Object.entries(values)) {
+    if (Object.prototype.hasOwnProperty.call(shellEnv, key)) continue
+
+    process.env[key] = value
+    preloadedEnvKeys.add(key)
+    preloadedEnvValues.set(key, value)
   }
 }
 

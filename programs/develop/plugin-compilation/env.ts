@@ -16,7 +16,6 @@ import {
   sources,
   WebpackError
 } from '@rspack/core'
-import * as dotenv from 'dotenv'
 import {codedError} from '../lib/coded-error'
 import {
   envFileCandidates,
@@ -36,6 +35,11 @@ import {
   templateAssetBytes
 } from '../lib/copied-asset-env'
 import {resolveDevelopDistFile} from '../lib/develop-context'
+import {
+  type EnvFileEntry,
+  expandEnvReferences,
+  parseEnvFile
+} from '../lib/env-references'
 import {IMPORT_META_URL_RUNTIME} from '../lib/import-meta-url'
 import {CODES, debugLine, isDebug} from '../lib/messaging'
 import {toProjectRelativePath} from '../lib/resource-path'
@@ -259,19 +263,19 @@ export class EnvPlugin {
       ).apply(compiler)
     }
 
-    // dotenv.parse (not .config) on purpose: .config mutates process.env, which
-    // wins the merge, so the first build's values would leak into later builds.
-    const fileVars: Record<string, string> = {}
+    // Parsed and never loaded onto process.env, which wins the merge, so the
+    // first build's values would leak into later builds.
+    const fileEntries: Record<string, EnvFileEntry> = {}
     const fileOfVar = new Map<string, string>()
 
     // Later layers override earlier ones key by key, so the last file wins.
     for (const filePath of [...defaultsPaths, ...matchedPaths]) {
       if (!fs.existsSync(filePath)) continue
 
-      for (const [key, value] of Object.entries(
-        dotenv.parse(readEnvFile(filePath, projectPath))
+      for (const [key, entry] of Object.entries(
+        parseEnvFile(readEnvFile(filePath, projectPath))
       )) {
-        fileVars[key] = value
+        fileEntries[key] = entry
         fileOfVar.set(key, path.basename(filePath))
       }
     }
@@ -285,9 +289,52 @@ export class EnvPlugin {
       Object.entries(process.env).filter(([key]) => !preloadedKeys.has(key))
     )
 
+    // A reference is filled once every layer is merged, so it reads the value
+    // its variable ends with, whichever file or shell that value came from.
+    const expanded = expandEnvReferences(fileEntries, {
+      ...systemEnv,
+      EXTENSION_PUBLIC_BROWSER: String(this.browser),
+      EXTENSION_BROWSER: String(this.browser),
+      EXTENSION_PUBLIC_MODE: String(mode),
+      EXTENSION_MODE: String(mode)
+    })
+    const fileVars = expanded.values
+
     const combinedVars = {
       ...fileVars,
       ...systemEnv
+    }
+
+    // Only a file value the shell does not replace reaches the bundle.
+    const publicFileNames = Object.keys(fileVars)
+      .filter(
+        (key) =>
+          key.startsWith('EXTENSION_PUBLIC_') &&
+          !Object.prototype.hasOwnProperty.call(systemEnv, key)
+      )
+      .sort()
+    const inFile = (name: string) => ({name, file: fileOfVar.get(name) || ''})
+    const unsetReferences = publicFileNames
+      .map((name) => ({
+        ...inFile(name),
+        missing: [...(expanded.unset.get(name) || [])].sort()
+      }))
+      .filter((entry) => entry.missing.length > 0)
+
+    if (unsetReferences.length > 0 || expanded.cycles.length > 0) {
+      compiler.hooks.thisCompilation.tap(
+        'env:warn-unresolved-reference',
+        (compilation) => {
+          const warn = new WebpackError(
+            messages.envUnresolvedReference(
+              unsetReferences,
+              expanded.cycles.map((cycle) => cycle.map(inFile))
+            )
+          ) as Error & {name?: string}
+          warn.name = 'EnvUnresolvedReference'
+          compilation.warnings.push(warn)
+        }
+      )
     }
 
     // The project ships .env files but none match this browser and mode. A
@@ -363,6 +410,36 @@ export class EnvPlugin {
               messages.envPublicSecretName(secretLooking)
             ) as Error & {name?: string}
             warn.name = 'EnvPublicSecretName'
+            compilation.warnings.push(warn)
+          }
+        )
+      }
+    }
+
+    // A reference is the author's own choice, so it is filled, and a production
+    // build names a public value that takes in a variable named like a secret.
+    if (mode === 'production') {
+      const takesSecret = publicFileNames
+        .map((name) => ({
+          ...inFile(name),
+          takes: [...(expanded.referenced.get(name) || [])]
+            .filter(
+              (taken) =>
+                !taken.startsWith('EXTENSION_PUBLIC_') &&
+                looksLikeSecretName(taken)
+            )
+            .sort()
+        }))
+        .filter((entry) => entry.takes.length > 0)
+
+      if (takesSecret.length > 0) {
+        compiler.hooks.thisCompilation.tap(
+          'env:warn-public-takes-secret',
+          (compilation) => {
+            const warn = new WebpackError(
+              messages.envPublicTakesSecret(takesSecret)
+            ) as Error & {name?: string}
+            warn.name = 'EnvPublicTakesSecret'
             compilation.warnings.push(warn)
           }
         )

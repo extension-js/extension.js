@@ -141,6 +141,8 @@ describe('diagnosticCode', () => {
     ['EnvReservedName', 'W_ENV_NAME_RESERVED'],
     ['EnvDefinedNameWritten', 'W_ENV_DEFINE_WRITTEN'],
     ['EnvPlaceholderNotUtf8', 'W_ENV_ASSET_NOT_UTF8'],
+    ['EnvPublicTakesSecret', 'W_ENV_SECRET_PUBLIC'],
+    ['EnvUnresolvedReference', 'W_ENV_REFERENCE_UNRESOLVED'],
     ['HtmlPageNotUtf8', 'W_HTML_NOT_UTF8'],
     ['UnknownRegistrationWorld', 'W_SCRIPT_WORLD_UNKNOWN'],
     ['CssSetupNotApplied', 'W_CSS_NOT_APPLIED']
@@ -459,7 +461,7 @@ describe('the warning class', () => {
   })
 
   it('finds the W_ names in the catalog', () => {
-    expect(WARNING_NAMES.length).toBe(51)
+    expect(WARNING_NAMES.length).toBe(52)
   })
 
   it.each(WARNING_NAMES)('reports %s on a warning as it is', (code) => {

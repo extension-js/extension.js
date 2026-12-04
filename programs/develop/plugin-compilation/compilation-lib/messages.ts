@@ -219,6 +219,57 @@ export function envPublicSecretName(names: string[]) {
   )
 }
 
+// Names the variable and what it refers to, never a value.
+export function envPublicTakesSecret(
+  entries: Array<{name: string; file: string; takes: string[]}>
+) {
+  return (
+    entries
+      .map(
+        ({name, file, takes}) =>
+          `${colors.yellow(name)} in ${colors.yellow(file)} takes its value ` +
+          `from ${takes.map((taken) => colors.yellow(taken)).join(', ')}, ` +
+          `which ${takes.length === 1 ? 'looks like a secret' : 'look like secrets'}.\n`
+      )
+      .join('') +
+    `Every ${colors.yellow('EXTENSION_PUBLIC_*')} value is written into the ` +
+    `built JavaScript that every user and every store review can read, and a ` +
+    `reference carries the other value in with it.\n` +
+    `Keep the secret on a server the extension calls and out of every public ` +
+    `variable.`
+  )
+}
+
+export function envUnresolvedReference(
+  unset: Array<{name: string; file: string; missing: string[]}>,
+  cycles: Array<Array<{name: string; file: string}>>
+) {
+  const named = ({name, file}: {name: string; file: string}) =>
+    `${colors.yellow(name)} in ${colors.yellow(file)}`
+
+  return (
+    cycles
+      .map(
+        (cycle) =>
+          `${cycle.map(named).join(' and ')} ` +
+          `${cycle.length === 1 ? 'refers to itself' : 'refer to each other'}, ` +
+          `so ${cycle.length === 1 ? 'the value' : 'each value'} is kept as written.\n`
+      )
+      .join('') +
+    unset
+      .map(
+        (entry) =>
+          `${named(entry)} refers to ` +
+          `${entry.missing.map((name) => colors.yellow(name)).join(', ')}, ` +
+          `which nothing sets, so the reference is kept as written.\n`
+      )
+      .join('') +
+    `Set the variable in an env file or in the shell. For a dollar sign that ` +
+    `is only a character, write ${colors.yellow('\\$')} or put the value in ` +
+    `single quotes.`
+  )
+}
+
 // Names the placeholder and the asset, never the value it would have written.
 export function envPrivatePlaceholder(
   placeholders: Array<{name: string; assets: string[]}>
