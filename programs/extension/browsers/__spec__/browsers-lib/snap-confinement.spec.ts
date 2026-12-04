@@ -51,6 +51,24 @@ describe('telling a Snap browser from its path', () => {
     expect(snapNameOf(binary, linux())).toBeNull()
   })
 
+  it('reads a classic Snap as no Snap, since nothing confines it', () => {
+    const described = (confinement: string): SnapProbes => ({
+      ...linux(),
+      describeSnap: () => `name: firefox\nconfinement: ${confinement}\n`
+    })
+
+    expect(snapNameOf('/snap/bin/firefox', described('classic'))).toBeNull()
+    expect(snapNameOf('/snap/bin/firefox', described('strict'))).toBe('firefox')
+    expect(
+      snapNameOf('/snap/bin/firefox', {
+        ...linux(),
+        describeSnap: () => {
+          throw new Error('ENOENT')
+        }
+      })
+    ).toBe('firefox')
+  })
+
   it('reads no Snap on a system that has none', () => {
     expect(
       snapNameOf('/snap/bin/firefox', {...linux(), platform: 'darwin'})
@@ -65,9 +83,14 @@ describe('what a Snap browser reads', () => {
     ['/home/dev/.npm/_npx/abc/node_modules/extension-develop', false, true],
     ['/home/dev/.cache/x/dist/extension-js/profiles/p', false, true],
     ['/tmp/x/dist/chromium', false, true],
-    // Not judged: neither known to be read nor known to be shut.
-    ['/opt/work/project/dist/chromium', false, false],
-    ['/home/other/project', false, false]
+    // The Snap has a root of its own, so the machine's folders are not there.
+    ['/opt/work/project/dist/chromium', false, true],
+    ['/srv/work/project/dist/firefox', false, true],
+    ['/home/other/project', false, true],
+    // Not judged: a mount is read once the Snap's plug is connected.
+    ['/mnt/c/work/project/dist/chromium', false, false],
+    ['/media/dev/disk/project', false, false],
+    ['/run/media/dev/disk/project', false, false]
   ])('%s: read %s, shut out %s', (target, read, shut) => {
     expect(snapCanRead(target, linux())).toBe(read)
     expect(snapIsShutOutOf(target, linux())).toBe(shut)
@@ -203,22 +226,46 @@ describe('fitting a session to a Snap browser', () => {
     expect(lines.slice(1)).toEqual([
       `NOT READABLE ${hiddenProfile}`,
       `NOT READABLE ${hiddenOut}`,
-      "A Snap can't read /tmp or a dot folder of your home folder, it reads the regular folders there.",
+      "A Snap reads the regular folders of your home folder, and can't read a dot folder there, /tmp or a folder outside it.",
       'Keep the project and the profile in a regular folder of your home folder.',
       'Or run npx extension install chrome to use a browser that is not a Snap.'
     ])
   })
 
-  it('does not judge a place the rules say nothing about', () => {
-    // The temp root is under /tmp on Linux, which the rules do speak about.
-    const elsewhere = '/srv/project/dist/firefox'
+  it('refuses a project outside the home folder before the browser starts', () => {
+    // Literal paths: the temp root is under /tmp on Linux, a rule of its own.
+    const session = {
+      profilePath: '/srv/project/dist/extension-js/profile',
+      extensionPaths: ['/srv/project/dist/firefox']
+    }
+
+    expect(() =>
+      fitSessionToSnap({
+        browser: 'firefox',
+        snapName: 'firefox',
+        session,
+        snap,
+        provision: false
+      })
+    ).toThrowError(
+      expect.objectContaining({
+        code: 'E_BROWSER_LAUNCH',
+        message: expect.stringMatching(
+          /NOT READABLE .*\/srv\/project\/dist\/extension-js\/profile[\s\S]*NOT READABLE .*\/srv\/project\/dist\/firefox/
+        )
+      })
+    )
+  })
+
+  it('does not judge a mount, which the Snap reads once its plug is connected', () => {
+    const elsewhere = '/mnt/data/project/dist/firefox'
 
     expect(
       fitSessionToSnap({
         browser: 'firefox',
         snapName: 'firefox',
         session: {
-          profilePath: '/srv/project/profile',
+          profilePath: '/mnt/data/project/profile',
           extensionPaths: [elsewhere]
         },
         snap,

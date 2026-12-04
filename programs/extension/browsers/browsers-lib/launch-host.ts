@@ -14,8 +14,14 @@ import * as messages from './messages'
 export interface LaunchMachine {
   platform: NodeJS.Platform
   wsl: boolean
+  // The first WSL, which translates system calls and has no Linux kernel.
+  wsl1?: boolean
   display: boolean
 }
+
+// WSL1 reports a release such as 4.4.0-26100-Microsoft. WSL2 runs a real
+// kernel whose release ends in microsoft-standard-WSL2.
+const WSL1_RELEASE = /-Microsoft$/
 
 export function readLaunchMachine(
   env: Record<string, string | undefined> = process.env,
@@ -35,6 +41,7 @@ export function readLaunchMachine(
   return {
     platform,
     wsl: underWsl,
+    wsl1: underWsl && WSL1_RELEASE.test(release.trim()),
     display: Boolean(env.DISPLAY || env.WAYLAND_DISPLAY)
   }
 }

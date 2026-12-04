@@ -1945,6 +1945,13 @@ export class ChromiumLaunchPlugin {
                 messages.browserStderrTail(this.options.browser, stderrTail)
               )
             }
+
+            // A clean exit is a quit, only a death at startup is WSL1's doing.
+            if (code !== 0 && this.deps.machine().wsl1) {
+              this.logger.error(
+                messages.chromiumCannotRunUnderWsl1(this.options.browser)
+              )
+            }
           }
 
           stampReadyBrowserExited(

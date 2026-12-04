@@ -27,7 +27,7 @@ describe('what a launch reads off the machine', () => {
         'linux',
         WSL2_KERNEL
       )
-    ).toEqual({platform: 'linux', wsl: true, display: false})
+    ).toEqual({platform: 'linux', wsl: true, wsl1: false, display: false})
 
     expect(
       readLaunchMachine(
@@ -35,17 +35,18 @@ describe('what a launch reads off the machine', () => {
         'linux',
         WSL2_KERNEL
       )
-    ).toEqual({platform: 'linux', wsl: true, display: true})
+    ).toEqual({platform: 'linux', wsl: true, wsl1: false, display: true})
   })
 
   it('reads WSL1 from its kernel alone, where no interop socket is set', () => {
     expect(
       readLaunchMachine({WSL_DISTRO_NAME: 'Ubuntu'}, 'linux', WSL1_KERNEL)
-    ).toEqual({platform: 'linux', wsl: true, display: false})
+    ).toEqual({platform: 'linux', wsl: true, wsl1: true, display: false})
 
     expect(readLaunchMachine({DISPLAY: ':0'}, 'linux', WSL1_KERNEL)).toEqual({
       platform: 'linux',
       wsl: true,
+      wsl1: true,
       display: true
     })
   })
@@ -53,7 +54,7 @@ describe('what a launch reads off the machine', () => {
   it('reads plain Linux, and never WSL on Windows or macOS', () => {
     expect(
       readLaunchMachine({DISPLAY: ':99'}, 'linux', '6.8.0-generic')
-    ).toEqual({platform: 'linux', wsl: false, display: true})
+    ).toEqual({platform: 'linux', wsl: false, wsl1: false, display: true})
 
     expect(
       readLaunchMachine({WSLENV: 'FOO/p'}, 'win32', '10.0.26100').wsl
