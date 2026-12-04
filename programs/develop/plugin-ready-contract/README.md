@@ -146,6 +146,7 @@ current run only, join on `runId` to correlate across runs):
 - `compile_success`
 - `compile_error`
 - `browser_exited`
+- `browser_reopened`
 - `browser_launch_failed`
 - `restart_failed`
 - `warning`
@@ -153,7 +154,11 @@ current run only, join on `runId` to correlate across runs):
 
 Every row carries `type`, `ts`, `command`, `browser` and `runId`. A
 `compile_error` row adds `errorCount` and up to ten `errors`, and a `browser_exited`
-row adds `exitCode`, `exitSignal` and `browserExitedAt`. A
+row adds `exitCode`, `exitSignal` and `browserExitedAt`. A `browser_reopened`
+row is a browser the dev session launched again after one left, on a line
+typed at its terminal. The launcher then stamps the new `browserPid`, ports
+and `profilePath` and takes `browserExitedAt`, `browserExitCode` and
+`browserExitSignal` off the contract. A
 `browser_launch_failed` row adds `browserLaunchFailedAt` and `reason`, and the
 contract it mirrors reads `status: error` with `code: browser_launch_failed`.
 A `warning` row is something the session warned about between two compiles, such as a reload the extension never confirmed. It adds the warning `code` and the `reason`.

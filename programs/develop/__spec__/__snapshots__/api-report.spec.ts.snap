@@ -253,6 +253,7 @@ declare function extensionDev(pathOrRemoteUrl: string | undefined, devOptions: B
     onSessionStart?: () => void;
     onExitError?: (error: unknown, code?: string) => void;
     authorMode?: boolean;
+    reopenTerminal?: ReopenTerminal;
 }): Promise<BuildEmitter>;
 
 ## develop/command-preview#PreviewBrowserSession
@@ -302,6 +303,18 @@ interface ResolvedPreviewOptions {
 declare function extensionPreview(pathOrRemoteUrl: string | undefined, previewOptions: BrowserDefaulted<PreviewOptions>, browserLauncher?: PreviewLauncherFn): Promise<{
     warnings: string[];
 }>;
+
+## develop/dev-server/browser-reopen#ReopenTerminal
+interface ReopenTerminal {
+    input: {
+        on(event: string, listener: (...args: unknown[]) => void): unknown;
+        removeListener(event: string, listener: (...args: unknown[]) => void): unknown;
+        resume?(): unknown;
+        pause?(): unknown;
+        unref?(): unknown;
+    };
+    inForeground(): boolean;
+}
 
 ## develop/dev-server/control-bridge/contracts#LOG_CONTEXTS
 declare const LOG_CONTEXTS: readonly ['background', 'content', 'page', 'popup', 'options', 'sidebar', 'devtools', 'newtab', 'history', 'bookmarks'];
@@ -934,6 +947,7 @@ interface BrowserLaunchOptions {
     emulatorViewerUrl?: string;
     logSink?: BrowserLogSink;
     awaitBootRegistrations?: (timeoutMs: number) => Promise<'settled' | 'timeout'>;
+    reopenable?: boolean;
 }
 
 ## develop/plugin-browsers/index#BrowserLauncherFn

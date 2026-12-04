@@ -13,6 +13,7 @@ import {
   refuseManagedDependencyConflicts,
   resolveCommandBrowser
 } from './command-steps/project-setup'
+import type {ReopenTerminal} from './dev-server/browser-reopen'
 import {binaryPinSources} from './lib/binary-pin-source'
 import {announceLeftoverOutputFolder} from './lib/build-output-guard'
 import {
@@ -65,6 +66,9 @@ export async function extensionDev(
     onExitError?: (error: unknown, code?: string) => void
     // Read by the dev server: an author session prints the debug lines.
     authorMode?: boolean
+    // The terminal of a person watching the session, who can bring a closed
+    // browser back from it. Absent, the session reads no input at all.
+    reopenTerminal?: ReopenTerminal
   }
 ): Promise<BuildEmitter> {
   let browsersPlugin: RunnerPlugin | undefined
@@ -242,7 +246,8 @@ export async function extensionDev(
       geckoBinary,
       browsersPlugin,
       onSessionStart: devOptions.onSessionStart,
-      onExitError: devOptions.onExitError
+      onExitError: devOptions.onExitError,
+      reopenTerminal: devOptions.reopenTerminal
     } as Parameters<typeof devServer>[1])
 
     return emitter

@@ -43,6 +43,27 @@ describe('browserExitedUnasked', () => {
     expect(line).not.toContain('preview')
   })
 
+  it('names the key that reopens the browser when the dev session offers it', () => {
+    const line = browserExitedUnasked('firefox', null, 'SIGKILL', 'dev', true)
+
+    expect(line).toContain('[browser] firefox was killed by signal SIGKILL')
+    expect(line).toMatch(
+      /The dev server is still running\. Press Enter in this terminal to reopen firefox\.$/
+    )
+
+    expect(line).not.toContain('restart "extension dev"')
+  })
+
+  it('offers no key to a preview or start session, which ended with the browser', () => {
+    expect(browserExitedUnasked('edge', 0, null, 'preview', true)).toMatch(
+      /The preview session is over\.$/
+    )
+
+    expect(browserExitedUnasked('edge', 0, null, 'start', true)).toMatch(
+      /The start session is over\.$/
+    )
+  })
+
   it('names start when start ran the session', () => {
     const line = browserExitedUnasked('chromium', 0, null, 'start')
 

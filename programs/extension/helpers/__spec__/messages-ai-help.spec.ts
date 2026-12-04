@@ -111,6 +111,7 @@ describe('programAIHelp', () => {
       'compile_success',
       'compile_error',
       'browser_exited',
+      'browser_reopened',
       'browser_launch_failed',
       'restart_failed',
       'warning',

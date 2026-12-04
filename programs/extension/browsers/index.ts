@@ -81,6 +81,9 @@ export interface BrowserLaunchOptions {
   // as it starts. The starting URL is held on it, bounded by the wait given.
   awaitBootRegistrations?: BootRegistrationsWait
   emulatorViewerUrl?: string
+  // Set by a dev session that brings a closed browser back on a line typed
+  // at its terminal, so the exit line can say so.
+  reopenable?: boolean
 }
 
 export type {ExtensionLoadRetryResult}
@@ -176,7 +179,8 @@ async function launchChromium(
     logUrl: opts.logUrl,
     logTab: opts.logTab,
     logSink: opts.logSink,
-    awaitBootRegistrations: opts.awaitBootRegistrations
+    awaitBootRegistrations: opts.awaitBootRegistrations,
+    reopenable: opts.reopenable
   }
 
   const ctx = createChromiumContext()
@@ -256,7 +260,8 @@ async function launchFirefox(
     logUrl: opts.logUrl,
     logTab: opts.logTab,
     logSink: opts.logSink,
-    awaitBootRegistrations: opts.awaitBootRegistrations
+    awaitBootRegistrations: opts.awaitBootRegistrations,
+    reopenable: opts.reopenable
   }
 
   const pluginOptions = {

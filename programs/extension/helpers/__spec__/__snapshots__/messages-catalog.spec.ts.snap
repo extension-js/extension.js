@@ -123,6 +123,7 @@ exports[`extension message catalogs > matches the exported message surface 1`] =
     "pinnedBinaryCouldNotRun: function(3)",
     "pinnedBinaryMayNotBeBrowser: function(2)",
     "preferringSystemBrowserOverSnapshot: function(2)",
+    "pressEnterToReopen: function(1)",
     "prettyPuppeteerInstallGuidance: function(2)",
     "profilePathIsNotADirectory: function(1)",
     "rdpInvalidRequestPayload: function(0)",

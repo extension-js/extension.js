@@ -944,7 +944,8 @@ export function browserExitedUnasked(
   browser: Browser,
   code: number | null,
   signal: string | null,
-  command: 'dev' | 'preview' | 'start'
+  command: 'dev' | 'preview' | 'start',
+  reopenable = false
 ) {
   const session = command === 'preview' ? 'preview' : `${command} session`
   const how =
@@ -954,11 +955,18 @@ export function browserExitedUnasked(
         ? `closed cleanly (exit code 0) without this ${session} asking for it: the window was closed, or another process told it to quit`
         : `crashed (exit code ${code})`
   const next =
-    command === 'dev'
-      ? 'The dev server is still running but reloads cannot be delivered, restart "extension dev" to relaunch the browser.'
-      : `The ${command} session is over.`
+    command !== 'dev'
+      ? `The ${command} session is over.`
+      : reopenable
+        ? `The dev server is still running. ${pressEnterToReopen(browser)}`
+        : 'The dev server is still running but reloads cannot be delivered, restart "extension dev" to relaunch the browser.'
 
   return `[browser] ${browser} ${how}. ${next}`
+}
+
+// The one way back the session offers, worded once for every exit line.
+export function pressEnterToReopen(browser: Browser) {
+  return `Press Enter in this terminal to reopen ${browser}.`
 }
 
 export type SystemProfileSource =
