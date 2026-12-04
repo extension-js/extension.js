@@ -29,6 +29,11 @@ import {isSystemLocatedChromiumFork} from '../../browsers-lib/browser-family'
 import type {DebugPortClaim} from '../../browsers-lib/debug-port-claim'
 import type {InstallableTarget} from '../../browsers-lib/first-run-install'
 import * as instanceRegistry from '../../browsers-lib/instance-registry'
+import {
+  isWindowsBinaryUnderWsl,
+  refuseLaunchWithoutDisplay,
+  windowsBinaryRefusal
+} from '../../browsers-lib/launch-host'
 import {locatorEnv, scanSystem} from '../../browsers-lib/locator-env'
 import {
   diagnoseChromiumManifestRefusal,
@@ -110,13 +115,7 @@ import {
   type ChromiumLaunchDependencies,
   chromiumLaunchDefaults
 } from './launch-dependencies'
-import {
-  isWslEnv,
-  normalizeBinaryPathForWsl,
-  preferRealChromeBinary,
-  resolveWslLinuxBinary,
-  resolveWslWindowsBinary
-} from './wsl-support'
+import {normalizeBinaryPathForWsl, preferRealChromeBinary} from './wsl-support'
 
 // Shape of the stats value the injected compiler hands to the done hook;
 // tolerates both real rspack Stats and the mock compilers specs pass.
@@ -496,6 +495,8 @@ export class ChromiumLaunchPlugin {
       getExtensionOutputPath(compilation, undefined)
     )
 
+    const machine = this.deps.machine()
+
     // The flag, unless the config file named the binary and said which key.
     const pinLabel = this.options?.chromiumBinarySource || '--chromium-binary'
 
@@ -508,6 +509,14 @@ export class ChromiumLaunchPlugin {
       const problem = pinnedBinaryProblem(normalizedEarly)
 
       if (problem) throw invalidBinaryPinError(requested, pinLabel, problem)
+
+      if (isWindowsBinaryUnderWsl(machine, normalizedEarly)) {
+        throw windowsBinaryRefusal(
+          requested,
+          pinLabel,
+          String(this.options.browser)
+        )
+      }
     }
 
     const dryRun = Boolean(this.options?.dryRun)
@@ -557,9 +566,6 @@ export class ChromiumLaunchPlugin {
         return null
       }
     }
-
-    const resolveWslFallback = (): string | null =>
-      scanSystem(() => resolveWslWindowsBinary(browser))
 
     const getInstallGuidanceText = (
       target: 'chrome' | 'chromium' | 'edge'
@@ -642,6 +648,10 @@ export class ChromiumLaunchPlugin {
         normalizeBinaryPathForWsl
       )
 
+      if (fromEnv && isWindowsBinaryUnderWsl(machine, fromEnv.path)) {
+        throw windowsBinaryRefusal(fromEnv.path, fromEnv.name, String(browser))
+      }
+
       // The branded Chrome stays refused by the locator path below, so a
       // variable naming it is never taken as the binary to run.
       const refusedBranded =
@@ -704,21 +714,16 @@ export class ChromiumLaunchPlugin {
 
     let skipDetection = Boolean(browserBinaryLocation)
 
-    if (!binaryPinned && !browserBinaryLocation && isWslEnv()) {
-      // WSL+GUI: prefer a Linux-native browser so the dev loop stays on the Linux
-      // side; fall back to the Windows binary via /mnt/c when none is available.
-      const linuxFallback = scanSystem(() => resolveWslLinuxBinary(browser))
+    if (!binaryPinned && !browserBinaryLocation && machine.wsl) {
+      // Under WSL only a Linux browser gets the debugging pipe, so the Linux
+      // install locations are read first, with or without a display.
+      const linuxBinary = scanSystem(() =>
+        this.deps.wslLinuxBinary(String(browser))
+      )
 
-      if (linuxFallback) {
-        browserBinaryLocation = linuxFallback
+      if (linuxBinary) {
+        browserBinaryLocation = linuxBinary
         skipDetection = true
-      } else {
-        const wslFallback = resolveWslFallback()
-
-        if (wslFallback) {
-          browserBinaryLocation = wslFallback
-          skipDetection = true
-        }
       }
     }
 
@@ -767,9 +772,6 @@ export class ChromiumLaunchPlugin {
           return located
         }
 
-        const fallback = resolveWslFallback()
-        if (fallback) return fallback
-
         printInstallGuidance(getInstallGuidanceText('chrome'), browser)
 
         return null
@@ -815,10 +817,6 @@ export class ChromiumLaunchPlugin {
             }
           }
 
-          if (!browserBinaryLocation) {
-            browserBinaryLocation = resolveWslFallback()
-          }
-
           break
         }
 
@@ -843,10 +841,6 @@ export class ChromiumLaunchPlugin {
             }
           }
 
-          if (!browserBinaryLocation) {
-            browserBinaryLocation = resolveWslFallback()
-          }
-
           break
         }
 
@@ -866,13 +860,6 @@ export class ChromiumLaunchPlugin {
               !browserBinaryLocation ||
               !fs.existsSync(String(browserBinaryLocation))
             ) {
-              const fallback = resolveWslFallback()
-
-              if (fallback) {
-                browserBinaryLocation = fallback
-                break
-              }
-
               const guidance = getInstallGuidanceText('edge')
 
               printInstallGuidance(guidance, 'edge')
@@ -883,20 +870,10 @@ export class ChromiumLaunchPlugin {
           } catch (error) {
             if (launchFailureCode(error)) throw error
 
-            const guidance = getInstallGuidanceText('edge')
+            printInstallGuidance(getInstallGuidanceText('edge'), 'edge')
+            browserBinaryLocation = null
 
-            const fallback = resolveWslFallback()
-
-            if (fallback) {
-              browserBinaryLocation = fallback
-            } else {
-              printInstallGuidance(guidance, 'edge')
-              browserBinaryLocation = null
-            }
-
-            if (!browserBinaryLocation) {
-              throw browserNotFoundError(notInstalledReason)
-            }
+            throw browserNotFoundError(notInstalledReason)
           }
 
           break
@@ -914,16 +891,17 @@ export class ChromiumLaunchPlugin {
       }
     }
 
+    // A locator that answers with a Windows program names nothing to run here.
+    if (isWindowsBinaryUnderWsl(machine, browserBinaryLocation)) {
+      browserBinaryLocation = null
+    }
+
     if (!browserBinaryLocation || !fs.existsSync(browserBinaryLocation)) {
       if (binaryPinnedByFlag) {
         throw invalidBinaryPinError(requestedPin, pinLabel)
       }
 
       browserBinaryLocation = browserBinaryLocation || resolveManagedBinary()
-
-      if (!browserBinaryLocation) {
-        browserBinaryLocation = resolveWslFallback()
-      }
 
       // Requested browser missing everywhere, but another managed chromium-family
       // binary is a working substitute; prefer it over aborting.
@@ -1337,6 +1315,18 @@ export class ChromiumLaunchPlugin {
       portClaim.release()
 
       return
+    }
+
+    try {
+      refuseLaunchWithoutDisplay({
+        machine,
+        browser: String(browser),
+        headless: utils.launchIsHeadless(chromiumConfig)
+      })
+    } catch (error) {
+      portClaim.release()
+
+      throw error
     }
 
     this.closeHandlerContext = {
@@ -1840,9 +1830,7 @@ export class ChromiumLaunchPlugin {
       const child = await this.deps.spawn({
         binary: normalizedBinary,
         launchArgs,
-        stdio,
-        browser: this.options.browser,
-        logger: this.logger
+        stdio
       })
 
       if (isDebug()) {

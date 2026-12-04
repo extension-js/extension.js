@@ -333,20 +333,7 @@ export function browserNotInstalledError(
       ? `${capitalizedBrowserName(browser)} isn't installed.\n`
       : `Can't find the ${capitalizedBrowserName(browser)} binary.\n`
 
-  const wslHint = (() => {
-    if (!isWsl()) return ''
-
-    // WSL commonly has no Linux browser installed, but can launch Windows .exe paths.
-    // Also note: shell aliases do not apply to child_process.spawn.
-    const example = '/mnt/c/Program Files/Google/Chrome/Application/chrome.exe'
-
-    return (
-      `\n\nWSL detected:\n` +
-      `- Install a Linux browser in WSL, or\n` +
-      `- Provide a Windows binary path via ${colors.blue('--chromium-binary')} ${colors.gray(`"${example}"`)}\n` +
-      `  (Tip: a shell alias like ${colors.gray('google-chrome=...')} won't be used by Extension.js, use a real path or wrapper script.)`
-    )
-  })()
+  const wslHint = isWsl() ? `\n${wslBrowserNote(browser)}` : ''
 
   return (
     `${getLoggingPrefix('error')} ${isUnreachable}` +
@@ -355,6 +342,49 @@ export function browserNotInstalledError(
     `${colors.blue('--browser')} ${colors.gray('<chrome|edge|firefox>')}.` +
     wslHint
   )
+}
+
+// A Windows Chromium started from WSL takes no control channel, so the
+// remedies named are a Linux browser and a build loaded by hand.
+export function wslBrowserNote(browser: Browser | string) {
+  return (
+    `Under WSL this needs a Linux browser, installed inside the distribution.\n` +
+    `Or run with ${colors.blue('--no-browser')} and load ` +
+    `${colors.underline(`dist/${browser}`)} in a browser by hand.`
+  )
+}
+
+export function windowsBrowserUnderWsl(
+  p: string,
+  source: string,
+  browser: Browser | string
+) {
+  const body =
+    `The browser binary at the given path is a Windows program, and a session inside WSL can't control it.\n` +
+    `${colors.gray('WINDOWS BINARY')} ${colors.underline(p)}\n` +
+    `A Windows browser started from WSL gets no control channel this session can reach.\n` +
+    `${correctBinarySourceLine(source, 'Linux binary')}\n` +
+    `Or run with ${colors.blue('--no-browser')} and load ${colors.underline(`dist/${browser}`)} in a browser by hand.`
+
+  return browserRunnerError(body)
+}
+
+// Thrown before any spawn, so the browser never gets to crash on the missing
+// display. The caller's frame adds what happens to the session.
+export function noDisplayForBrowser(
+  browser: Browser | string,
+  underWsl: boolean
+) {
+  const body =
+    `${capitalizedBrowserName(browser as Browser)} was not started, this session has no display to draw its window on.\n` +
+    `${colors.gray('NOT SET')} DISPLAY, WAYLAND_DISPLAY\n` +
+    (underWsl
+      ? `Enable WSLg (run ${colors.blue('wsl --update')} in Windows, then ${colors.blue('wsl --shutdown')}), or set ${colors.blue('DISPLAY')} to an X server.\n`
+      : `Set ${colors.blue('DISPLAY')} or ${colors.blue('WAYLAND_DISPLAY')} to a running display server.\n`) +
+    `Or set ${colors.blue('EXTENSION_HEADLESS=1')} to run the browser headless.\n` +
+    `Or run with ${colors.blue('--no-browser')} and load ${colors.underline(`dist/${browser}`)} in a browser by hand.`
+
+  return browserRunnerError(body)
 }
 
 // A named Gecko fork is never downloaded into the managed cache, so the remedy
@@ -1201,6 +1231,11 @@ export function prettyPuppeteerInstallGuidance(
   if (finalCachePath && !systemWide) {
     body.push('')
     body.push(`${dim('PATH')} ${colors.underline(finalCachePath)}`)
+  }
+
+  if (isWsl()) {
+    body.push('')
+    body.push(wslBrowserNote(browserNorm))
   }
 
   body.push(`Run your command again after the install finishes.`)

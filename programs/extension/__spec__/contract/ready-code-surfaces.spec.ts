@@ -203,6 +203,7 @@ describe('a browser verdict on the ready contract, across the surfaces that repo
     ['E_FLAG_NOT_SUPPORTED_HERE', 'usage'],
     ['E_BROWSER_NOT_FOUND', 'failed'],
     ['E_BROWSER_START_TIMEOUT', 'failed'],
+    ['E_NO_DISPLAY', 'failed'],
     ['E_BROWSER_CONNECT', 'failed'],
     ['E_BROWSER_CONNECTION_CLOSED', 'failed'],
     ['E_RDP_PROTOCOL', 'failed'],

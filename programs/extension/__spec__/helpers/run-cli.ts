@@ -175,6 +175,9 @@ export function cliEnv(options: CliEnvOptions = {}): NodeJS.ProcessEnv {
   }
 
   Object.assign(env, {
+    // Stand-in browsers draw nothing, and a headed launch on Linux asks for
+    // a display, so every child has one unless a spec takes it away.
+    DISPLAY: ':99',
     HOME: home.home,
     USERPROFILE: home.home,
     APPDATA: path.join(home.home, 'AppData', 'Roaming'),

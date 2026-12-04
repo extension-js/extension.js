@@ -23,13 +23,17 @@ import {
   offerManagedInstall
 } from '../../browsers-lib/first-run-install'
 import {
+  type LaunchMachine,
+  readLaunchMachine
+} from '../../browsers-lib/launch-host'
+import {
   gracefulTerminateChild,
   wasTerminatedByUs
 } from '../../browsers-lib/process-teardown'
 import {probeChromiumBinaryVersion} from '../../browsers-lib/version-probe'
 import type {BrowserType} from '../../browsers-types'
 import {setupProcessSignalHandlers} from './process-handlers'
-import {spawnChromiumProcess} from './wsl-support'
+import {resolveWslLinuxBinary, spawnChromiumProcess} from './wsl-support'
 
 type SystemLocator = (env: NodeJS.ProcessEnv) => string | null
 
@@ -53,6 +57,9 @@ export interface ChromiumLaunchDependencies {
     pinnedBy?: string
   ) => Promise<string>
   claimPort: (startPort: number) => Promise<DebugPortClaim>
+  // WSL and the display, read once per launch before anything is started.
+  machine: () => LaunchMachine
+  wslLinuxBinary: (browser: string) => string | null
   spawn: typeof spawnChromiumProcess
   watchSignals: typeof setupProcessSignalHandlers
   loadCdpSetup: () => Promise<typeof import('./setup-cdp-after-launch')>
@@ -76,6 +83,8 @@ export const chromiumLaunchDefaults: ChromiumLaunchDependencies = {
   probeVersion: (binary, browser, pinnedBy) =>
     probeChromiumBinaryVersion(binary, browser, undefined, pinnedBy),
   claimPort: (startPort) => claimDebugPortNear(startPort),
+  machine: () => readLaunchMachine(),
+  wslLinuxBinary: (browser) => resolveWslLinuxBinary(browser),
   spawn: spawnChromiumProcess,
   watchSignals: setupProcessSignalHandlers,
   // Loaded on demand, as before: a dry run and a refusal never need it.

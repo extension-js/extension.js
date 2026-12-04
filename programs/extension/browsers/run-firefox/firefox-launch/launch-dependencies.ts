@@ -18,6 +18,10 @@ import {
   type DebugPortClaim
 } from '../../browsers-lib/debug-port-claim'
 import {
+  type LaunchMachine,
+  readLaunchMachine
+} from '../../browsers-lib/launch-host'
+import {
   gracefulTerminateChild,
   gracefulTerminatePid,
   wasPidTerminatedByUs,
@@ -37,7 +41,7 @@ import {stampReadyWhenRdpPortOpens} from './await-rdp-port'
 import {librewolfRemoteDebuggingEnabled} from './librewolf-overrides'
 import {setupFirefoxProcessHandlers} from './process-handlers'
 import {setupRdpAfterLaunch} from './setup-rdp-after-launch'
-import {spawnFirefoxProcess} from './wsl-support'
+import {resolveWslLinuxBinary, spawnFirefoxProcess} from './wsl-support'
 
 type SystemLocator = (env: NodeJS.ProcessEnv) => string | null
 
@@ -55,6 +59,9 @@ export interface FirefoxLaunchDependencies {
   librewolfRemoteDebugging: () => {enabled: boolean; expectedPath: string}
   probeVersion: (binary: string, pinnedBy?: string) => Promise<string>
   claimPort: (startPort: number) => Promise<DebugPortClaim>
+  // WSL and the display, read once per launch before anything is started.
+  machine: () => LaunchMachine
+  wslLinuxBinary: () => string | null
   spawn: typeof spawnFirefoxProcess
   watchSignals: typeof setupFirefoxProcessHandlers
   awaitRdpPort: typeof stampReadyWhenRdpPortOpens
@@ -87,6 +94,8 @@ export const firefoxLaunchDefaults: FirefoxLaunchDependencies = {
   probeVersion: (binary, pinnedBy) =>
     probeGeckoBinaryVersion(binary, undefined, pinnedBy),
   claimPort: (startPort) => claimDebugPortNear(startPort),
+  machine: () => readLaunchMachine(),
+  wslLinuxBinary: () => resolveWslLinuxBinary(),
   spawn: spawnFirefoxProcess,
   watchSignals: setupFirefoxProcessHandlers,
   awaitRdpPort: stampReadyWhenRdpPortOpens,
