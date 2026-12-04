@@ -15,7 +15,7 @@ import {
   isFirstCompanionWarning,
   unresolvedNamedCompanions
 } from '../lib/extensions-to-load'
-import {CODES, stripChannelPrefix} from '../lib/messaging'
+import {CODES, stripChannelPrefix, warnLine} from '../lib/messaging'
 import type {NormalizedBrowser} from '../lib/paths'
 import type {BrowserDefaulted, BuildOptions} from '../types'
 
@@ -80,7 +80,7 @@ export async function resolveBuildCompanions(input: {
       stripChannelPrefix(companion.frame)
     )
 
-    if (!quiet) console.warn(companion.frame)
+    if (!quiet) warnLine(companion.frame)
   }
 
   return resolvedExtensionsConfig

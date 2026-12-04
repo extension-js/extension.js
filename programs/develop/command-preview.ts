@@ -32,6 +32,7 @@ import {
   loadBrowserConfig,
   loadCommandConfig
 } from './lib/config-loader'
+import {holdConfigVerbosity} from './lib/config-verbosity'
 import {STOCK_COMPANION_EXTENSIONS} from './lib/constants'
 import {withDarkMode} from './lib/dark-mode'
 import {
@@ -51,6 +52,7 @@ import * as messages from './lib/messages'
 import {
   CODES,
   humanLine,
+  humanLineAt,
   humanWarn,
   isDebug,
   releaseCardKeysOf,
@@ -552,6 +554,8 @@ async function runPreview(
     // An unpacked folder handed in has no project around it to hold companions.
     const stockExtensions = unpackedDir ? undefined : STOCK_COMPANION_EXTENSIONS
 
+    holdConfigVerbosity(metadataCommand, safeCommandConfig)
+
     const mergedExtensionsConfig =
       safePreviewOptions.extensions ??
       safeCommandConfig.extensions ??
@@ -707,7 +711,8 @@ async function runPreview(
       stampAttached = () => metadata.stampExecutorAttached()
       stampDetached = () => metadata.stampExecutorDetached()
 
-      humanLine(
+      humanLineAt(
+        'warn',
         messages.productionControlOpen(
           browser,
           launchPath,
@@ -721,7 +726,8 @@ async function runPreview(
     humanLine(runningMessage(browser))
 
     if (warnings.length) {
-      humanLine(
+      humanLineAt(
+        'warn',
         previewOptions.outputPath
           ? messages.previewingCustomOutput(browser, outputPath, distPath)
           : messages.previewingSourceFallback(browser, distPath)

@@ -9,7 +9,7 @@
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import * as messages from '../lib/messages'
-import {isDebug} from '../lib/messaging'
+import {isDebug, prints} from '../lib/messaging'
 
 export const STORE_METADATA_FILE = 'STORE.md'
 
@@ -88,6 +88,6 @@ export async function writeStoreMetadata(
   } catch (error) {
     // The listing name is advisory: the warning says to edit it by hand, and
     // a scaffold that is otherwise good is never failed over it.
-    logger.error(messages.writingStoreMetadataError(error))
+    if (prints('warn')) logger.error(messages.writingStoreMetadataError(error))
   }
 }

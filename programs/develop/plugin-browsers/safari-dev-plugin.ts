@@ -7,7 +7,7 @@
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
 import type {Compiler} from '@rspack/core'
-import {CODES} from '../lib/messaging'
+import {CODES, errorLine} from '../lib/messaging'
 import {
   createReloadSession,
   type ReloadBroker,
@@ -353,7 +353,7 @@ export class SafariDevPlugin implements RunnerPlugin {
     const reason = error instanceof Error ? error.message : String(error)
 
     if ((error as {printed?: unknown} | null)?.printed !== true) {
-      console.error(browserMessages.safariResyncFailed(reason))
+      errorLine(browserMessages.safariResyncFailed(reason))
     }
 
     this.emitter.emit('error', {errors: [reason]})

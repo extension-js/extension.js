@@ -15,6 +15,7 @@ import {
   readGitIdentity
 } from '../lib/git-identity'
 import type {SpawnProcess} from '../lib/install-runner'
+import {logWarning} from '../lib/leveled-logger'
 import * as messages from '../lib/messages'
 import {fmt, isDebug} from '../lib/messaging'
 
@@ -167,7 +168,10 @@ export async function initializeGitRepository(
   const init = await runGit(['init', '--quiet'], projectPath, spawnProcess)
 
   if (!init.ok) {
-    logger.log(messages.initializingGitSkipped(projectName, init.reason || ''))
+    logWarning(
+      logger,
+      messages.initializingGitSkipped(projectName, init.reason || '')
+    )
 
     return
   }
@@ -175,7 +179,10 @@ export async function initializeGitRepository(
   const identity = readIdentity(projectPath)
 
   if (!hasGitIdentity(identity)) {
-    logger.log(messages.firstCommitSkipped(projectName, 'no git user identity'))
+    logWarning(
+      logger,
+      messages.firstCommitSkipped(projectName, 'no git user identity')
+    )
 
     return
   }
@@ -183,7 +190,10 @@ export async function initializeGitRepository(
   const staged = await runGit(['add', '--all'], projectPath, spawnProcess)
 
   if (!staged.ok) {
-    logger.log(messages.firstCommitSkipped(projectName, staged.reason || ''))
+    logWarning(
+      logger,
+      messages.firstCommitSkipped(projectName, staged.reason || '')
+    )
 
     return
   }
@@ -202,6 +212,9 @@ export async function initializeGitRepository(
   )
 
   if (!committed.ok) {
-    logger.log(messages.firstCommitSkipped(projectName, committed.reason || ''))
+    logWarning(
+      logger,
+      messages.firstCommitSkipped(projectName, committed.reason || '')
+    )
   }
 }

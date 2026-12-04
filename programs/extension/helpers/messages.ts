@@ -540,6 +540,8 @@ ${'Common options'}
 - ${code('--allowed-hosts')} ${arg('<list>')}         Comma-separated host names the dev server answers besides localhost, IP addresses and ${code('--public-host')} (docker service names, tunnels, *.local)
 - ${code('--starting-url')} ${arg('<url>')}            Initial URL to load in browser
 - ${code('--silent')} ${arg('[boolean]')}              Suppress console output during build
+- ${code('--verbosity')} ${arg('<silent|error|warn|info|debug>')} How much build, dev, start, preview, create and install print (default: info)
+  ${code('--silent')} is ${code('--verbosity silent')} and ${code('--debug')} is ${code('--verbosity debug')}. Machine output is never filtered
 
 ${'Browser-specific options'}
 - ${code('--chromium-binary')} ${arg('<path>')}        Custom Chromium binary path
@@ -739,6 +741,17 @@ export function invalidChoiceValue(
   const listed = `${choices.slice(0, -1).join(', ')} or ${choices[choices.length - 1]}`
 
   return `${flag} got "${value}". Use ${listed}.`
+}
+
+// Plain text, for the envelope and the terminal alike. Two flags that name
+// different levels have no reading that honors both.
+export function conflictingVerbosityFlags(
+  flag: string,
+  level: string,
+  otherFlag: string,
+  otherLevel: string
+): string {
+  return `${flag} asks for ${level} and ${otherFlag} asks for ${otherLevel}. Pass --verbosity alone.`
 }
 
 export function invalidOutputValue(
@@ -968,6 +981,7 @@ ${'File watching & HMR examples'}
 
 ${'Troubleshooting'}
 - Use ${code('--silent true')} during builds to reduce noise, logs still surface errors.
+- Use ${code('--verbosity')} ${arg('<silent|error|warn|info|debug>')} on build, dev, start, preview, create and install to choose how much prints. ${code('silent')} keeps only the message of a failure that ends the run, and ${code('--output json')} frames, ${code('ready.json')} and ${code('events.ndjson')} stay complete at every level.
 - When ports conflict, pass ${code('--port 0')} to auto-select an available port.
 - In Docker/devcontainers, pass ${code('--host 0.0.0.0')} so the dev server is reachable from the host.
 
@@ -1071,6 +1085,13 @@ export function programAIHelpJSON(version: string): ProgramAIHelpJSON {
         default: 'pretty',
         description:
           'Result format for --ai-help (--format is a deprecated alias)'
+      },
+      {
+        name: '--verbosity',
+        values: ['silent', 'error', 'warn', 'info', 'debug'],
+        default: 'info',
+        description:
+          'How much build, dev, start, preview, create and install print. silent keeps only the message of a failure that ends the run. --silent equals silent and --debug equals debug, and a flag that names a different level beside it fails with E_INVALID_OPTION. Also the verbosity key of a commands block in extension.config.js, which a flag overrides. Machine output (--output json frames, ready.json, events.ndjson) is never filtered.'
       },
       {
         name: '--no-telemetry',

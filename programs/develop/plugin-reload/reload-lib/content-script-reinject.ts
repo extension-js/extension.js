@@ -7,7 +7,7 @@
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
 import {isChromiumBasedBrowser} from '../../lib/constants'
-import {humanLine} from '../../lib/messaging'
+import {humanLineAt} from '../../lib/messaging'
 import type {
   ContentScriptWrapperExtension,
   ContentScriptWrapperModule,
@@ -514,7 +514,8 @@ function readModule(module: ContentScriptWrapperReadModule): void {
     !hintedEntriesWithoutDefaultExport.has(resourcePath)
   ) {
     hintedEntriesWithoutDefaultExport.add(resourcePath)
-    humanLine(
+    humanLineAt(
+      'warn',
       messages.contentScriptWithoutDefaultExport(
         file,
         isChromiumBasedBrowser(module.browser)
@@ -528,7 +529,10 @@ function readModule(module: ContentScriptWrapperReadModule): void {
     !hintedEntriesCallingTheirDefault.has(resourcePath)
   ) {
     hintedEntriesCallingTheirDefault.add(resourcePath)
-    humanLine(messages.defaultExportCalledAgain(file, defaultExport.name))
+    humanLineAt(
+      'warn',
+      messages.defaultExportCalledAgain(file, defaultExport.name)
+    )
   }
 }
 

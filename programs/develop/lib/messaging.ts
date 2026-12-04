@@ -28,7 +28,7 @@ const DEBUG_VALUES = new Set([
 
 // EXTENSION_DEBUG wins over the legacy name so an explicit EXTENSION_DEBUG=0
 // still turns diagnostics off when a stale EXTENSION_AUTHOR_MODE is exported.
-export function isDebug(): boolean {
+function debugAskedByEnv(): boolean {
   const raw = process.env.EXTENSION_DEBUG ?? process.env.EXTENSION_AUTHOR_MODE
 
   return DEBUG_VALUES.has(
@@ -36,6 +36,76 @@ export function isDebug(): boolean {
       .trim()
       .toLowerCase()
   )
+}
+
+export const VERBOSITY_LEVELS = [
+  'silent',
+  'error',
+  'warn',
+  'info',
+  'debug'
+] as const
+
+export type Verbosity = (typeof VERBOSITY_LEVELS)[number]
+
+// The level rides on the environment because the CLI and develop bundles
+// cannot share modules, and a child process has to inherit it.
+const VERBOSITY_ENV = 'EXTENSION_VERBOSITY'
+const VERBOSITY_HOLDS_ENV = 'EXTENSION_VERBOSITY_HOLDS'
+
+export function parseVerbosity(value: unknown): Verbosity | undefined {
+  const name = String(value ?? '')
+    .trim()
+    .toLowerCase()
+
+  return VERBOSITY_LEVELS.find((level) => level === name)
+}
+
+// Listed beside the held levels by a build whose human lines are held.
+const HUMAN_LINES_HELD = 'quiet'
+
+function holds(): string[] {
+  return String(process.env[VERBOSITY_HOLDS_ENV] || '')
+    .split(',')
+    .filter(Boolean)
+}
+
+function heldVerbosities(): Verbosity[] {
+  return holds()
+    .map(parseVerbosity)
+    .filter((level): level is Verbosity => level !== undefined)
+}
+
+// A level that was asked for by name wins, then the quietest level a running
+// build holds, then the debug variables, which predate the setting.
+export function verbosity(): Verbosity {
+  const asked = parseVerbosity(process.env[VERBOSITY_ENV])
+  if (asked) return asked
+
+  const held = heldVerbosities()
+
+  if (held.length > 0) {
+    return VERBOSITY_LEVELS[
+      Math.min(...held.map((level) => VERBOSITY_LEVELS.indexOf(level)))
+    ]
+  }
+
+  return debugAskedByEnv() ? 'debug' : 'info'
+}
+
+export function setVerbosity(level: Verbosity): void {
+  process.env[VERBOSITY_ENV] = level
+}
+
+// True when a line of this severity prints at the level in force.
+export function prints(level: Exclude<Verbosity, 'silent'>): boolean {
+  return (
+    VERBOSITY_LEVELS.indexOf(verbosity()) >= VERBOSITY_LEVELS.indexOf(level)
+  )
+}
+
+export function isDebug(): boolean {
+  return verbosity() === 'debug'
 }
 
 // eslint-disable-next-line no-control-regex
@@ -120,28 +190,41 @@ export function isMachineOutput(): boolean {
   )
 }
 
-let silentBuilds = 0
+// A level one build asked for lasts until the caller releases it. Builds can
+// overlap in one process, so each hold is listed and the quietest one rules.
+export function holdVerbosity(level: Verbosity): () => void {
+  return hold(level)
+}
 
-// A build asked to be silent answers through what it returns, so its human
-// lines stop until the caller releases them. Warnings and errors keep stderr.
-export function holdHumanLines(): () => void {
+function hold(entry: string): () => void {
   let held = true
 
-  silentBuilds += 1
+  process.env[VERBOSITY_HOLDS_ENV] = [...holds(), entry].join(',')
 
   return () => {
     if (!held) return
 
     held = false
-    silentBuilds -= 1
+
+    const rest = holds()
+    const index = rest.indexOf(entry)
+
+    if (index >= 0) rest.splice(index, 1)
+
+    if (rest.length > 0) process.env[VERBOSITY_HOLDS_ENV] = rest.join(',')
+    else delete process.env[VERBOSITY_HOLDS_ENV]
   }
+}
+
+// A build asked to be silent answers through what it returns, so its human
+// lines stop until the caller releases them. Warnings and errors keep stderr.
+export function holdHumanLines(): () => void {
+  return hold(HUMAN_LINES_HELD)
 }
 
 // Human copy shares stdout with the frames, so it moves to stderr while a
 // machine owns stdout. The pretty path stays byte-identical to console.log.
-export function humanLine(...parts: unknown[]): void {
-  if (silentBuilds > 0) return
-
+function writeHumanLine(parts: unknown[]): void {
   if (isMachineOutput()) {
     process.stderr.write(`${format(...parts)}\n`)
 
@@ -151,21 +234,77 @@ export function humanLine(...parts: unknown[]): void {
   console.log(...parts)
 }
 
+export function humanLine(...parts: unknown[]): void {
+  if (!prints('info') || holds().includes(HUMAN_LINES_HELD)) return
+
+  writeHumanLine(parts)
+}
+
+// A warning or an error that shares stdout with the lines around it keeps
+// that stream and is kept or dropped by its own severity.
+export function humanLineAt(
+  level: 'warn' | 'error',
+  ...parts: unknown[]
+): void {
+  if (!prints(level) || holds().includes(HUMAN_LINES_HELD)) return
+
+  writeHumanLine(parts)
+}
+
 export function humanWarn(...parts: unknown[]): void {
+  if (!prints('warn')) return
   if (isMachineOutput()) return
 
   console.warn(...parts)
 }
 
-// Never suppressed: failures must stay visible in machine mode, and
-// console.error targets stderr, so the stdout frame stream stays clean.
+// Kept in machine mode: failures must stay visible there, and console.error
+// targets stderr, so the stdout frame stream stays clean.
 export function humanError(...parts: unknown[]): void {
+  if (!prints('error')) return
+
   console.error(...parts)
 }
 
-// Diagnostics were asked for, so they are never swallowed: they share stdout
-// with the pretty output and move to stderr while a machine owns stdout.
+// The lines below print exactly as the console call they stand for, on the
+// same stream in every output mode, and only add the level check.
+export function infoLine(...parts: unknown[]): void {
+  if (!prints('info')) return
+
+  console.log(...parts)
+}
+
+export function warnLine(...parts: unknown[]): void {
+  if (!prints('warn')) return
+
+  console.warn(...parts)
+}
+
+export function errorLine(...parts: unknown[]): void {
+  if (!prints('error')) return
+
+  console.error(...parts)
+}
+
+// A warning or a notice that leaves through console.error keeps that call
+// and is kept or dropped by its own severity.
+export function errorLineAt(level: 'warn' | 'info', ...parts: unknown[]): void {
+  if (!prints(level)) return
+
+  console.error(...parts)
+}
+
+// The message of the failure that ends the run. It prints at every level,
+// silent included, so an exit code never arrives with nothing to explain it.
+export function fatalLine(...parts: unknown[]): void {
+  console.error(...parts)
+}
+
+// Diagnostics share stdout with the pretty output and move to stderr while a
+// machine owns stdout. A level below info drops them with the lines around them.
 export function debugLine(...parts: unknown[]): void {
+  if (!prints('info')) return
+
   if (isMachineOutput()) {
     console.error(...parts)
 

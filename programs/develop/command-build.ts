@@ -57,6 +57,7 @@ import {
   loadBrowserConfig,
   loadCommandConfig
 } from './lib/config-loader'
+import {holdConfigVerbosity} from './lib/config-verbosity'
 import {findDuplicateOutputFiles} from './lib/duplicate-output-files'
 import {
   ensureDevelopArtifacts,
@@ -72,6 +73,7 @@ import * as messages from './lib/messages'
 import {
   CODES,
   debugLine,
+  fatalLine,
   holdCardKey,
   holdHumanLines,
   humanLine,
@@ -110,26 +112,33 @@ export async function extensionBuild(
   // `start` prints its build leg as part of its own session, tree aside.
   const mayBeSilent = buildOptions?.metadataCommand !== 'start'
   let releaseHumanLines: (() => void) | undefined
+  let releaseConfigLevel: (() => void) | undefined
 
   const goSilent = () => {
     if (mayBeSilent) releaseHumanLines ??= holdHumanLines()
+  }
+
+  const holdLevel = (release: (() => void) | undefined) => {
+    releaseConfigLevel ??= release
   }
 
   if (buildOptions?.silent === true) goSilent()
 
   try {
     return await withCodedWarnings(() =>
-      runBuild(pathOrRemoteUrl, buildOptions, goSilent)
+      runBuild(pathOrRemoteUrl, buildOptions, goSilent, holdLevel)
     )
   } finally {
     releaseHumanLines?.()
+    releaseConfigLevel?.()
   }
 }
 
 async function runBuild(
   pathOrRemoteUrl: string | undefined,
   buildOptions: BrowserDefaulted<BuildOptions> | undefined,
-  goSilent: () => void
+  goSilent: () => void,
+  holdLevel: (release: (() => void) | undefined) => void
 ): Promise<BuildSummary> {
   // `extension start` builds with commands.start values and a silent build.
   // Plain `extension build` uses commands.build.
@@ -325,6 +334,8 @@ async function runBuild(
 
     // A config layer can ask for it too, known only once the layers merge.
     if (silent) goSilent()
+
+    holdLevel(holdConfigVerbosity(commandKey, commandConfig))
 
     // The Safari identity is settled from the same layers before any compile,
     // so a bad bundle id from any layer is refused without spending a build.
@@ -612,10 +623,10 @@ async function runBuild(
 
     if (!frameCarriesIt && !reportedBuildFailures.has(error)) {
       if (!printedBuildFailures.has(error)) {
-        console.error(isDebug() ? error : messages.buildCommandFailed(error))
+        fatalLine(isDebug() ? error : messages.buildCommandFailed(error))
       }
 
-      console.error(
+      fatalLine(
         messages.buildFailed(
           failureCount,
           (error as {code?: unknown}).code === CODES.E_ZIP_SKIPPED

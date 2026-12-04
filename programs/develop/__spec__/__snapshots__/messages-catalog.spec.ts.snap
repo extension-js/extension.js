@@ -109,6 +109,7 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "failedToDownloadOrWriteZIPFileError: function(1)",
     "failedToWriteZIPFileError: function(1)",
     "fileTooLargeForStore: function(3)",
+    "invalidConfigVerbosity: function(2)",
     "invalidRemoteZip: function(2)",
     "leftoverOutputFolder: function(2)",
     "liveDevSessionOwnsContract: function(3)",

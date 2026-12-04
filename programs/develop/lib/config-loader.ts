@@ -33,7 +33,7 @@ import {
   parseEnvFile
 } from './env-references'
 import * as messages from './messages'
-import {CODES, debugLine, isDebug} from './messaging'
+import {CODES, debugLine, errorLineAt, fatalLine, isDebug} from './messaging'
 import type {ParsedJson} from './parse-json-safe'
 import {resolveProjectStructureSync} from './project'
 import {thrownFrom} from './thrown-location'
@@ -728,8 +728,7 @@ function reportConfigLoadingErrorOnce(
   if (reportedConfigPaths.has(key)) return
 
   reportedConfigPaths.add(key)
-  // eslint-disable-next-line no-console
-  console.error(messages.configLoadingError(configPath, error))
+  fatalLine(messages.configLoadingError(configPath, error))
 }
 
 // The keys the loaders really read. A typo like `brower` used to build clean.
@@ -764,8 +763,8 @@ function assertConfigShape(configPath: string, value: unknown): void {
   )
 
   if (unknown.length > 0) {
-    // eslint-disable-next-line no-console
-    console.error(
+    errorLineAt(
+      'warn',
       messages.configUnknownKeys(configPath, unknown, CONFIG_TOP_LEVEL_KEYS)
     )
   }
@@ -778,8 +777,8 @@ function assertConfigShape(configPath: string, value: unknown): void {
     if (reportedNestedKeys.has(key)) continue
 
     reportedNestedKeys.add(key)
-    // eslint-disable-next-line no-console
-    console.error(
+    errorLineAt(
+      'warn',
       messages.configUnknownNestedKey(configPath, keyPath, suggestion)
     )
   }

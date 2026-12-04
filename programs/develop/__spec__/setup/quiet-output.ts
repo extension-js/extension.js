@@ -12,3 +12,5 @@ env.NO_COLOR = '1'
 // themselves per-test; the suite baseline is the default tier.
 Reflect.deleteProperty(env, 'EXTENSION_AUTHOR_MODE')
 Reflect.deleteProperty(env, 'EXTENSION_DEBUG')
+Reflect.deleteProperty(env, 'EXTENSION_VERBOSITY')
+Reflect.deleteProperty(env, 'EXTENSION_VERBOSITY_HOLDS')

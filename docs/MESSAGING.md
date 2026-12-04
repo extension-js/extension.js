@@ -394,9 +394,48 @@ of them, and new code follows it.
 
 Human lines route through the sinks in `messaging.ts`: `humanLine()`, `humanWarn()`, and
 `humanError()`. When `EXTENSION_OUTPUT` is `json` or `ndjson`, `humanLine()` and `humanWarn()`
-go quiet so frames own the stream, while `humanError()` always writes to stderr, because a
+go quiet so frames own the stream, while `humanError()` still writes to stderr, because a
 launch failure must never disappear just because a machine is listening. Never print a human
 line with a raw `console` call.
+
+## Verbosity
+
+`--verbosity <silent|error|warn|info|debug>` sets how much `build`, `dev`, `start`, `preview`,
+`create` and `install` print. The default is `info`. A `verbosity` key under `commands.dev`,
+`commands.start`, `commands.preview` or `commands.build` in `extension.config.js` sets it for
+that command, and the flag wins over the key.
+
+| Level | Prints |
+| --- | --- |
+| `silent` | Only the message of a failure that ends the run. The exit code is unchanged |
+| `error` | Errors |
+| `warn` | Errors and warnings |
+| `info` | Everything a run printed before the setting existed |
+| `debug` | The `info` lines plus the debug lines below |
+
+`--silent` is `--verbosity silent` and `--debug` is `--verbosity debug`. Two flags that name
+different levels fail with `E_INVALID_OPTION`. Machine output is never filtered: the
+`--output json` frames, `ready.json` and `events.ndjson` are complete at every level.
+
+The level lives in one place, `verbosity()` in `messaging.ts`, which every program's copy
+reads from the environment (`EXTENSION_VERBOSITY`), so the CLI, the engine and a child process
+agree. A line states its severity by the sink it uses:
+
+| Sink | Level | Stream |
+| --- | --- | --- |
+| `humanLine()`, `infoLine()` | `info` | stdout |
+| `humanWarn()`, `warnLine()` | `warn` | stderr |
+| `humanError()`, `errorLine()` | `error` | stderr |
+| `humanLineAt('warn' or 'error', ...)` | the level given | stdout |
+| `errorLineAt('warn' or 'info', ...)` | the level given | stderr |
+| `fatalLine()` | every level | stderr |
+
+A build called with `silent: true` holds its stdout lines through
+`holdHumanLines()` and keeps its warnings and errors on stderr, as it did before the setting.
+
+Use `fatalLine()` only for the message of the failure the command exits on. Code that runs
+inside the user's extension (content scripts, the service worker, the DevTools companion) is
+not CLI output and keeps its own `console` calls.
 
 ## Frozen contracts
 

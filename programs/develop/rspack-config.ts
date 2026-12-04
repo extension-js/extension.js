@@ -34,7 +34,9 @@ import {
   debugLine,
   humanWarn,
   isDebug,
-  stripChannelPrefix
+  prints,
+  stripChannelPrefix,
+  warnLine
 } from './lib/messaging'
 import {
   installedPackageDir,
@@ -198,7 +200,7 @@ export default function webpackConfig(
       typeof devOptions.extensions !== 'undefined' &&
       companionUnpackedExtensionDirs.length === 0
     ) {
-      console.warn(messages.noCompanionExtensionsResolved())
+      warnLine(messages.noCompanionExtensionsResolved())
     }
   }
 
@@ -716,9 +718,11 @@ export default function webpackConfig(
     infrastructureLogging: {
       // Keep third-party/bundler/dev-server logs hidden by default
       // Only surface when explicitly requested for debugging
-      level:
-        String(devOptions.mode) === 'development' &&
-        String(process.env.EXTENSION_VERBOSE || '').trim() === '1'
+      level: !prints('error')
+        ? 'none'
+        : String(devOptions.mode) === 'development' &&
+            prints('info') &&
+            String(process.env.EXTENSION_VERBOSE || '').trim() === '1'
           ? 'info'
           : 'error',
       console: makeSanitizedConsole('Extension.js') as unknown as NonNullable<

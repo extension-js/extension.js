@@ -19,7 +19,7 @@ import {
 } from './extension-env-template'
 import {readManifest} from './manifest/source-manifest'
 import * as messages from './messages'
-import {CODES, humanLine} from './messaging'
+import {CODES, humanLine, humanLineAt} from './messaging'
 import {tsconfigCanIncludeFile} from './tsconfig-includes-file'
 import {getUserTypeScriptConfigFile} from './user-tsconfig'
 
@@ -111,7 +111,7 @@ export async function generateExtensionTypes(
         }`
       )
 
-      humanLine(messages.writingTypeDefinitionsError(writeErr))
+      humanLineAt('error', messages.writingTypeDefinitionsError(writeErr))
     }
   }
 }

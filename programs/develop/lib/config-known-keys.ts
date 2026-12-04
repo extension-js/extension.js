@@ -85,7 +85,8 @@ const COMMAND_KEYS: Record<keyof CommandBlocks, readonly string[]> = {
     'safariPackager',
     'startingUrl',
     'transpilePackages',
-    'usesNonExemptEncryption'
+    'usesNonExemptEncryption',
+    'verbosity'
   ]),
   build: keysOf<NonNullable<CommandBlocks['build']> & BuildOptions>()([
     'addonLint',
@@ -122,6 +123,7 @@ const COMMAND_KEYS: Record<keyof CommandBlocks, readonly string[]> = {
     'sourceMaps',
     'transpilePackages',
     'usesNonExemptEncryption',
+    'verbosity',
     'zip',
     'zipDir',
     'zipFilename',
@@ -163,7 +165,8 @@ const COMMAND_KEYS: Record<keyof CommandBlocks, readonly string[]> = {
     'profile',
     'publicHost',
     'startingUrl',
-    'transpilePackages'
+    'transpilePackages',
+    'verbosity'
   ]),
   preview: keysOf<NonNullable<CommandBlocks['preview']> & PreviewOptions>()([
     'allowControl',
@@ -201,7 +204,8 @@ const COMMAND_KEYS: Record<keyof CommandBlocks, readonly string[]> = {
     'profile',
     'publicHost',
     'startingUrl',
-    'transpilePackages'
+    'transpilePackages',
+    'verbosity'
   ])
 }
 

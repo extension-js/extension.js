@@ -8,7 +8,7 @@
 
 import {supportsColor} from 'pintor'
 import {scrubBrand} from './branding'
-import {isDebug, prefix} from './messaging'
+import {fatalLine, isDebug, prefix, prints} from './messaging'
 import {unwrapNamedCauses} from './named-cause'
 
 // eslint-disable-next-line no-control-regex
@@ -273,9 +273,12 @@ export function renderStatsBlocks(
 // counts them, so the reader must find each one below it.
 export function handleStatsErrors(stats: import('@rspack/core').Stats): void {
   try {
-    const str = renderStatsBlocks(stats, {errors: true, warnings: true})
+    const str = renderStatsBlocks(stats, {
+      errors: true,
+      warnings: prints('warn')
+    })
 
-    if (str) console.error(str)
+    if (str) fatalLine(str)
   } catch {
     // Ignore if stats.toString fails
   }

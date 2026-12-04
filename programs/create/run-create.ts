@@ -9,6 +9,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type {InstallRunner} from './lib/install-runner'
+import {leveledLogger} from './lib/leveled-logger'
 import * as messages from './lib/messages'
 import {CODES, card} from './lib/messaging'
 import {
@@ -67,10 +68,12 @@ export async function runCreate(
     template,
     install = false,
     git = true,
-    logger = console
+    logger: givenLogger = console
   }: CreateOptions,
   seams: CreateSeams = {}
 ): Promise<CreateResult> {
+  const logger = leveledLogger(givenLogger)
+
   if (!projectNameInput) {
     throw new utils.CreateError(messages.noProjectName(), CODES.E_ARGS)
   }

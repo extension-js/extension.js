@@ -208,6 +208,7 @@ exports[`extension message catalogs > matches the exported message surface 1`] =
     "commandArgSignature: function(1)",
     "commandDescriptions: object",
     "commandSpec: function(1)",
+    "conflictingVerbosityFlags: function(4)",
     "controlDisabledInSession: function(3)",
     "controlDisabledInSessionPlain: function(3)",
     "controlNeedsBrowser: function(1)",

@@ -10,7 +10,7 @@ import {readFileSync} from 'node:fs'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import * as messages from '../lib/messages'
-import {isDebug} from '../lib/messaging'
+import {isDebug, prints} from '../lib/messaging'
 import type {TemplateProvenance} from './import-external-template'
 
 // A scaffold drops this so the project records exactly which template corpus it
@@ -60,6 +60,8 @@ export async function writeTemplateProvenance(
     )
   } catch (error) {
     // Provenance is advisory: warn but never fail an otherwise-good scaffold.
-    logger.error(messages.writingTemplateProvenanceError(error))
+    if (prints('warn')) {
+      logger.error(messages.writingTemplateProvenanceError(error))
+    }
   }
 }

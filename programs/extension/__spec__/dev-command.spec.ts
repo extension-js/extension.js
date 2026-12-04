@@ -346,6 +346,7 @@ const FORWARDING: ForwardingRow[] = [
     options: {exitOnError: false}
   },
   {argv: ['--debug'], options: {}},
+  {argv: ['--verbosity', 'warn'], options: {}},
   {argv: ['--author'], options: {authorMode: true}},
   {argv: ['--author-mode'], options: {authorMode: true}},
   {argv: ['--allow-control'], options: {allowControl: true}},

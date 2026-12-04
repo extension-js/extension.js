@@ -46,6 +46,7 @@ type BrowserType = 'chrome' | 'edge' | 'firefox' | 'chromium' | 'brave' | 'opera
 ## extension/config-types#BuildCommandConfig
 interface BuildCommandConfig extends SafariConfig {
     browser?: BrowserType;
+    verbosity?: Verbosity;
     outDir?: string;
     polyfill?: boolean;
     zip?: boolean;
@@ -84,6 +85,7 @@ interface ConfigHookContext {
 ## extension/config-types#DevCommandConfig
 interface DevCommandConfig extends BrowserLaunchConfig, UnifiedLoggerConfig, SafariConfig {
     browser?: BrowserType;
+    verbosity?: Verbosity;
     profile?: string | false;
     chromiumBinary?: string;
     geckoBinary?: string;
@@ -165,6 +167,7 @@ interface SafariConfig {
 ## extension/config-types#ServeCommandConfig
 interface ServeCommandConfig extends BrowserLaunchConfig, UnifiedLoggerConfig {
     browser?: BrowserType;
+    verbosity?: Verbosity;
     profile?: string | false;
     chromiumBinary?: string;
     geckoBinary?: string;
@@ -202,7 +205,10 @@ interface UnifiedLoggerConfig {
     logColor?: boolean;
     logUrl?: string;
     logTab?: number | string;
-}"
+}
+
+## extension/config-types#Verbosity
+type Verbosity = 'silent' | 'error' | 'warn' | 'info' | 'debug';"
 `;
 
 exports[`the signatures of the CLI package, entry by entry > pins what ./browsers declares > ./browsers 1`] = `

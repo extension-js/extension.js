@@ -43,6 +43,7 @@ import {
   CODES,
   ENVELOPE,
   type ErrorCode,
+  fatalLine,
   stripChannelPrefix
 } from '../helpers/messaging'
 import {
@@ -75,6 +76,11 @@ import {
   validateVendors,
   vendors
 } from '../helpers/vendors'
+import {
+  applyVerbosity,
+  VERBOSITY_FLAG,
+  VERBOSITY_HELP
+} from '../helpers/verbosity'
 
 export type PreviewOptions = {
   browser?: Browser | 'all'
@@ -238,6 +244,8 @@ export function registerPreviewCommand(
         'deprecated alias for --debug'
       ).hideHelp()
     )
+    .option(VERBOSITY_FLAG, VERBOSITY_HELP)
+    .hook('preAction', applyVerbosity())
     .hook('preAction', refuseUnreadableOutput())
     .hook('preAction', refuseUnlistedChoices())
     .hook(
@@ -307,8 +315,7 @@ export function registerPreviewCommand(
               })
             )
           } else {
-            // eslint-disable-next-line no-console
-            console.error(messages.usageRefusal(message))
+            fatalLine(messages.usageRefusal(message))
           }
 
           await exitAfterDrain(1)
@@ -328,8 +335,7 @@ export function registerPreviewCommand(
             supportedBrowsers = supported
             if (asJson) return
 
-            // eslint-disable-next-line no-console
-            console.error(messages.unsupportedBrowserFlag(invalid, supported))
+            fatalLine(messages.unsupportedBrowserFlag(invalid, supported))
           },
           {allowEmulator: false, listSafari: false}
         )
@@ -363,7 +369,7 @@ export function registerPreviewCommand(
               })
             )
           } else {
-            console.error(messages.safariCommandNotSupported('preview'))
+            fatalLine(messages.safariCommandNotSupported('preview'))
           }
 
           await exitAfterDrain(1)
@@ -380,8 +386,7 @@ export function registerPreviewCommand(
               })
             )
           } else {
-            // eslint-disable-next-line no-console
-            console.error(messages.usageRefusal(binaryPick.refusal))
+            fatalLine(messages.usageRefusal(binaryPick.refusal))
           }
 
           await exitAfterDrain(1)
@@ -404,8 +409,7 @@ export function registerPreviewCommand(
               )
             )
           } else {
-            // eslint-disable-next-line no-console
-            console.error(refusal.stderr)
+            fatalLine(refusal.stderr)
           }
 
           await exitAfterDrain(1)

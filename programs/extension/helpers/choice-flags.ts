@@ -9,7 +9,7 @@
 import type {Command, Option} from 'commander'
 import {exitWithFailure} from './exit-after-drain'
 import * as messages from './messages'
-import {CODES, ENVELOPE} from './messaging'
+import {CODES, ENVELOPE, fatalLine} from './messaging'
 import {normalizeOutputFormat} from './output-flag'
 import type {reportCommandFailureNow} from './telemetry-cli'
 import {SUPPORTED_BROWSER_TARGETS, unsupportedBrowserMessage} from './vendors'
@@ -74,10 +74,7 @@ export function refuseUnlistedChoices({
           )
         )
       } else {
-        // eslint-disable-next-line no-console
-        console.error(
-          messages.usageRefusal(hint ? `${message}\n${hint}` : message)
-        )
+        fatalLine(messages.usageRefusal(hint ? `${message}\n${hint}` : message))
       }
 
       exitWithFailure(CODES.E_INVALID_OPTION, 1, reportFailure)
@@ -119,8 +116,7 @@ export function refuseUnknownListItems(
         )
       )
     } else {
-      // eslint-disable-next-line no-console
-      console.error(messages.usageRefusal(message))
+      fatalLine(messages.usageRefusal(message))
     }
 
     exitWithFailure(CODES.E_INVALID_OPTION, 1, reportFailure)
@@ -160,8 +156,7 @@ export function refuseUnknownSessionBrowser({
         )
       )
     } else {
-      // eslint-disable-next-line no-console
-      console.error(messages.unsupportedBrowserFlag(name, supported))
+      fatalLine(messages.unsupportedBrowserFlag(name, supported))
     }
 
     exitWithFailure(CODES.E_UNSUPPORTED_BROWSER, 1)

@@ -43,6 +43,8 @@ import {
   CODES,
   debugLine,
   type ErrorCode,
+  errorLine,
+  humanLineAt,
   humanWarn,
   isDebug,
   releaseCardKeysOf,
@@ -522,7 +524,7 @@ async function startDevSession(
       : {}),
     onReloadApplied: (kind, label) => stampReload?.(kind, label),
     onLateBootRegistration: (afterMs) =>
-      humanLine(messages.lateBootRegistration(afterMs)),
+      humanLineAt('warn', messages.lateBootRegistration(afterMs)),
     readLoadRefusal: () =>
       readExtensionLoadRefusal(packageJsonDir, browserName, sessionRunId)
   })
@@ -795,7 +797,7 @@ async function startDevSession(
   // Say so when the requested port was taken. Compare numerically: a CLI
   // --port arrives as a string, and '55835' !== 55835 misreported every run.
   if (messages.shouldWarnPortConflict(devOptions.port, port)) {
-    humanLine(messages.portInUse(Number(devOptions.port), port))
+    humanLineAt('warn', messages.portInUse(Number(devOptions.port), port))
   }
 
   const bindFailure = createBindFailureRelay()
@@ -818,9 +820,10 @@ async function startDevSession(
     emulatorFiles,
     socketPath,
     activeCompiler: () => activeCompiler,
-    onHostRefused: (host) => humanLine(messages.devServerHostRefused(host)),
+    onHostRefused: (host) =>
+      humanLineAt('warn', messages.devServerHostRefused(host)),
     onSiteRefused: (origin) =>
-      humanLine(messages.devServerOutsideRequestRefused(origin)),
+      humanLineAt('warn', messages.devServerOutsideRequestRefused(origin)),
     server: {
       type: reservedHttpServer({
         takeReservation: () => portManager.takeReservation(),
@@ -1011,7 +1014,7 @@ async function startDevSession(
       {
         timeoutMs: START_TIMEOUT_MS,
         onSlowStart: () =>
-          console.error(messages.devServerStartTimeout(START_TIMEOUT_MS)),
+          errorLine(messages.devServerStartTimeout(START_TIMEOUT_MS)),
         onFailure
       }
     )
@@ -1112,7 +1115,7 @@ async function startDevSession(
           watchBrowserExit()
         },
         onNotReopened: (outcome) =>
-          humanLine(messages.browserNotReopened(browserName, outcome))
+          humanLineAt('warn', messages.browserNotReopened(browserName, outcome))
       })
     : null
 

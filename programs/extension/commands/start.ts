@@ -44,7 +44,13 @@ import {
 import {LOG_CONTEXTS} from '../helpers/log-contexts'
 import * as messages from '../helpers/messages'
 import {commandDescriptions} from '../helpers/messages'
-import {CODES, ENVELOPE, type ErrorCode} from '../helpers/messaging'
+import {
+  CODES,
+  ENVELOPE,
+  type ErrorCode,
+  fatalLine,
+  warnLine
+} from '../helpers/messaging'
 import {
   BROWSER_LAUNCH_HELP_FOOTER,
   NO_OPEN_FLAG_DESCRIPTION,
@@ -81,6 +87,11 @@ import {
   validateVendors,
   vendors
 } from '../helpers/vendors'
+import {
+  applyVerbosity,
+  VERBOSITY_FLAG,
+  VERBOSITY_HELP
+} from '../helpers/verbosity'
 import {describeWaitError, framedWaitFailure, runWaitMode} from './dev-wait'
 
 export type StartOptions = {
@@ -280,6 +291,8 @@ export function registerStartCommand(
         'deprecated alias for --debug'
       ).hideHelp()
     )
+    .option(VERBOSITY_FLAG, VERBOSITY_HELP)
+    .hook('preAction', applyVerbosity({reportFailure}))
     .hook('preAction', refuseUnreadableOutput({reportFailure}))
     .hook('preAction', refuseUnlistedChoices({reportFailure}))
     .hook(
@@ -334,8 +347,7 @@ export function registerStartCommand(
         )
 
         if (cliVersion) {
-          // eslint-disable-next-line no-console
-          console.warn(
+          warnLine(
             messages.projectCliVersionMismatch(
               cliVersion.running,
               cliVersion.declared,
@@ -354,8 +366,7 @@ export function registerStartCommand(
           const message = messages.invalidWholeNumberFlag(...invalidNumber)
 
           if (!asJson) {
-            // eslint-disable-next-line no-console
-            console.error(messages.usageRefusal(message))
+            fatalLine(messages.usageRefusal(message))
           }
 
           failAndExit(asJson, 'usage', {
@@ -368,8 +379,7 @@ export function registerStartCommand(
           const message = messages.waitTimeoutWithoutWait()
 
           if (!asJson) {
-            // eslint-disable-next-line no-console
-            console.error(messages.usageRefusal(message))
+            fatalLine(messages.usageRefusal(message))
           }
 
           failAndExit(asJson, 'usage', {
@@ -394,8 +404,7 @@ export function registerStartCommand(
             supportedBrowsers = supported
             if (asJson) return
 
-            // eslint-disable-next-line no-console
-            console.error(messages.unsupportedBrowserFlag(invalid, supported))
+            fatalLine(messages.unsupportedBrowserFlag(invalid, supported))
           },
           {allowEmulator: false, listSafari: false}
         )
@@ -412,7 +421,7 @@ export function registerStartCommand(
 
         if (list.some(isSafariVendor)) {
           if (!asJson) {
-            console.error(messages.safariCommandNotSupported('start'))
+            fatalLine(messages.safariCommandNotSupported('start'))
           }
 
           // Not E_UNSUPPORTED_BROWSER: Safari is a supported browser, it is
@@ -425,8 +434,7 @@ export function registerStartCommand(
 
         if (binaryPick.refusal) {
           if (!asJson) {
-            // eslint-disable-next-line no-console
-            console.error(messages.usageRefusal(binaryPick.refusal))
+            fatalLine(messages.usageRefusal(binaryPick.refusal))
           }
 
           failAndExit(asJson, 'usage', {
@@ -440,8 +448,7 @@ export function registerStartCommand(
         if (missingFolder) {
           const refusal = missingProjectRefusal('start', missingFolder)
 
-          // eslint-disable-next-line no-console
-          if (!asJson) console.error(refusal.stderr)
+          if (!asJson) fatalLine(refusal.stderr)
 
           failAndExit(
             asJson,
@@ -460,8 +467,7 @@ export function registerStartCommand(
           // there would break the documented two-process pattern.
           if (process.env.EXTENSION_CLI_NO_BROWSER === '1') {
             if (!asJson) {
-              // eslint-disable-next-line no-console
-              console.error(messages.noBrowserWithWait('start'))
+              fatalLine(messages.noBrowserWithWait('start'))
             }
 
             failAndExit(asJson, 'usage', {
@@ -540,8 +546,7 @@ export function registerStartCommand(
         ) {
           const message = messages.controlNeedsBrowser('start')
 
-          // eslint-disable-next-line no-console
-          if (!asJson) console.error(messages.usageRefusal(message))
+          if (!asJson) fatalLine(messages.usageRefusal(message))
 
           failAndExit(asJson, 'usage', {
             code: CODES.E_INVALID_OPTION,

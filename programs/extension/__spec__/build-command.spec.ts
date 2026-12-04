@@ -265,6 +265,7 @@ const FORWARDING: ForwardingRow[] = [
   {argv: ['--output', 'json'], options: {}},
   {argv: ['--output', 'pretty'], options: {}},
   {argv: ['--debug'], options: {}},
+  {argv: ['--verbosity', 'warn'], options: {}},
   {argv: ['--author'], options: {}},
   {argv: ['--author-mode'], options: {}}
 ]

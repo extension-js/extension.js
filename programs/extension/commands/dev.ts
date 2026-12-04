@@ -55,7 +55,9 @@ import {
   CODES,
   ENVELOPE,
   type ErrorCode,
-  isMachineOutput
+  fatalLine,
+  isMachineOutput,
+  warnLine
 } from '../helpers/messaging'
 import {
   BROWSER_LAUNCH_HELP_FOOTER,
@@ -96,6 +98,11 @@ import {
   validateVendors,
   vendors
 } from '../helpers/vendors'
+import {
+  applyVerbosity,
+  VERBOSITY_FLAG,
+  VERBOSITY_HELP
+} from '../helpers/verbosity'
 import {describeWaitError, framedWaitFailure, runWaitMode} from './dev-wait'
 
 type EngineDevOptions = Parameters<DevelopModule['extensionDev']>[1]
@@ -377,6 +384,8 @@ export function registerDevCommand(
       '--parent-pid <pid>',
       'exit when the given process dies. For wrappers that spawn `extension dev`, so a leaked dev server can never outlive its owner'
     )
+    .option(VERBOSITY_FLAG, VERBOSITY_HELP)
+    .hook('preAction', applyVerbosity({reportFailure}))
     .hook('preAction', refuseUnreadableOutput({reportFailure}))
     .hook('preAction', refuseUnlistedChoices({reportFailure}))
     .hook(
@@ -436,8 +445,7 @@ export function registerDevCommand(
         )
 
         if (cliVersion) {
-          // eslint-disable-next-line no-console
-          console.warn(
+          warnLine(
             messages.projectCliVersionMismatch(
               cliVersion.running,
               cliVersion.declared,
@@ -457,8 +465,7 @@ export function registerDevCommand(
           const message = messages.invalidWholeNumberFlag(...invalidNumber)
 
           if (!asJson) {
-            // eslint-disable-next-line no-console
-            console.error(messages.usageRefusal(message))
+            fatalLine(messages.usageRefusal(message))
           }
 
           fail('usage', {code: CODES.E_INVALID_OPTION, message})
@@ -468,8 +475,7 @@ export function registerDevCommand(
           const message = messages.waitTimeoutWithoutWait()
 
           if (!asJson) {
-            // eslint-disable-next-line no-console
-            console.error(messages.usageRefusal(message))
+            fatalLine(messages.usageRefusal(message))
           }
 
           fail('usage', {code: CODES.E_INVALID_OPTION, message})
@@ -546,8 +552,7 @@ export function registerDevCommand(
             // Under --output json the frame is the whole answer.
             if (asJson) return
 
-            // eslint-disable-next-line no-console
-            console.error(messages.unsupportedBrowserFlag(invalid, supported))
+            fatalLine(messages.unsupportedBrowserFlag(invalid, supported))
           }
         )
 
@@ -563,8 +568,7 @@ export function registerDevCommand(
 
         if (binaryPick.refusal) {
           if (!asJson) {
-            // eslint-disable-next-line no-console
-            console.error(messages.usageRefusal(binaryPick.refusal))
+            fatalLine(messages.usageRefusal(binaryPick.refusal))
           }
 
           fail('usage', {
@@ -601,8 +605,7 @@ export function registerDevCommand(
 
         if (safariOnlyFlags.length > 0 && !list.some(isSafariVendor)) {
           if (!asJson) {
-            // eslint-disable-next-line no-console
-            console.error(messages.safariOnlyOption(safariOnlyFlags))
+            fatalLine(messages.safariOnlyOption(safariOnlyFlags))
           }
 
           fail('usage', {
@@ -618,8 +621,7 @@ export function registerDevCommand(
           const message = messages.invalidBundleId(devOptions.bundleId)
 
           if (!asJson) {
-            // eslint-disable-next-line no-console
-            console.error(messages.usageRefusal(message))
+            fatalLine(messages.usageRefusal(message))
           }
 
           fail('usage', {code: CODES.E_INVALID_OPTION, message})
@@ -630,8 +632,7 @@ export function registerDevCommand(
         if (missingFolder) {
           const refusal = missingProjectRefusal('dev', missingFolder)
 
-          // eslint-disable-next-line no-console
-          if (!asJson) console.error(refusal.stderr)
+          if (!asJson) fatalLine(refusal.stderr)
 
           failAndExit(
             asJson,
@@ -649,8 +650,7 @@ export function registerDevCommand(
 
           if (issue) {
             if (!asJson) {
-              // eslint-disable-next-line no-console
-              console.error(issue)
+              fatalLine(issue)
             }
 
             fail('failed', {
@@ -669,8 +669,7 @@ export function registerDevCommand(
           // there would break the documented two-process pattern.
           if (process.env.EXTENSION_CLI_NO_BROWSER === '1') {
             if (!asJson) {
-              // eslint-disable-next-line no-console
-              console.error(messages.noBrowserWithWait('dev'))
+              fatalLine(messages.noBrowserWithWait('dev'))
             }
 
             fail('usage', {

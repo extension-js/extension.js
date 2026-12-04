@@ -8,7 +8,7 @@
 
 import type {Compiler} from '@rspack/core'
 import {devAdditionsOf} from '../lib/dev-additions'
-import {humanLine} from '../lib/messaging'
+import {fatalLine, humanLine} from '../lib/messaging'
 import * as messages from './messages'
 
 export function setupCompilerLifecycleHooks(compiler: Compiler): void {
@@ -21,7 +21,7 @@ export function setupCompilerLifecycleHooks(compiler: Compiler): void {
   })
 
   compiler.hooks.failed.tap('extension.js:failed', (error: unknown) => {
-    console.error(messages.bundlerFatalError(error))
+    fatalLine(messages.bundlerFatalError(error))
   })
 }
 

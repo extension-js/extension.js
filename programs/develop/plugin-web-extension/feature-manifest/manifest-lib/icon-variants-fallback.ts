@@ -11,7 +11,7 @@ import {
   isGeckoBasedBrowser,
   isWebkitBasedBrowser
 } from '../../../lib/constants'
-import {humanLine} from '../../../lib/messaging'
+import {humanLineAt} from '../../../lib/messaging'
 import type {DevOptions, Manifest} from '../../../types'
 import * as messages from '../messages'
 
@@ -182,7 +182,7 @@ export function reportIconVariantsFallback(
   if (reported.has(line)) return
 
   reported.add(line)
-  humanLine(line)
+  humanLineAt('warn', line)
 }
 
 // Tests drive the reporter repeatedly, so they need the latch cleared.

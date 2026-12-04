@@ -11,7 +11,7 @@ import * as path from 'node:path'
 import {codedError} from './coded-error'
 import {resolveDevelopInstallRoot} from './develop-context'
 import * as messages from './messages'
-import {CODES, debugLine, humanLine, prefix} from './messaging'
+import {CODES, debugLine, humanLineAt, prefix} from './messaging'
 import type {
   OptionalDependencyContract,
   OptionalDependencyVerificationRule
@@ -493,7 +493,7 @@ function reportFallbackCopy(
   if (reportedFallbacks.has(line)) return
 
   reportedFallbacks.add(line)
-  humanLine(line)
+  humanLineAt('warn', line)
 }
 
 function loadResolvedOptionalModule<T>(

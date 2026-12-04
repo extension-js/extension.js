@@ -6,7 +6,7 @@
 // ╚═════╝ ╚══════╝  ╚═══╝        ╚══════╝╚══════╝╚═╝  ╚═╝  ╚═══╝  ╚══════╝╚═╝  ╚═╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
-import {humanLine} from '../lib/messaging'
+import {humanLine, humanLineAt} from '../lib/messaging'
 import * as messages from './messages'
 import {MAX_TIMER_MS, readTimerMs} from './start-bundler'
 
@@ -59,7 +59,7 @@ export function setupAutoExit(
 
   forceKillTimer = setTimeout(() => {
     try {
-      humanLine(messages.autoExitForceKill(forceKillMs))
+      humanLineAt('warn', messages.autoExitForceKill(forceKillMs))
     } catch {
       // Ignore
     }

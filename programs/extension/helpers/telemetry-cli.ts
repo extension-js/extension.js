@@ -16,7 +16,7 @@ import {resolveCommandFromArgv} from './cli-argv'
 import {getCliPackageJson} from './cli-package-json'
 import {readDependencyInstall} from './dependency-install-outcome'
 import {KNOWN_COMMANDS, type KnownCommand} from './known-commands'
-import {CODES} from './messaging'
+import {CODES, errorLineAt} from './messaging'
 import {
   createTelemetryKit,
   TELEMETRY_DOCS_URL,
@@ -372,7 +372,7 @@ export function createTelemetryCli(
     overrides.printNotice ??
     ((line: string) => {
       // eslint-disable-next-line no-console
-      console.error(line)
+      errorLineAt('info', line)
     })
   const host = overrides.host ?? processHost
 

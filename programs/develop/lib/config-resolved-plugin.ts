@@ -10,6 +10,7 @@ import {isDeepStrictEqual} from 'node:util'
 import type {Compiler, Configuration} from '@rspack/core'
 import type {ConfigHookContext, FileConfig} from '../types'
 import * as messages from './messages'
+import {warnLine} from './messaging'
 
 type Options = Record<string, unknown>
 
@@ -213,7 +214,7 @@ export class ConfigResolvedPlugin {
       }
 
       if (ignored.length > 0) {
-        console.warn(messages.configResolvedChangeIgnored(ignored))
+        warnLine(messages.configResolvedChangeIgnored(ignored))
       }
 
       const minimizers = optimization().minimize ? optimization().minimizer : []

@@ -286,6 +286,9 @@ export type SafariPackagerFn = (
   // biome-ignore lint/suspicious/noConfusingVoidType: a packager that returns nothing must still fit this published type
 ) => Promise<SafariPackageSummary | void>
 
+/** How much a command prints. `info` is the default. */
+type Verbosity = 'silent' | 'error' | 'warn' | 'info' | 'debug'
+
 /** The command a run is recorded under in `ready.json` and `events.ndjson`. */
 export type SessionCommand = 'dev' | 'start' | 'preview' | 'build'
 
@@ -764,6 +767,7 @@ export interface FileConfig {
       > & {
         // Optional like every key here: the target can come from the flag.
         browser?: BrowserType
+        verbosity?: Verbosity
         browserFlags?: string[]
         excludeBrowserFlags?: string[]
         preferences?: Record<string, unknown>
@@ -798,6 +802,7 @@ export interface FileConfig {
       | 'logTab'
     > & {
       browser?: BrowserType
+      verbosity?: Verbosity
       browserFlags?: string[]
       excludeBrowserFlags?: string[]
       preferences?: Record<string, unknown>
@@ -831,6 +836,7 @@ export interface FileConfig {
       | 'logTab'
     > & {
       browser?: BrowserType
+      verbosity?: Verbosity
       browserFlags?: string[]
       excludeBrowserFlags?: string[]
       preferences?: Record<string, unknown>
@@ -869,6 +875,7 @@ export interface FileConfig {
       | 'forceRegenerate'
     > & {
       browser?: BrowserType
+      verbosity?: Verbosity
       extensions?: CompanionExtensionsConfig
       transpilePackages?: string[]
       define?: Record<string, unknown>

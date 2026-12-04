@@ -7,7 +7,7 @@
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
 import {Compilation, type Compiler, WebpackError} from '@rspack/core'
-import {debugLine, humanLine, isDebug} from '../../../lib/messaging'
+import {debugLine, humanLineAt, isDebug} from '../../../lib/messaging'
 import {findLegacyManifestPathHits} from '../manifest-lib/legacy-paths'
 import {getOriginalManifest} from '../manifest-lib/manifest'
 import * as messages from '../messages'
@@ -57,7 +57,7 @@ export class ManifestLegacyWarnings {
               )
               // Human line at emit time; stats/json keep the record and the
               // stats render skips ManifestLegacyWarning to avoid a double print.
-              humanLine(message)
+              humanLineAt('warn', message)
               const warn = new WebpackError(message) as Error & {
                 file?: string
                 name?: string

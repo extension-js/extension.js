@@ -10,6 +10,7 @@ import {readFileSync} from 'node:fs'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import {readTemplatePackageJson} from '../lib/find-manifest-json'
+import {logWarning} from '../lib/leveled-logger'
 import * as messages from '../lib/messages'
 import {CODES, isDebug} from '../lib/messaging'
 import {
@@ -288,7 +289,8 @@ export async function overridePackageJson(
   // The field is left out only when no version could be learned, and the
   // file that lacks it is on disk by now, so this is where the create says so.
   if (declaration.undeclared && packageManager !== 'deno') {
-    logger.log(
+    logWarning(
+      logger,
       messages.packageManagerUndeclared(packageManager, declaration.undeclared)
     )
   }

@@ -19,7 +19,14 @@ import {
 import {findExtensionDevelopRoot} from './develop-context'
 import {classifyInstallFailure} from './install-registry-failure'
 import * as messages from './messages'
-import {CODES, isDebug, isMachineOutput} from './messaging'
+import {
+  CODES,
+  fatalLine,
+  isDebug,
+  isMachineOutput,
+  prints,
+  warnLine
+} from './messaging'
 import {
   buildExecEnv,
   buildInstallCommand,
@@ -38,6 +45,9 @@ import {readProjectDependencies} from './project-manifest'
 // Under machine output stdout carries only the envelope, so the manager's
 // progress follows the install notices to stderr.
 function projectInstallTee() {
+  // The manager's live output is progress, so it goes with the info lines.
+  if (!prints('info')) return {stdout: discard(), stderr: discard()}
+
   return {
     stdout: isMachineOutput() ? process.stderr : process.stdout,
     stderr: process.stderr
@@ -134,7 +144,7 @@ async function installWithRegistryRetry(
 
       const delayMs = delays[attempt - 1]
 
-      console.warn(
+      warnLine(
         messages.projectInstallRetry(failure, delayMs, attempt + 1, attempts)
       )
 
@@ -196,11 +206,11 @@ export async function ensureUserProjectDependencies(
   ])
 
   if (suppression.args.length || Object.keys(suppression.env).length) {
-    console.warn(messages.projectInstallScriptsDisabled(pm.name))
+    warnLine(messages.projectInstallScriptsDisabled(pm.name))
   }
 
   if (target.cwd !== packageJsonDir) {
-    console.warn(messages.projectInstallInWorkspaceRoot(target.cwd, pm.name))
+    warnLine(messages.projectInstallInWorkspaceRoot(target.cwd, pm.name))
   }
 
   await installWithRegistryRetry(
@@ -321,7 +331,7 @@ export async function ensureDevelopArtifacts(
   }
 
   if (isAuthor) {
-    console.warn(
+    warnLine(
       messages.authorInstallNotice(
         'extension-develop build artifacts (dist missing)'
       )
@@ -342,7 +352,7 @@ export async function ensureDevelopArtifacts(
     const output = (error as InstallCommandError)?.output
 
     if (!isAuthor && output?.trim()) {
-      console.error(messages.developCompileOutput(output))
+      fatalLine(messages.developCompileOutput(output))
     }
 
     throw codedError(

@@ -11,7 +11,7 @@ import * as path from 'node:path'
 import {codedError} from './coded-error'
 import {readManifest} from './manifest/source-manifest'
 import * as messages from './messages'
-import {CODES, humanLine, isDebug} from './messaging'
+import {CODES, humanLine, humanLineAt, isDebug} from './messaging'
 import {
   findNearestPackageJsonSync,
   refuseNonFilePackageJson,
@@ -509,7 +509,10 @@ export async function getProjectPath(
 
     if (url.protocol.startsWith('http')) {
       if (pasted.repaired) {
-        humanLine(messages.removedWhitespaceFromUrl(source.split('?')[0]))
+        humanLineAt(
+          'warn',
+          messages.removedWhitespaceFromUrl(source.split('?')[0])
+        )
       }
 
       const pathname = url.pathname.toLowerCase()

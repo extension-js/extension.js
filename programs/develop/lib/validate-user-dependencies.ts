@@ -12,7 +12,7 @@ import programPackageJson from '../package.json'
 import {recordCodedWarning} from './coded-warnings'
 import {findConfigFile} from './config-loader'
 import * as messages from './messages'
-import {CODES, debugLine, isDebug} from './messaging'
+import {CODES, debugLine, isDebug, warnLine} from './messaging'
 import {readProjectDependencies} from './project-manifest'
 
 function isReferencedAsModuleSpecifier(
@@ -92,6 +92,5 @@ function warnOnce(message: string) {
   if (warned.has(message)) return
 
   warned.add(message)
-  // eslint-disable-next-line no-console
-  console.warn(message)
+  warnLine(message)
 }

@@ -6,7 +6,12 @@
 // ╚═════╝ ╚══════╝  ╚═══╝  ╚══════╝╚══════╝ ╚═════╝ ╚═╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
-import {CODES, prefix as channelPrefix, type ErrorCode} from './messaging'
+import {
+  CODES,
+  prefix as channelPrefix,
+  type ErrorCode,
+  errorLineAt
+} from './messaging'
 
 export type WarningCode = Extract<ErrorCode, `W_${string}`>
 
@@ -292,7 +297,7 @@ export function codeForSeverity(
 
   if (process.env.EXTENSION_AUTHOR_MODE === 'true' && !toldGaps.has(gap)) {
     toldGaps.add(gap)
-    console.error(`${channelPrefix('warn')} ${gap}.`)
+    errorLineAt('warn', `${channelPrefix('warn')} ${gap}.`)
   }
 
   return undefined

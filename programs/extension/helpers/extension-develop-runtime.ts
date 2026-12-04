@@ -12,7 +12,7 @@ import path from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {getCliPackageJson} from './cli-package-json'
 import * as messages from './messages'
-import {CODES} from './messaging'
+import {CODES, warnLine} from './messaging'
 
 const require = createRequire(import.meta.url)
 
@@ -142,8 +142,7 @@ function warnDevelopRootIgnored(envRoot: string): void {
   if (ignoredDevelopRoots.has(envRoot)) return
 
   ignoredDevelopRoots.add(envRoot)
-  // eslint-disable-next-line no-console
-  console.warn(messages.developRootIgnored(envRoot))
+  warnLine(messages.developRootIgnored(envRoot))
 }
 
 function resolvePreferredDevelopRoot(startDir: string): {
@@ -297,8 +296,7 @@ function judgeDevelopVersion(root: string, startDir: string): Error | null {
   const found = engineVersion || 'unknown'
 
   if (isLocalDevelopRoot(root, startDir)) {
-    // eslint-disable-next-line no-console
-    console.warn(messages.localDevelopVersionDiffers(cliVersion, found, root))
+    warnLine(messages.localDevelopVersionDiffers(cliVersion, found, root))
 
     return null
   }

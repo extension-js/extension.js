@@ -6,7 +6,7 @@
 // ╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝╚═╝     ╚══════╝╚══════╝   ╚═╝
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
-import {humanLine} from '../../../lib/messaging'
+import {humanLineAt} from '../../../lib/messaging'
 import type {DevOptions, Manifest} from '../../../types'
 import * as messages from '../messages'
 
@@ -47,7 +47,7 @@ export function reportEdgeEmbeddedOptions(
   if (!edgeEmbedsOptionsPage(manifest, browser)) return
 
   reportedBrowsers.add(target)
-  humanLine(messages.edgeEmbeddedOptionsDialog())
+  humanLineAt('warn', messages.edgeEmbeddedOptionsDialog())
 }
 
 // Tests drive the reporter repeatedly, so they need the latch cleared.

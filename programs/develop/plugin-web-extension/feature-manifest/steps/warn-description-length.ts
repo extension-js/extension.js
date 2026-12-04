@@ -12,7 +12,7 @@ import {
   isGeckoBasedBrowser,
   isWebkitBasedBrowser
 } from '../../../lib/constants'
-import {humanLine} from '../../../lib/messaging'
+import {humanLineAt} from '../../../lib/messaging'
 import {parseJsonSafe} from '../../../lib/parse-json-safe'
 import type {DevOptions} from '../../../types'
 import {readManifestAssetText} from '../manifest-lib/manifest'
@@ -150,7 +150,7 @@ export class WarnDescriptionLength {
                     hit.rule.store
                   )
 
-            humanLine(message)
+            humanLineAt('warn', message)
             const warn = new WebpackError(message) as Error & {
               file?: string
               name?: string
