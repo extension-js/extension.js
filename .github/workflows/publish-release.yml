@@ -42,6 +42,8 @@ jobs:
   # A stable release ships only what a canary of the same commit already
   # proved on the public corpus and the templates, so the gates first need
   # that canary on npm. When there is none, this job cuts it and waits.
+  # When a canary run of this commit already read both green after its
+  # publish, Safari included, that reading stands and the gates do not repeat.
   corpus-target:
     if: ${{ inputs.channel == 'stable' }}
     runs-on: ubuntu-latest
@@ -53,6 +55,8 @@ jobs:
     outputs:
       canary: ${{ steps.find.outputs.canary }}
       resume: ${{ steps.find.outputs.resume }}
+      proved: ${{ steps.find.outputs.proved }}
+      proof: ${{ steps.find.outputs.proof }}
     steps:
       - name: Find the canary built from this commit
         id: find
@@ -82,7 +86,37 @@ jobs:
               process.stdout.write(built.at(-1) || '')
             "
           }
+          # A run proves the commit when its publish, every corpus job and every
+          # templates job after it ended green, with the gate, Safari and the
+          # templates verdict among them. Only a canary run reads Safari there.
+          proves_release() {
+            node -e '
+              const jobs = require("fs").readFileSync(0, "utf8").split("\n").filter(Boolean).map((line) => {
+                const [conclusion, ...name] = line.split("\t")
+                return {conclusion, name: name.join("\t")}
+              })
+              const green = (prefix, needed) => {
+                const own = jobs.filter((job) => job.name.startsWith(prefix))
+                return own.length > 0 &&
+                  own.every((job) => job.conclusion === "success" || job.conclusion === "skipped") &&
+                  needed.every((name) => own.some((job) => job.conclusion === "success" && job.name === prefix + name))
+              }
+              const proved = jobs.some((job) => job.name === "publish" && job.conclusion === "success") &&
+                green("corpus-published / ", ["gate", "safari"]) &&
+                green("templates-published / ", ["CI passed"])
+              process.exit(proved ? 0 : 1)
+            '
+          }
           CANARY=$(find_canary)
+          PROOF=""
+          if [ -n "$CANARY" ]; then
+            for RUN in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow publish-release.yml --event workflow_dispatch --commit "$GITHUB_SHA" --status success --json databaseId --jq '.[].databaseId' || true); do
+              if gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN}/jobs?per_page=100" --paginate --jq '.jobs[] | "\(.conclusion)\t\(.name)"' | proves_release; then
+                PROOF="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${RUN}"
+                break
+              fi
+            done
+          fi
           if [ -z "$CANARY" ]; then
             echo "No canary of commit ${SHA} is on npm, so this run cuts one and waits for it."
             STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -118,11 +152,17 @@ jobs:
             fi
           fi
           echo "canary=$CANARY" >> "$GITHUB_OUTPUT"
-          echo "The gates run against extension@${CANARY}."
+          if [ -n "$PROOF" ]; then
+            echo "proved=true" >> "$GITHUB_OUTPUT"
+            echo "proof=$PROOF" >> "$GITHUB_OUTPUT"
+            echo "extension@${CANARY} already read the corpus and the templates green, so the gates do not run again: ${PROOF}"
+          else
+            echo "The gates run against extension@${CANARY}."
+          fi
 
   corpus-gate:
     needs: corpus-target
-    if: ${{ needs.corpus-target.outputs.canary != '' }}
+    if: ${{ needs.corpus-target.outputs.canary != '' && needs.corpus-target.outputs.proved != 'true' }}
     permissions:
       contents: read
     uses: extension-js/corpus/.github/workflows/corpus-gate.yml@99ae2b1734b60f9c732f57f45d20688679eda3c4 # main, 2026-11-19
@@ -135,7 +175,7 @@ jobs:
   # with the same canary the corpus gate reads.
   templates-gate:
     needs: corpus-target
-    if: ${{ needs.corpus-target.outputs.canary != '' }}
+    if: ${{ needs.corpus-target.outputs.canary != '' && needs.corpus-target.outputs.proved != 'true' }}
     permissions:
       contents: read
     uses: extension-js/templates/.github/workflows/ci.yml@1f6a60032c09d941c3926c65bbd601813ecc0ada # main, 2026-12-03
@@ -145,12 +185,14 @@ jobs:
 
   publish:
     needs: [corpus-target, corpus-gate, templates-gate]
-    # Canary and next publish with no gate. Stable needs both gates green, or
-    # a run that resumes a release the gates already let through.
+    # Canary and next publish with no gate. Stable needs both gates green, a
+    # canary run of the commit that already read both green, or a run that
+    # resumes a release the gates already let through.
     if: >-
       ${{ always() && (inputs.channel != 'stable' ||
       (needs.corpus-target.result == 'success' &&
       ((needs.corpus-gate.result == 'success' && needs.templates-gate.result == 'success') ||
+      needs.corpus-target.outputs.proved == 'true' ||
       needs.corpus-target.outputs.resume == 'true'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -389,6 +431,7 @@ jobs:
           CORPUS_RESULT: ${{ needs.corpus-gate.result }}
           TEMPLATES_RESULT: ${{ needs.templates-gate.result }}
           CORPUS_SKIPPED: ${{ inputs.skip_corpus_gate }}
+          CORPUS_PROOF: ${{ needs.corpus-target.outputs.proof }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail

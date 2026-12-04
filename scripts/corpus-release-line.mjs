@@ -14,13 +14,14 @@ export function corpusReleaseLine(env) {
   if (env.CHANNEL !== 'stable') return ''
 
   const canary = (env.CORPUS_CANARY || '').trim()
+  // A canary run of the same commit that already read both green.
+  const proof = (env.CORPUS_PROOF || '').trim()
+  const gated =
+    env.CORPUS_RESULT === 'success' && env.TEMPLATES_RESULT === 'success'
 
-  if (
-    env.CORPUS_RESULT === 'success' &&
-    env.TEMPLATES_RESULT === 'success' &&
-    canary
-  ) {
-    const run = env.RUN_URL ? ` ([run](${env.RUN_URL}))` : ''
+  if (canary && (gated || proof)) {
+    const url = proof || env.RUN_URL
+    const run = url ? ` ([run](${url}))` : ''
 
     return `Tested before publishing on Chrome, Firefox, Edge and Safari: this build compiled every buildable sample of [extension-js/corpus](https://github.com/extension-js/corpus) and passed the [extension-js/templates](https://github.com/extension-js/templates) suite${run}.`
   }

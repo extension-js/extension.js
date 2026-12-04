@@ -247,6 +247,19 @@ test('writes the corpus line into the notes of a gated stable release only', () 
     ''
   )
 
+  // A stable that stood on its canary's readings links that canary's run.
+  assert.match(
+    corpusReleaseLine({
+      CHANNEL: 'stable',
+      CORPUS_CANARY: '4.1.40-canary.458.001a6a0',
+      CORPUS_RESULT: 'skipped',
+      TEMPLATES_RESULT: 'skipped',
+      CORPUS_PROOF: 'https://github.com/o/r/actions/runs/9',
+      RUN_URL: 'https://github.com/o/r/actions/runs/1'
+    }),
+    /^Tested before publishing .*\(\[run\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/9\)\)\.$/
+  )
+
   assert.equal(corpusReleaseLine({...stable, CHANNEL: 'next'}), '')
   assert.equal(corpusReleaseLine({...stable, CORPUS_RESULT: 'failure'}), '')
   assert.equal(corpusReleaseLine({...stable, TEMPLATES_RESULT: 'failure'}), '')
