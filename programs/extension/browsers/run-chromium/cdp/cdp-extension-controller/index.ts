@@ -93,6 +93,9 @@ function readTextFileCached(filePath: string): string {
 const GUEST_LOOK_STEPS = 30
 const GUEST_LOOK_STEP_MS = 200
 
+// The page a browser opens by itself when the launch names no URL.
+const BROWSER_NEW_TAB_PAGE = /^chrome:\/\/(?:newtab|new-tab-page)\/?$/
+
 export class CDPExtensionController {
   private readonly outPath: string
   private readonly browser: string
@@ -426,6 +429,44 @@ export class CDPExtensionController {
     }
 
     return replaced
+  }
+
+  // Chromium pins its launch warning bars to the tab it opened with. With no
+  // starting page that tab stays, so a fresh new tab takes its place.
+  async replaceLaunchNewTab(): Promise<'replaced' | 'kept' | 'unavailable'> {
+    if (!this.cdp) return 'unavailable'
+
+    const targets = await this.cdp.getTargets()
+    const launchTabs = targets.filter(
+      (target) =>
+        target?.type === 'page' &&
+        BROWSER_NEW_TAB_PAGE.test(String(target?.url || ''))
+    )
+
+    if (launchTabs.length === 0) return 'kept'
+
+    // The replacement comes first: a window closes with its last tab.
+    const created = (await this.cdp.sendCommand('Target.createTarget', {
+      url: 'chrome://newtab/'
+    })) as {targetId?: string} | undefined
+
+    if (!created?.targetId) return 'kept'
+
+    try {
+      for (const target of launchTabs) {
+        await this.cdp.sendCommand('Target.closeTarget', {
+          targetId: target.targetId
+        })
+      }
+
+      await this.cdp.sendCommand('Target.activateTarget', {
+        targetId: created.targetId
+      })
+    } catch {
+      // The fresh tab is open either way.
+    }
+
+    return 'replaced'
   }
 
   // The devtools companion opens its welcome page on a first run, and the

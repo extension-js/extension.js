@@ -19,6 +19,7 @@ const loadCompanionsSpy = vi.fn(async (_paths: string[]) => [])
 const ensurePageTargetSpy = vi.fn(async (_url: string) => 'created' as string)
 const openStartingUrlSpy = vi.fn(async (_url: string) => 'navigated')
 const debugPortOwnerSpy = vi.fn(async () => 'this-browser' as string)
+const replaceLaunchNewTabSpy = vi.fn(async () => 'replaced')
 
 vi.mock('../../run-chromium/cdp/cdp-extension-controller', async () => {
   const actual = (await vi.importActual(
@@ -39,6 +40,7 @@ vi.mock('../../run-chromium/cdp/cdp-extension-controller', async () => {
     ensurePageTarget = ensurePageTargetSpy
     openStartingUrl = openStartingUrlSpy
     debugPortOwner = debugPortOwnerSpy
+    replaceLaunchNewTab = replaceLaunchNewTabSpy
   }
 
   return {
@@ -147,6 +149,7 @@ describe('setupCdpAfterLaunch', () => {
     ensurePageTargetSpy.mockClear()
     openStartingUrlSpy.mockClear()
     debugPortOwnerSpy.mockClear()
+    replaceLaunchNewTabSpy.mockClear()
     vi.mocked(banner.printDevBannerOnce).mockClear()
     vi.mocked(banner.printProdBannerOnce).mockClear()
   })
@@ -653,6 +656,79 @@ describe('setupCdpAfterLaunch', () => {
     expect(openTabSpy).not.toHaveBeenCalled()
   })
 
+  describe('the warning bar stable Chrome pins to its launch tab', () => {
+    const STABLE_CHROME =
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+    const CLEAR_WEBDRIVER = '--disable-blink-features=AutomationControlled'
+
+    async function launch(
+      fields: Partial<ChromiumPluginRuntime>,
+      flags: string[] = [CLEAR_WEBDRIVER]
+    ) {
+      const extDir = makeExtensionDir({manifest_version: 3, name: 'Plain'})
+
+      await setupCdpAfterLaunch(
+        {options: {mode: 'development', output: {path: extDir}}},
+        runtime({browser: 'chrome', port: 9333, instanceId: 'i', ...fields}),
+        [
+          `--load-extension=${extDir}`,
+          '--remote-debugging-port=9333',
+          `--user-data-dir=${PROFILE}`,
+          ...flags
+        ]
+      )
+    }
+
+    it('is cleared by replacing the launch tab when no starting page does', async () => {
+      await launch({binaryPath: STABLE_CHROME})
+
+      expect(replaceLaunchNewTabSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('is cleared under --no-open too, where no starting page opens', async () => {
+      await launch({
+        binaryPath: STABLE_CHROME,
+        noOpen: true,
+        startingUrl: 'https://example.com/'
+      })
+
+      expect(replaceLaunchNewTabSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('is left to the starting page, which already replaces the launch tab', async () => {
+      await launch({
+        binaryPath: STABLE_CHROME,
+        startingUrl: 'https://example.com/'
+      })
+
+      expect(replaceLaunchNewTabSpy).not.toHaveBeenCalled()
+    })
+
+    it('never shows headless or without the override, so the tab stays', async () => {
+      await launch({binaryPath: STABLE_CHROME}, [
+        CLEAR_WEBDRIVER,
+        '--headless=new'
+      ])
+
+      await launch({binaryPath: STABLE_CHROME}, [])
+
+      expect(replaceLaunchNewTabSpy).not.toHaveBeenCalled()
+    })
+
+    it('leaves the launch tab of every other Chromium browser alone', async () => {
+      for (const binaryPath of [
+        '/cache/chrome/mac_arm-158.0.8127.88/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
+        '/Applications/Chromium.app/Contents/MacOS/Chromium',
+        '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+        undefined
+      ]) {
+        await launch({binaryPath})
+      }
+
+      expect(replaceLaunchNewTabSpy).not.toHaveBeenCalled()
+    })
+  })
+
   // The launch tab opens on about:blank, so the starting page loads only
   // once the extension is installed and its document_start scripts apply.
   it('opens the starting url only after the guest is loaded', async () => {
@@ -885,6 +961,8 @@ describe('setupCdpAfterLaunch', () => {
     expect(typeof mocked.ensureStartupNewTab).toBe('function')
     expect(typeof real?.prototype?.debugPortOwner).toBe('function')
     expect(typeof mocked.debugPortOwner).toBe('function')
+    expect(typeof real?.prototype?.replaceLaunchNewTab).toBe('function')
+    expect(typeof mocked.replaceLaunchNewTab).toBe('function')
   })
 
   it('gives a headless session a page target, on the companion welcome page', async () => {

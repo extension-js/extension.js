@@ -30,6 +30,7 @@ import {resolvePortForInstance} from '../../browsers-lib/instance-registry'
 import {repeatsManifestV2Refusal} from '../../browsers-lib/manifest-refusal'
 import * as messages from '../../browsers-lib/messages'
 import {manifestDeclaresNewtabOverride} from '../../browsers-lib/newtab-override'
+import {looksOfficialChromeBinaryPath} from '../../browsers-lib/official-chrome'
 import {
   clearReadyCdpPort,
   describeLaunchFailure,
@@ -178,6 +179,24 @@ async function openStartingUrlAfterLoad(
 
   // Not awaited: the launch is done, and the watch ends by itself.
   void hold.pageOpened().catch(() => {})
+}
+
+function launchTabKeepsWarningBar(
+  plugin: ChromiumPluginRuntime,
+  chromiumArgs: string[]
+): boolean {
+  if (resolveStartingUrl(plugin)) return false
+  if (launchIsHeadless(chromiumArgs)) return false
+
+  if (!looksOfficialChromeBinaryPath(String(plugin.binaryPath || ''))) {
+    return false
+  }
+
+  return chromiumArgs.some(
+    (flag) =>
+      flag.startsWith('--disable-blink-features=') &&
+      flag.includes('AutomationControlled')
+  )
 }
 
 // The record names the port only once the browser on the pipe is seen
@@ -695,6 +714,16 @@ export async function setupCdpAfterLaunch(
     }
   } catch {
     // Ignore
+  }
+
+  // Branded Chrome answers the navigator.webdriver override with a warning
+  // bar on the tab it launched with, which only a starting page replaces.
+  try {
+    if (launchTabKeepsWarningBar(plugin, chromiumArgs)) {
+      await cdpExtensionController.replaceLaunchNewTab()
+    }
+  } catch {
+    // best-effort only, the bar stays and the session still works
   }
 
   plugin.cdpController = cdpExtensionController
