@@ -190,6 +190,11 @@ exports[`programAIHelp > matches the published AI-help JSON contract shape 1`] =
       "summary": "Print the engine version, contract versions, and json-capable commands",
       "supportsSourceInspection": false,
     },
+    {
+      "name": "docs",
+      "summary": "Save the Extension.js docs into the project for a coding agent to read",
+      "supportsSourceInspection": false,
+    },
   ],
   "examples": [
     "extension --ai-help",

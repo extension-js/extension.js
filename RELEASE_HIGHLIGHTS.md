@@ -36,12 +36,6 @@
 
   ## Also
 
-- A `.svelte` or `.vue` file in a project without `svelte` or `vue` fails the build with "The svelte package isn't installed" and the command to install it, where it failed with "JavaScript parse error: Unexpected token '<'".
-- `--verbosity <silent|error|warn|info|debug>` on every command that prints chooses how much it prints, and `verbosity` in `extension.config.js` sets the default.
-- On Linux with no display, a headed launch ends with `E_NO_DISPLAY` and how to continue, where the browser crashed. `extension dev` keeps its server running.
-- A Snap Firefox or Chromium loads the extension when the CLI runs through `npx`, and a project in `/tmp` or a hidden folder is refused with one message that names the cause.
-- Stable Google Chrome launched through `--chromium-binary` opens the welcome page and loads the developer tools companion, like the managed browser.
-- A Safari conversion that fails with "Error opening project" is retried once.
   - `build --zip` no longer packages the previous build after compile errors.
 
   ## Upgrade notes
@@ -73,6 +67,13 @@
 - A Safari build keeps a page that a script opens when the manifest key that named it is one Safari drops.
 - The welcome page updates when your extension is reloaded, turned on or off, or removed.
 - A failed build prints a loader's report without the loader's file path and without a second "Warning" or "Error" label.
+- A `.svelte` or `.vue` file in a project without `svelte` or `vue` fails the build with "The svelte package isn't installed" and the command to install it, where it failed with "JavaScript parse error: Unexpected token '<'".
+- `--verbosity <silent|error|warn|info|debug>` on every command that prints chooses how much it prints, and `verbosity` in `extension.config.js` sets the default.
+- On Linux with no display, a headed launch ends with `E_NO_DISPLAY` and how to continue, where the browser crashed. `extension dev` keeps its server running.
+- A Snap Firefox or Chromium loads the extension when the CLI runs through `npx`, and a project in `/tmp` or a hidden folder is refused with one message that names the cause.
+- Stable Google Chrome launched through `--chromium-binary` opens the welcome page and loads the developer tools companion, like the managed browser.
+- A Safari conversion that fails with "Error opening project" is retried once.
+- `extension docs` saves the Extension.js docs into the project, with an index and a section in `AGENTS.md` that points a coding agent at them. A second run on the same version needs no network.
 
 ## Upgrade notes
 

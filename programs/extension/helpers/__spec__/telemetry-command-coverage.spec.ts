@@ -5,6 +5,7 @@ import {registerBuildCommand} from '../../commands/build'
 import {registerCapabilitiesCommand} from '../../commands/capabilities'
 import {registerCreateCommand} from '../../commands/create'
 import {registerDevCommand} from '../../commands/dev'
+import {registerDocsCommand} from '../../commands/docs'
 import {registerDoctorCommand} from '../../commands/doctor'
 import {registerInstallCommand} from '../../commands/install'
 import {registerLogsCommand} from '../../commands/logs'
@@ -40,6 +41,7 @@ function registeredCommands(): string[] {
     registerInstallCommand,
     registerTelemetryCommand,
     registerDoctorCommand,
+    registerDocsCommand,
     registerCapabilitiesCommand
   ]) {
     register(program)

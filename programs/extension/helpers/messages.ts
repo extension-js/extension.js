@@ -291,6 +291,13 @@ const COMMAND_TABLE = [
     description:
       'Print the engine version, contract versions, and json-capable commands',
     supportsSourceInspection: false
+  },
+  {
+    name: 'docs',
+    positionals: [{name: 'project-path', required: false}],
+    description:
+      'Save the Extension.js docs into the project for a coding agent to read',
+    supportsSourceInspection: false
   }
 ] as const satisfies readonly CommandTableEntry[]
 

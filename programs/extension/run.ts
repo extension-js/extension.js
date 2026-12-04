@@ -12,6 +12,7 @@ import {registerBuildCommand} from './commands/build'
 import {registerCapabilitiesCommand} from './commands/capabilities'
 import {registerCreateCommand} from './commands/create'
 import {registerDevCommand} from './commands/dev'
+import {registerDocsCommand} from './commands/docs'
 import {registerDoctorCommand} from './commands/doctor'
 import {registerInstallCommand} from './commands/install'
 import {registerLogsCommand} from './commands/logs'
@@ -357,6 +358,7 @@ async function runUntilEnd(argv: string[], deps: RunDeps): Promise<number> {
   registerInstallCommand(extensionJs)
   registerTelemetryCommand(extensionJs)
   registerDoctorCommand(extensionJs)
+  registerDocsCommand(extensionJs)
   registerCapabilitiesCommand(extensionJs)
   valuedLongFlags = collectValuedLongFlags(extensionJs)
   resolveInvokedCommand(argv, valuedLongFlags)

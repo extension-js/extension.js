@@ -5,6 +5,7 @@ import {registerBuildCommand} from '../commands/build'
 import {registerCapabilitiesCommand} from '../commands/capabilities'
 import {registerCreateCommand} from '../commands/create'
 import {registerDevCommand} from '../commands/dev'
+import {registerDocsCommand} from '../commands/docs'
 import {registerDoctorCommand} from '../commands/doctor'
 import {registerInstallCommand} from '../commands/install'
 import {registerLogsCommand} from '../commands/logs'
@@ -47,6 +48,7 @@ const COMMANDS: Array<[string, (program: Command) => void, string[]?]> = [
   ['navigate', (program) => registerActCommands(program), ['about:blank']],
   ['open', (program) => registerActCommands(program), ['popup']],
   ['doctor', (program) => registerDoctorCommand(program)],
+  ['docs', (program) => registerDocsCommand(program)],
   ['telemetry', (program) => registerTelemetryCommand(program), ['status']],
   ['publish', (program) => registerPublishCommand(program)],
   ['safari', (program) => registerSafariCommand(program), ['enable']],
