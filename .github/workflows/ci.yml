@@ -10,8 +10,8 @@ on:
       - '.github/CODE_OF_CONDUCT.md'
       - '.github/SECURITY.md'
       - 'LICENSE'
-  # Pull requests run CI on every change, docs included, so the required
-  # CI passed check always reports and a docs-only PR is never stuck waiting.
+  # Every pull request starts CI, so the required CI passed check reports. The
+  # change set job skips the suites that a change cannot reach.
   pull_request:
   workflow_dispatch:
 
@@ -25,6 +25,24 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Change set
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      suites: ${{ steps.read.outputs.suites }}
+    steps:
+      # A pull request checkout is its merge commit, and the first parent is
+      # the base, so two commits are enough to read what the change touches.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Read which suites the change can break
+        id: read
+        run: node scripts/ci-change-set.mjs
+
   quality:
     name: Lint + typecheck
     runs-on: ubuntu-latest
@@ -86,6 +104,8 @@ jobs:
     # Every event runs each suite once, on the engines floor. Newer Node runs
     # on main and nightly, where a break is caught before a release.
     name: Run test suite (${{ matrix.suite }})
+    needs: changes
+    if: needs.changes.outputs.suites == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
@@ -188,6 +208,8 @@ jobs:
 
   smoke-npx:
     name: Packed-tarball smoke (npx)
+    needs: changes
+    if: needs.changes.outputs.suites == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -226,6 +248,8 @@ jobs:
 
   bundled-extensions:
     name: Bundled extensions build
+    needs: changes
+    if: needs.changes.outputs.suites == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -256,6 +280,8 @@ jobs:
 
   deno-runtime:
     name: Deno runtime (${{ matrix.deno }} / ${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.suites == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -309,6 +335,8 @@ jobs:
 
   bun-runtime:
     name: Bun runtime (${{ matrix.bun }} / ${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.suites == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -364,6 +392,8 @@ jobs:
   # vitest shards.
   tests-windows-develop:
     name: Run test suite (Windows, develop ${{ matrix.shard }}/2)
+    needs: changes
+    if: needs.changes.outputs.suites == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -394,6 +424,8 @@ jobs:
 
   tests-windows-cli:
     name: Run test suite (Windows, CLI, install and create)
+    needs: changes
+    if: needs.changes.outputs.suites == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -430,6 +462,7 @@ jobs:
     name: CI passed
     if: always()
     needs:
+      - changes
       - quality
       - tests
       - tests-node
@@ -452,6 +485,16 @@ jobs:
       - name: Check the result of every CI job
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          # A suite may be skipped only when the change set job said so.
+          SUITES: ${{ needs.changes.outputs.suites }}
+          SUITE_RESULTS: >-
+            ${{ needs.tests.result }}
+            ${{ needs.smoke-npx.result }}
+            ${{ needs.bundled-extensions.result }}
+            ${{ needs.deno-runtime.result }}
+            ${{ needs.bun-runtime.result }}
+            ${{ needs.tests-windows-develop.result }}
+            ${{ needs.tests-windows-cli.result }}
         run: bash scripts/check-ci-results.sh "${RESULTS}"
 
       - name: Report a red lane

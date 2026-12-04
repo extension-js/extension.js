@@ -87,7 +87,7 @@ test('pull requests run each suite once on the engines floor, newer Node on main
   const tests = job(ci, 'tests')
   assert.deepEqual(tests.strategy.matrix.suite, FULL_SUITES)
   assert.equal(step(tests, 'Setup Node').with['node-version'], floor)
-  assert.equal(tests.if, undefined)
+  assert.equal(tests.if, "needs.changes.outputs.suites == 'true'")
 
   const current = job(ci, 'tests-node')
   assert.deepEqual(current.strategy.matrix.suite, FULL_SUITES)
@@ -227,7 +227,7 @@ test('windows runs the suites as parallel jobs, the develop one in two shards', 
   for (const entry of [develop, cli]) {
     assert.equal(entry['runs-on'], 'windows-latest')
     assert.equal(typeof entry['timeout-minutes'], 'number')
-    assert.equal(entry.needs, undefined)
+    assert.equal(entry.needs, 'changes')
   }
 
   // Both halves compile first, then each runs its own share of the files.
