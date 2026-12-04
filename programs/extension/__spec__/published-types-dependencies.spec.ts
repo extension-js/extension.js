@@ -116,6 +116,10 @@ describe('published types dependencies (extension package)', () => {
       types: './types/legacy.d.ts'
     })
 
+    expect(pkg.exports['./types/base']).toEqual({
+      types: './types/base.d.ts'
+    })
+
     const read = (file: string) =>
       fs.readFileSync(path.join(typesDir, file), 'utf8')
 
@@ -184,6 +188,13 @@ describe('published types dependencies (extension package)', () => {
     ])
 
     expect(fromLegacy.filter(declaresBrowser)).toEqual(['legacy.d.ts'])
+
+    // The entry for an @types/chrome that declares browser adds no other.
+    expect(fromLegacy).toContain('base.d.ts')
+    expect(
+      Array.from(referencedFiles('base.d.ts')).filter(declaresBrowser)
+    ).toEqual([])
+
     expect(fromDefault).not.toContain('legacy.d.ts')
     expect(fromLegacy).not.toContain('index.d.ts')
 

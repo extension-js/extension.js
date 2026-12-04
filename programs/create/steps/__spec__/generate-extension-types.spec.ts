@@ -68,4 +68,37 @@ describe('create generate-extension-types', () => {
 
     expect(content).toContain('/// <reference types="chrome" />')
   })
+
+  it('leaves the browser global to an installed @types/chrome that declares it', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'extjs-create-types-'))
+    created.push(root)
+    const projectPath = path.join(root, 'my-extension')
+    const chromeTypesDir = path.join(
+      projectPath,
+      'node_modules',
+      '@types',
+      'chrome'
+    )
+    fs.mkdirSync(chromeTypesDir, {recursive: true})
+    fs.writeFileSync(
+      path.join(projectPath, 'package.json'),
+      JSON.stringify({devDependencies: {'@types/chrome': '^0.3.0'}})
+    )
+
+    fs.writeFileSync(
+      path.join(chromeTypesDir, 'index.d.ts'),
+      'declare var browser: typeof chrome;\ndeclare namespace chrome {}\n'
+    )
+
+    await generateExtensionTypes(projectPath, 'my-extension', silentLogger)
+
+    const content = fs.readFileSync(
+      path.join(projectPath, 'extension-env.d.ts'),
+      'utf8'
+    )
+
+    expect(content).toContain('/// <reference types="extension/types/base" />')
+    expect(content).toContain('/// <reference types="chrome" />')
+    expect(content).not.toContain('extension/types/legacy')
+  })
 })

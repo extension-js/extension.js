@@ -7,6 +7,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest'
 import {takeCodedWarnings} from '../coded-warnings'
 import {
   EXTENSION_ENV_WILDCARD_MODULES,
+  ownChromeTypesDeclareBrowser,
   projectBringsOwnChromeTypes,
   renderExtensionEnvTypes
 } from '../extension-env-template'
@@ -96,7 +97,11 @@ export const tabs = browser.tabs.query({active: true})
 
 function writeTypescriptProject(
   root: string,
-  {withExtensionPackage = true, ownChromeTypes = false} = {}
+  {
+    withExtensionPackage = true,
+    ownChromeTypes = false,
+    ownBrowserGlobal = false
+  } = {}
 ) {
   const srcDir = path.join(root, 'src')
   fs.mkdirSync(srcDir, {recursive: true})
@@ -147,10 +152,38 @@ function writeTypescriptProject(
       JSON.stringify({devDependencies: {'@types/chrome': '^0.0.287'}})
     )
 
-    linkDir(
-      packageDir('@types/chrome'),
-      path.join(root, 'node_modules', '@types', 'chrome')
-    )
+    const chromeTypesDir = path.join(root, 'node_modules', '@types', 'chrome')
+
+    if (ownBrowserGlobal) {
+      // The installed release with the declaration newer releases carry.
+      fs.cpSync(packageDir('@types/chrome'), chromeTypesDir, {
+        recursive: true,
+        dereference: true
+      })
+
+      fs.appendFileSync(
+        path.join(chromeTypesDir, 'index.d.ts'),
+        '\ndeclare var browser: typeof chrome;\n'
+      )
+
+      // The copy leaves the store, so the types it loads are linked beside it.
+      const chromeTypesManifest = JSON.parse(
+        fs.readFileSync(path.join(chromeTypesDir, 'package.json'), 'utf8')
+      )
+
+      for (const name of Object.keys(chromeTypesManifest.dependencies ?? {})) {
+        linkDir(
+          path.dirname(
+            require.resolve(`${name}/package.json`, {
+              paths: [packageDir('@types/chrome')]
+            })
+          ),
+          path.join(root, 'node_modules', name)
+        )
+      }
+    } else {
+      linkDir(packageDir('@types/chrome'), chromeTypesDir)
+    }
   } else {
     linkDir(
       packageDir('chrome-types'),
@@ -173,6 +206,7 @@ function writeExtensionPackage(root: string) {
       version: '0.0.0',
       exports: {
         './types': {types: './types/index.d.ts'},
+        './types/base': {types: './types/base.d.ts'},
         './types/legacy': {types: './types/legacy.d.ts'},
         './types/polyfill': {types: './types/polyfill.d.ts'}
       }
@@ -512,6 +546,59 @@ describe('generate-extension-types', () => {
     expect(files.some((file) => /types[\\/]firefox\.d\.ts$/.test(file))).toBe(
       false
     )
+  })
+
+  // Two declarations of one global are a redeclaration error, so the generated
+  // file leaves browser to an @types/chrome release that declares it.
+  it('leaves the browser global to an @types/chrome that declares it', async () => {
+    const root = makeTempDir('extjs-gen-tsc-own-browser-')
+    fs.writeFileSync(
+      path.join(root, 'manifest.json'),
+      JSON.stringify({name: 'x'})
+    )
+
+    writeTypescriptProject(root, {ownChromeTypes: true, ownBrowserGlobal: true})
+    fs.writeFileSync(
+      path.join(root, 'src', 'apis.ts'),
+      `\
+export const pageUrl: string = browser.runtime.getURL('page.html')
+export const sameObject: typeof chrome = browser
+`
+    )
+
+    expect(projectBringsOwnChromeTypes(root)).toBe(true)
+    expect(ownChromeTypesDeclareBrowser(root)).toBe(true)
+
+    await generateExtensionTypes(root, root, {mode: 'production'})
+    const content = fs.readFileSync(
+      path.join(root, 'extension-env.d.ts'),
+      'utf8'
+    )
+
+    expect(content).toBe(
+      renderExtensionEnvTypes(
+        undefined,
+        {},
+        {ownChromeTypes: true, ownBrowserGlobal: true}
+      )
+    )
+
+    expect(content).toContain('/// <reference types="extension/types/base" />')
+    expect(content).toContain('/// <reference types="chrome" />')
+    expect(content).not.toContain('extension/types/legacy')
+
+    const result = runTsc(root)
+
+    expect(result.stdout + result.stderr).toBe('')
+    expect(result.status).toBe(0)
+  })
+
+  it('declares the browser global itself beside an @types/chrome that does not', () => {
+    const root = makeTempDir('extjs-gen-own-browser-')
+    expect(ownChromeTypesDeclareBrowser(root)).toBe(false)
+
+    writeTypescriptProject(root, {ownChromeTypes: true})
+    expect(ownChromeTypesDeclareBrowser(root)).toBe(false)
   })
 
   it('reads @types/chrome as the project bringing its own only when its package.json lists it', () => {

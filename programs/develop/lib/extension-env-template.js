@@ -67,6 +67,21 @@ export function projectBringsOwnChromeTypes(projectDir) {
   )
 }
 
+// Newer @types/chrome releases declare the browser global themselves, and a
+// second declaration of it beside theirs is a redeclaration error.
+export function ownChromeTypesDeclareBrowser(projectDir) {
+  const typesDir = findUp(projectDir, OWN_CHROME_TYPES)
+  if (!typesDir) return false
+
+  try {
+    return /^declare\s+(?:var|let|const)\s+browser\b/m.test(
+      readFileSync(path.join(typesDir, 'index.d.ts'), 'utf8')
+    )
+  } catch {
+    return false
+  }
+}
+
 const STYLE_TYPE = 'Readonly<Record<string, string>>'
 
 // The wildcard blocks extension/types/assets.d.ts ships, for a project where
@@ -120,7 +135,11 @@ function renderDefineDeclarations(defineTypes = {}) {
 export function renderExtensionEnvTypes(
   typePath = EXTENSION_ENV_TYPES_PACKAGE,
   defineTypes = {},
-  {inlineAssetTypes = false, ownChromeTypes = false} = {}
+  {
+    inlineAssetTypes = false,
+    ownChromeTypes = false,
+    ownBrowserGlobal = false
+  } = {}
 ) {
   const defineDeclarations = renderDefineDeclarations(defineTypes)
   const assetDeclarations = inlineAssetTypes
@@ -137,9 +156,9 @@ ${renderWildcardModuleDeclarations()}`
 // See https://www.typescriptlang.org/tsconfig#include for more information.
 ${
   ownChromeTypes
-    ? `/// <reference types="${typePath}/types/legacy" />
+    ? `/// <reference types="${typePath}/types/${ownBrowserGlobal ? 'base' : 'legacy'}" />
 
-// This project installs @types/chrome, so it types the extension APIs.
+// This project installs @types/chrome, so it types ${ownBrowserGlobal ? 'chrome and browser' : 'the extension APIs'}.
 // Remove that package to get chrome-types and the native browser namespace.
 /// <reference types="chrome" />`
     : `/// <reference types="${typePath}/types" />`
