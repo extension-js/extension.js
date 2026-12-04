@@ -236,6 +236,26 @@
       "area": "browser-binary",
       "summary": "Linux has no display to draw a browser window on, DISPLAY and WAYLAND_DISPLAY are both unset, and the launch was not headless. No browser was started."
     },
+    "E_ADB_NOT_FOUND": {
+      "area": "browser-binary",
+      "summary": "A run on an Android device was asked for and adb is not on PATH, in ANDROID_HOME or in ANDROID_SDK_ROOT. Nothing was sent to a device."
+    },
+    "E_ANDROID_NO_DEVICE": {
+      "area": "browser-binary",
+      "summary": "adb lists no usable Android device: none is attached, the one named is not attached or is offline, or several are attached and none was named."
+    },
+    "E_ANDROID_DEVICE_UNAUTHORIZED": {
+      "area": "browser-binary",
+      "summary": "The Android device has not accepted this computer for USB debugging, so adb cannot talk to it."
+    },
+    "E_ANDROID_FIREFOX_NOT_FOUND": {
+      "area": "browser-binary",
+      "summary": "No Firefox for Android build is installed on the device, or the package named with --android-package is not."
+    },
+    "E_ANDROID_DEBUGGING_OFF": {
+      "area": "browser-binary",
+      "summary": "Firefox for Android was started and opened no debugger socket, because Remote debugging via USB is off in its settings."
+    },
     "E_PROFILE_LOCKED": {
       "area": "browser-binary",
       "summary": "The profile directory is held by another browser process."
@@ -761,6 +781,11 @@
         "E_BROWSER_NOT_FOUND",
         "E_BROWSER_START_TIMEOUT",
         "E_NO_DISPLAY",
+        "E_ADB_NOT_FOUND",
+        "E_ANDROID_NO_DEVICE",
+        "E_ANDROID_DEVICE_UNAUTHORIZED",
+        "E_ANDROID_FIREFOX_NOT_FOUND",
+        "E_ANDROID_DEBUGGING_OFF",
         "E_BROWSER_CONNECT",
         "E_BROWSER_CONNECTION_CLOSED",
         "E_RDP_PROTOCOL",

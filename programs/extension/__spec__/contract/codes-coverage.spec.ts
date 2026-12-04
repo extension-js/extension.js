@@ -31,7 +31,12 @@ interface CodeEntry {
 // session, an install, a download, a platform or a fault no one command makes.
 const IN_PROCESS_ONLY = [
   'E_ACCESSIBILITY_DENIED',
+  'E_ADB_NOT_FOUND',
   'E_ADDON_INSTALL',
+  'E_ANDROID_DEBUGGING_OFF',
+  'E_ANDROID_DEVICE_UNAUTHORIZED',
+  'E_ANDROID_FIREFOX_NOT_FOUND',
+  'E_ANDROID_NO_DEVICE',
   'E_ASSET_IMPORT_SHAPE',
   'E_ASSET_MISSING',
   'E_BROWSER_CACHE_NOT_WRITABLE',

@@ -21,6 +21,7 @@ import {registerPublishCommand} from './commands/publish'
 import {registerSafariCommand} from './commands/safari'
 import {registerStartCommand} from './commands/start'
 import {registerTelemetryCommand} from './commands/telemetry'
+import {androidFlagIn, androidFlagOutsideDev} from './helpers/android-target'
 import checkUpdates, {
   settleUpdateCheck,
   type UpdateNotice,
@@ -260,6 +261,26 @@ async function runUntilEnd(argv: string[], deps: RunDeps): Promise<number> {
 
       process.env.EXTENSION_NO_RELOAD = 'true'
       nextArgv = nextArgv.filter((arg) => arg !== '--no-reload')
+    }
+
+    // The device target needs the dev server its add-on reloads from, so
+    // another command is told that instead of "unknown option".
+    const androidFlag = androidFlagIn(nextArgv)
+
+    if (androidFlag) {
+      const command = resolveCommandFromArgv(nextArgv)
+
+      if (command !== 'dev') {
+        const message = androidFlagOutsideDev(androidFlag, command)
+
+        failBeforeParse(
+          nextArgv,
+          messages.usageRefusal(message),
+          CODES.E_FLAG_NOT_SUPPORTED_HERE,
+          message,
+          androidFlag
+        )
+      }
     }
 
     const hasNoBrowser = nextArgv.includes('--no-browser')

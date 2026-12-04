@@ -797,6 +797,11 @@ declare const CODES: {
     readonly E_BROWSER_EXITED: 'E_BROWSER_EXITED';
     readonly E_BROWSER_START_TIMEOUT: 'E_BROWSER_START_TIMEOUT';
     readonly E_NO_DISPLAY: 'E_NO_DISPLAY';
+    readonly E_ADB_NOT_FOUND: 'E_ADB_NOT_FOUND';
+    readonly E_ANDROID_NO_DEVICE: 'E_ANDROID_NO_DEVICE';
+    readonly E_ANDROID_DEVICE_UNAUTHORIZED: 'E_ANDROID_DEVICE_UNAUTHORIZED';
+    readonly E_ANDROID_FIREFOX_NOT_FOUND: 'E_ANDROID_FIREFOX_NOT_FOUND';
+    readonly E_ANDROID_DEBUGGING_OFF: 'E_ANDROID_DEBUGGING_OFF';
     readonly E_INSTANCE_AMBIGUOUS: 'E_INSTANCE_AMBIGUOUS';
     readonly E_EXTENSION_LOAD_REFUSED: 'E_EXTENSION_LOAD_REFUSED';
     readonly E_ADDON_INSTALL: 'E_ADDON_INSTALL';
@@ -956,6 +961,8 @@ interface BrowserLaunchOptions {
     logSink?: BrowserLogSink;
     awaitBootRegistrations?: (timeoutMs: number) => Promise<'settled' | 'timeout'>;
     reopenable?: boolean;
+    androidDevice?: string | true;
+    androidPackage?: string;
 }
 
 ## develop/plugin-browsers/index#BrowserLauncherFn
@@ -2105,6 +2112,8 @@ interface ReadyContract {
     cdpFaultMessage?: string;
     rdpPort?: number;
     rdpPortError?: string;
+    androidDevice?: string;
+    androidPackage?: string;
     webdriverPort?: number;
     webdriverSessionId?: string;
     webdriverUnavailableReason?: string;

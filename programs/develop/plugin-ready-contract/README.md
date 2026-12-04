@@ -69,7 +69,8 @@
   background connects and leaves. `awaitingExecutorSince` is present while
   `ready` waits for the first connection
 - optional fields the browser launcher stamps after launch: `cdpPort`,
-  `rdpPort` and `rdpPortError`, `profilePath`, `profileReused`, `browserPid`, `launcherPid`,
+  `rdpPort` and `rdpPortError`, `androidDevice` and `androidPackage`,
+  `profilePath`, `profileReused`, `browserPid`, `launcherPid`,
   `binary`, `binaryProvenance`, `binaryPinnedBy`, `safari`,
   `webdriverRequestPath`, `startingUrl`, `startingUrlOpened` and
   `startingUrlUnopenedReason`, `browserExitedAt`, `browserExitCode` and

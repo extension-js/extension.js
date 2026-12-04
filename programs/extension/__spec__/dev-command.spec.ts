@@ -30,7 +30,11 @@ let preflightIssue: string | null = null
 
 let engine: (...call: EngineCall) => Promise<void> = async () => {}
 
-const launcher = (async () => {}) as unknown as NonNullable<DevDeps['launcher']>
+// A recording stand-in, so a test reads what the engine's launch call carries.
+const launched: unknown[] = []
+const launcher = (async (options: unknown) => {
+  launched.push(options)
+}) as unknown as NonNullable<DevDeps['launcher']>
 
 // What the command told telemetry about the browsers of the run.
 const notedBrowsers: string[][] = []
@@ -97,6 +101,7 @@ beforeEach(() => {
 
 afterEach(() => {
   notedBrowsers.length = 0
+  launched.length = 0
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
 
@@ -351,7 +356,16 @@ const FORWARDING: ForwardingRow[] = [
   {argv: ['--author-mode'], options: {authorMode: true}},
   {argv: ['--allow-control'], options: {allowControl: true}},
   {argv: ['--allow-eval'], options: {allowEval: true}},
-  {argv: ['--parent-pid', '4242'], options: {}}
+  {argv: ['--parent-pid', '4242'], options: {}},
+  // The device target rides on the launcher, so the engine sees a wrapped one.
+  {
+    argv: ['--browser', 'firefox', '--android-device', 'auto'],
+    options: {browser: 'firefox', launcher: expect.any(Function)}
+  },
+  {
+    argv: ['--browser', 'firefox', '--android-package', 'org.mozilla.fenix'],
+    options: {browser: 'firefox', launcher: expect.any(Function)}
+  }
 ]
 
 describe('extension dev flag forwarding', () => {
@@ -572,6 +586,57 @@ const REFUSALS: RefusalRow[] = [
     }
   },
   {
+    name: 'a device target on a browser that is not Firefox',
+    argv: ['--browser', 'chrome', '--android-device', 'auto'],
+    stderr: [
+      '⏵⏵⏵ Error: --android-device runs Firefox for Android, so it needs --browser firefox alone (got: chrome).'
+    ],
+    frame: {
+      status: 'usage',
+      error: {
+        code: 'E_INVALID_OPTION',
+        message:
+          '--android-device runs Firefox for Android, so it needs --browser firefox alone (got: chrome).'
+      }
+    }
+  },
+  {
+    name: 'a device target beside a second browser',
+    argv: [
+      '--browser',
+      'firefox,chrome',
+      '--android-package',
+      'org.mozilla.fenix'
+    ],
+    stderr: [
+      '⏵⏵⏵ Error: --android-device runs Firefox for Android, so it needs --browser firefox alone (got: firefox, chrome).'
+    ],
+    frame: {
+      status: 'usage',
+      error: {
+        code: 'E_INVALID_OPTION',
+        message:
+          '--android-device runs Firefox for Android, so it needs --browser firefox alone (got: firefox, chrome).'
+      }
+    }
+  },
+  {
+    name: 'a device target with no browser to run',
+    argv: ['--browser', 'firefox', '--android-device', 'auto'],
+    env: {EXTENSION_CLI_NO_BROWSER: '1'},
+    stderr: [
+      '⏵⏵⏵ Error: --android-device runs the extension on a device, and --no-browser runs it nowhere. Pass one of the two.'
+    ],
+    frame: {
+      status: 'usage',
+      error: {
+        code: 'E_INVALID_OPTION',
+        message:
+          '--android-device runs the extension on a device, and --no-browser runs it nowhere. Pass one of the two.'
+      }
+    }
+  },
+  {
     // Same process, both flags: --wait never starts a server, so the run used
     // to sit on the ready contract for the whole --wait-timeout and then fail.
     name: '--no-browser with --wait',
@@ -628,6 +693,47 @@ describe.each(REFUSALS)('extension dev refuses $name', (row) => {
 
     expect(stderr).toEqual([])
     expectNothingRan()
+  })
+})
+
+describe('extension dev on a device', () => {
+  const launchWith = async (argv: string[]) => {
+    engine = async (_project, options) => {
+      await (options.launcher as (input: unknown) => Promise<void>)({
+        browser: 'firefox',
+        outputPath: '/out'
+      })
+    }
+
+    const status = await run(['dev', PROJECT, '--browser', 'firefox', ...argv])
+
+    expect(status, stderr.join('\n')).toBe(0)
+
+    return launched
+  }
+
+  it.each([
+    [['--android-device', 'auto'], {androidDevice: true}],
+    [['--android-device', 'AUTO'], {androidDevice: true}],
+    [['--android-device', 'R58M12'], {androidDevice: 'R58M12'}],
+    [
+      ['--android-package', 'org.mozilla.fenix'],
+      {androidDevice: true, androidPackage: 'org.mozilla.fenix'}
+    ],
+    [
+      ['--android-device=R58M12', '--android-package=org.mozilla.fenix'],
+      {androidDevice: 'R58M12', androidPackage: 'org.mozilla.fenix'}
+    ]
+  ])('launches %j with the device named on the launch options', async (argv, target) => {
+    expect(await launchWith(argv)).toEqual([
+      {browser: 'firefox', outputPath: '/out', ...target}
+    ])
+  })
+
+  it('names no device on a launch without the flag', async () => {
+    expect(await launchWith([])).toEqual([
+      {browser: 'firefox', outputPath: '/out'}
+    ])
   })
 })
 

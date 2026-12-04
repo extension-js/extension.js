@@ -136,6 +136,10 @@ export interface BrowserLaunchOptions {
   // The session brings a closed browser back on a line typed at its
   // terminal, so the launcher's exit line can say so.
   reopenable?: boolean
+  // Set by the caller's own launcher for a session on an Android device:
+  // true for the only device attached, or the serial of the one to use.
+  androidDevice?: string | true
+  androidPackage?: string
 }
 
 /** Browser-generated log entry normalized by the launcher's CDP controller. */

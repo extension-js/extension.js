@@ -148,6 +148,45 @@ function patchReady(
   }
 }
 
+// The ports the session's own build dials: the dev server and the control
+// bridge. A browser on another machine needs each one brought to it.
+export function readReadySessionPorts(
+  extensionOutputPath: string | undefined
+): number[] {
+  try {
+    if (!extensionOutputPath) return []
+
+    const ready = readReadyRecord(readyPathFor(extensionOutputPath))
+
+    return [ready?.port, ready?.controlPort].filter(
+      (port): port is number =>
+        typeof port === 'number' && Number.isInteger(port) && port > 0
+    )
+  } catch {
+    return []
+  }
+}
+
+// Publish which Android device and which Firefox build on it the session
+// drives, since no pid, binary or profile on this machine names them.
+export function stampReadyAndroidTarget(
+  extensionOutputPath: string | undefined,
+  target: {device: string; appPackage: string},
+  runId?: string
+) {
+  patchReady(extensionOutputPath, runId, (ready) => {
+    if (
+      ready.androidDevice === target.device &&
+      ready.androidPackage === target.appPackage
+    ) {
+      return false
+    }
+
+    ready.androidDevice = target.device
+    ready.androidPackage = target.appPackage
+  })
+}
+
 // Publish the Gecko RDP debugger-server port next to Chromium's cdpPort so
 // downstream tooling can pair protocol clients from the ready contract alone.
 export function stampReadyRdpPort(

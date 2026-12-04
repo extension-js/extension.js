@@ -218,6 +218,46 @@ describe('the deprecated --format alias', () => {
   })
 })
 
+describe('the device flags on a command that has no dev server', () => {
+  it.each([
+    ['start', '--android-device'],
+    ['preview', '--android-device'],
+    ['build', '--android-package']
+  ])('%s refuses %s by name, before anything runs', async (command, flag) => {
+    const value = flag === '--android-device' ? 'auto' : 'org.mozilla.fenix'
+    const run = await cli([command, src, flag, value, '--output', 'json'])
+    const frame = onlyFrame(run.stdout)
+
+    expect(run.status).toBe(1)
+    expect(frame).toMatchObject({ok: false, command, status: 'usage'})
+    expect(frame.error).toMatchObject({
+      code: 'E_FLAG_NOT_SUPPORTED_HERE',
+      refs: {flag}
+    })
+
+    expect(String((frame.error as {message: string}).message)).toContain(
+      `${flag} is only supported on \`extension dev\` (got: ${command}).`
+    )
+
+    // A refusal before the parse keeps its prose on stderr beside the frame.
+    expect(run.stderr).toContain(`${flag} is only supported on`)
+  })
+
+  it('says so in prose without --output json', async () => {
+    const run = await cli(['start', src, '--android-device=auto'])
+
+    expect(run.status).toBe(1)
+    expect(run.stdout).toBe('')
+    expect(run.stderr).toContain(
+      '--android-device is only supported on `extension dev` (got: start).'
+    )
+
+    expect(run.stderr).toContain(
+      'extension dev --browser firefox --android-device auto'
+    )
+  })
+})
+
 describe('--output in front of the command', () => {
   it.each([
     [['--output', 'json', 'capabilities']],

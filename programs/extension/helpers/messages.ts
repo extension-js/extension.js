@@ -554,6 +554,9 @@ ${'Browser-specific options'}
 - ${code('--chromium-binary')} ${arg('<path>')}        Custom Chromium binary path
 - ${code('--gecko-binary')}/${code('--firefox-binary')} ${arg('<path>')}           Custom Firefox/Gecko binary path
   Use ${code('flatpak:org.mozilla.firefox')} as the path to launch a Flatpak-installed Firefox
+- ${code('--android-device')} ${arg('<serial>')}   ${code('dev')} only, with ${code('--browser firefox')}: run on Firefox for Android over adb. ${code('auto')} is the only device attached
+- ${code('--android-package')} ${arg('<id>')}          The Firefox build on the device, such as ${code('org.mozilla.fenix')}. Needs USB debugging on the device and Remote debugging via USB in Firefox
+  Fails with ${code('E_ADB_NOT_FOUND')}, ${code('E_ANDROID_NO_DEVICE')}, ${code('E_ANDROID_DEVICE_UNAUTHORIZED')}, ${code('E_ANDROID_FIREFOX_NOT_FOUND')} or ${code('E_ANDROID_DEBUGGING_OFF')}, each with the step that fixes it
 - A binary flag with no ${code('--browser')} runs its own engine (${code('--gecko-binary')} alone runs ${code('gecko-based')}). Beside a ${code('--browser')} of the other engine it fails with ${code('E_INVALID_OPTION')}
 - Binary order on every browser: the flag, then ${code('chromiumBinary')} or ${code('geckoBinary')} in the config file, then ${code('CHROME_FOR_TESTING_PATH')}, ${code('CHROMIUM_BINARY')}, ${code('CHROME_BINARY')}, ${code('EDGE_BINARY')} or ${code('FIREFOX_BINARY')}, then the managed install, then the system install
   A flag, config key or variable that names a missing path fails with ${code('E_BROWSER_BINARY_INVALID')} and is named in the message

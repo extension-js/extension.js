@@ -29,6 +29,7 @@ import {createChromiumContext} from './run-chromium/chromium-context'
 import {ChromiumLaunchPlugin} from './run-chromium/chromium-launch'
 import type {ChromiumLaunchOptions} from './run-chromium/chromium-types'
 import {launchEmulator} from './run-emulator'
+import {launchFirefoxOnAndroid} from './run-firefox/firefox-android'
 import {createFirefoxContext} from './run-firefox/firefox-context'
 import {FirefoxLaunchPlugin} from './run-firefox/firefox-launch'
 import type {FirefoxPluginRuntime} from './run-firefox/firefox-types'
@@ -84,6 +85,10 @@ export interface BrowserLaunchOptions {
   // Set by a dev session that brings a closed browser back on a line typed
   // at its terminal, so the exit line can say so.
   reopenable?: boolean
+  // Runs Firefox for Android over adb instead of a browser on this machine:
+  // true for the only device attached, or the serial of the one to use.
+  androidDevice?: string | true
+  androidPackage?: string
 }
 
 export type {ExtensionLoadRetryResult}
@@ -140,7 +145,9 @@ async function launchEngine(
   }
 
   if (isFirefoxBrowser(opts.browser)) {
-    return launchFirefox(opts, compilationLike, mode)
+    return opts.androidDevice === undefined
+      ? launchFirefox(opts, compilationLike, mode)
+      : launchFirefoxOnDevice(opts, compilationLike, mode)
   }
 
   throw Object.assign(
@@ -229,6 +236,55 @@ async function launchChromium(
           tabFilter: logOpts.tabFilter
         })
       }
+    }
+  }
+}
+
+// The device holds its own copy of the build, so the controller the launch
+// returns keeps sending it there. Reload itself stays with the add-on.
+async function launchFirefoxOnDevice(
+  opts: BrowserLaunchOptions,
+  compilationLike: CompilationLike,
+  mode: string
+): Promise<BrowserController> {
+  const device = await launchFirefoxOnAndroid(
+    {
+      browser: opts.browser,
+      outputPath: opts.outputPath,
+      mode: mode === 'development' ? 'development' : 'production',
+      androidDevice: opts.androidDevice,
+      androidPackage: opts.androidPackage,
+      startingUrl: opts.startingUrl,
+      noOpen: opts.noOpen,
+      instanceId: opts.instanceId,
+      port: opts.port,
+      logLevel: opts.logLevel,
+      logContexts: opts.logContexts,
+      logFormat: opts.logFormat,
+      logTimestamps: opts.logTimestamps,
+      logColor: opts.logColor,
+      logUrl: opts.logUrl,
+      logTab: opts.logTab,
+      logSink: opts.logSink
+    },
+    compilationLike
+  )
+
+  return {
+    async wakeBackground() {
+      return await device.wakeBackground(WAKE_BACKGROUND_TIMEOUT_MS)
+    },
+
+    async enableUnifiedLogging(logOpts) {
+      await device.enableUnifiedLogging({
+        level: logOpts.level,
+        contexts: logOpts.contexts,
+        format: logOpts.format as 'pretty' | 'json' | 'ndjson',
+        timestamps: logOpts.timestamps,
+        color: logOpts.color,
+        urlFilter: logOpts.urlFilter,
+        tabFilter: logOpts.tabFilter
+      })
     }
   }
 }

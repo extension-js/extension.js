@@ -1074,6 +1074,9 @@ export interface ReadyContract {
   cdpFaultMessage?: string
   rdpPort?: number
   rdpPortError?: string
+  /** A session on Firefox for Android: the device serial and the app id. */
+  androidDevice?: string
+  androidPackage?: string
   webdriverPort?: number
   webdriverSessionId?: string
   webdriverUnavailableReason?: string

@@ -19,6 +19,13 @@ import {
 import {normalizeProfileOption} from '../browsers/browsers-lib/resolve-profile'
 import {safariPreflightError} from '../browsers/run-safari/safari-launch'
 import {createSafariPackager} from '../browsers/run-safari/safari-packager'
+import {
+  ANDROID_DEVICE_HELP,
+  ANDROID_PACKAGE_HELP,
+  androidTargetOf,
+  androidTargetRefusal,
+  withAndroidTarget
+} from '../helpers/android-target'
 import {browserForBinaryFlags} from '../helpers/binary-flag-browser'
 import {
   refuseUnknownListItems,
@@ -119,6 +126,8 @@ export type DevOptions = {
   chromiumBinary?: string
   geckoBinary?: string
   firefoxBinary?: string
+  androidDevice?: string
+  androidPackage?: string
   safariBinary?: string
   appName?: string
   bundleId?: string
@@ -249,6 +258,8 @@ export function registerDevCommand(
     )
     .addOption(geckoBinaryOption())
     .addOption(firefoxBinaryAliasOption())
+    .option('--android-device <serial>', ANDROID_DEVICE_HELP)
+    .option('--android-package <id>', ANDROID_PACKAGE_HELP)
     .option(
       '--safari-binary <path-to-binary>',
       'specify the Safari binary to open after packaging (safari targets only)'
@@ -734,6 +745,22 @@ export function registerDevCommand(
           list[0]
         )
 
+        const androidTarget = androidTargetOf(devOptions)
+        const androidRefusal = androidTarget
+          ? androidTargetRefusal({browsers: list, noBrowser})
+          : undefined
+
+        if (androidRefusal) {
+          if (!asJson) {
+            fatalLine(messages.usageRefusal(androidRefusal))
+          }
+
+          fail('usage', {
+            code: CODES.E_INVALID_OPTION,
+            message: androidRefusal
+          })
+        }
+
         // Tells develop to route human lines to stderr, so stdout carries only
         // envelopes and stays parseable one JSON object per line.
         if (asJson) process.env.EXTENSION_OUTPUT = 'json'
@@ -882,7 +909,11 @@ export function registerDevCommand(
             allowEval: devOptions.allowEval,
             // Inject the browser launcher, develop's BrowsersPlugin calls it
             // on first compile; browser lifecycle is managed by the plugin.
-            launcher: noBrowser ? undefined : (launcher as DevelopLauncher),
+            launcher: noBrowser
+              ? undefined
+              : ((androidTarget
+                  ? withAndroidTarget(launcher, androidTarget)
+                  : launcher) as DevelopLauncher),
             // The startup frame waits for the session to exist. Printed up
             // front, it announced a run that a missing manifest then refused.
             onSessionStart: printStartedFrame,

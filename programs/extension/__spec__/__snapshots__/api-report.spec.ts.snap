@@ -423,6 +423,8 @@ interface BrowserLaunchOptions {
     awaitBootRegistrations?: BootRegistrationsWait;
     emulatorViewerUrl?: string;
     reopenable?: boolean;
+    androidDevice?: string | true;
+    androidPackage?: string;
 }
 
 ## extension/browsers/index#launchBrowser

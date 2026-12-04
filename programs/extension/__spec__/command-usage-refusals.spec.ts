@@ -492,6 +492,8 @@ const DEV_KEYS = [
   'chromiumBinary',
   'geckoBinary',
   'firefoxBinary',
+  'androidDevice',
+  'androidPackage',
   'safariBinary',
   'appName',
   'bundleId',

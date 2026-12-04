@@ -29,6 +29,7 @@ type PluginLike = {
   launchBinaryPath?: string
   launchBinaryProvenance?: 'managed' | 'pinned' | 'system' | 'snapshot'
   launchBinaryPinnedBy?: string
+  addonPathForBrowser?: (localPath: string) => string
 }
 
 export class FirefoxRDPController {
@@ -57,6 +58,7 @@ export class FirefoxRDPController {
       launchBinaryPath: plugin.launchBinaryPath,
       launchBinaryProvenance: plugin.launchBinaryProvenance,
       launchBinaryPinnedBy: plugin.launchBinaryPinnedBy,
+      addonPathForBrowser: plugin.addonPathForBrowser,
       isBrowserGone: plugin.isBrowserGone
     })
 
@@ -84,6 +86,14 @@ export class FirefoxRDPController {
 
   async openBackgroundSession(): Promise<BackgroundSession | undefined> {
     return await this.remote.openBackgroundSession()
+  }
+
+  async reloadAddon(): Promise<boolean> {
+    return await this.remote.reloadInstalledAddon()
+  }
+
+  async uninstallAddon(): Promise<boolean> {
+    return await this.remote.uninstallInstalledAddon()
   }
 
   disconnect(): void {

@@ -66,6 +66,9 @@ export class RemoteFirefox {
     launchBinaryProvenance?: 'managed' | 'pinned' | 'system' | 'snapshot'
     launchBinaryPinnedBy?: string
     isBrowserGone?: () => boolean
+    // A browser on another machine reads the add-on from its own disk, so
+    // the install names the path there instead of the build folder here.
+    addonPathForBrowser?: (localPath: string) => string
   }
   private client: MessagingClient | null = null
   private loggingAttached = false
@@ -123,6 +126,9 @@ export class RemoteFirefox {
       launchBinaryProvenance?: 'managed' | 'pinned' | 'system' | 'snapshot'
       launchBinaryPinnedBy?: string
       isBrowserGone?: () => boolean
+      // A browser on another machine reads the add-on from its own disk, so
+      // the install names the path there instead of the build folder here.
+      addonPathForBrowser?: (localPath: string) => string
     }
   ) {
     this.options = configOptions
@@ -338,7 +344,7 @@ export class RemoteFirefox {
         const installResponse = await installTemporaryAddon(
           client,
           String(addonsActor || ''),
-          addonPath,
+          this.options.addonPathForBrowser?.(addonPath) ?? addonPath,
           isDevtoolsEnabled
         )
 
@@ -425,6 +431,52 @@ export class RemoteFirefox {
           'Failed to print runningInDevelopment banner; add-on may not be installed.'
         )
       )
+    }
+  }
+
+  // Asks the browser to load the installed add-on again from the path it
+  // was installed from. False when the add-on or the connection is gone.
+  public async reloadInstalledAddon(): Promise<boolean> {
+    const client = this.client
+    const id = this.derivedExtensionId
+
+    if (!client || !id) return false
+
+    try {
+      const listed = (await client.request({
+        to: 'root',
+        type: 'listAddons'
+      })) as {addons?: Array<{id?: string; actor?: string}>}
+      const actor = listed?.addons?.find((addon) => addon?.id === id)?.actor
+
+      if (!actor) return false
+
+      await client.request({to: actor, type: 'reload'})
+
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  // Takes the temporary add-on out again. Best-effort: an older Firefox has
+  // no such request, and the add-on leaves with the next restart anyway.
+  public async uninstallInstalledAddon(): Promise<boolean> {
+    const client = this.client
+    const id = this.derivedExtensionId
+
+    if (!client || !id || !this.cachedAddonsActor) return false
+
+    try {
+      await client.request({
+        to: this.cachedAddonsActor,
+        type: 'uninstallAddon',
+        addonId: id
+      })
+
+      return true
+    } catch {
+      return false
     }
   }
 

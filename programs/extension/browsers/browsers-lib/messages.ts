@@ -387,6 +387,124 @@ export function noDisplayForBrowser(
   return browserRunnerError(body)
 }
 
+// adb is the only road to a device, so the launch names where it looked.
+export function adbNotFound() {
+  const body =
+    `adb was not found, so no Android device can be reached.\n` +
+    `${colors.gray('NOT FOUND')} adb on PATH, in ANDROID_HOME or in ANDROID_SDK_ROOT\n` +
+    `Install the Android SDK Platform-Tools from ${colors.underline('https://developer.android.com/tools/releases/platform-tools')}, or set ${colors.blue('ANDROID_HOME')} to your Android SDK folder.\n` +
+    `Or run without ${colors.blue('--android-device')} to use Firefox on this computer.`
+
+  return browserRunnerError(body)
+}
+
+function androidDeviceList(devices: Array<{serial: string; model?: string}>) {
+  return devices
+    .map((device) =>
+      device.model ? `${device.serial} (${device.model})` : device.serial
+    )
+    .join(', ')
+}
+
+export function androidNoDevice() {
+  const body =
+    `No Android device is attached.\n` +
+    `Connect a device with USB debugging turned on in its developer options, or start an emulator.\n` +
+    `Then check that ${colors.blue('adb devices')} lists it, and save a file or run the command again.`
+
+  return browserRunnerError(body)
+}
+
+export function androidDeviceNotAttached(
+  wanted: string,
+  attached: Array<{serial: string; model?: string}>
+) {
+  const body =
+    `The Android device ${colors.yellow(wanted)} is not attached.\n` +
+    `${colors.gray('ATTACHED')} ${androidDeviceList(attached)}\n` +
+    `Pass one of these to ${colors.blue('--android-device')}.`
+
+  return browserRunnerError(body)
+}
+
+export function androidDeviceAmbiguous(
+  attached: Array<{serial: string; model?: string}>
+) {
+  const body =
+    `More than one Android device is attached, so the one to use has to be named.\n` +
+    `${colors.gray('ATTACHED')} ${androidDeviceList(attached)}\n` +
+    `Pass ${colors.blue('--android-device')} ${colors.gray('<serial>')}.`
+
+  return browserRunnerError(body)
+}
+
+export function androidDeviceOffline(serial: string, state: string) {
+  const body =
+    `The Android device ${colors.yellow(serial)} is ${state}, so adb cannot talk to it.\n` +
+    `Unplug it and plug it in again, or restart the emulator, then run the command again.`
+
+  return browserRunnerError(body)
+}
+
+export function androidDeviceUnauthorized(serial: string) {
+  const body =
+    `The Android device ${colors.yellow(serial)} has not allowed this computer to debug it.\n` +
+    `Unlock the device and accept its "Allow USB debugging?" prompt, then run the command again.\n` +
+    `If no prompt shows, unplug the cable and plug it in again.`
+
+  return browserRunnerError(body)
+}
+
+export function androidFirefoxNotFound(
+  device: string,
+  lookedFor: string[],
+  wanted?: string
+) {
+  const body = wanted
+    ? `${colors.yellow(wanted)} is not installed on the Android device ${device}.\n` +
+      `Install it, or leave ${colors.blue('--android-package')} out to use the Firefox the device has.`
+    : `Firefox for Android is not installed on the device ${device}.\n` +
+      `${colors.gray('LOOKED FOR')} ${lookedFor.join(', ')}\n` +
+      `Install Firefox on the device, or pass ${colors.blue('--android-package')} ${colors.gray('<id>')} for another Firefox build.`
+
+  return browserRunnerError(body)
+}
+
+export function androidDebuggingOff(appPackage: string, device: string) {
+  const body =
+    `Firefox for Android (${appPackage}) on ${device} is not accepting a debugger.\n` +
+    `In Firefox on the device open Settings, turn on ${colors.blue('Remote debugging via USB')}, and keep Firefox open.\n` +
+    `Then save a file or run the command again.`
+
+  return browserRunnerError(body)
+}
+
+export function androidTransferFailed(step: string, detail: string) {
+  const body =
+    `The add-on could not be sent to the Android device (${step}).\n` +
+    `${detail.trim() || 'adb gave no reason.'}`
+
+  return browserRunnerError(body)
+}
+
+// Said once per run of failures: the device keeps the build before it, and
+// the next look at the build folder sends the change again.
+export function androidChangeNotSent(device: string, reason: string) {
+  return (
+    `The last change did not reach ${device}, so it still runs the build before it.\n` +
+    `${reason.trim() || 'adb gave no reason.'}\n` +
+    `It is sent again as soon as the device answers.`
+  )
+}
+
+export function androidVersionLine(input: {
+  version?: string
+  appPackage: string
+  device: string
+}) {
+  return `Firefox for Android${input.version ? ` ${input.version}` : ''} (${input.appPackage}) on ${input.device}`
+}
+
 // A named Gecko fork is never downloaded into the managed cache, so the remedy
 // is the fork's own install steps or a binary path, never a cache install.
 export function geckoForkNotInstalled(browser: Browser, guidance: string) {
