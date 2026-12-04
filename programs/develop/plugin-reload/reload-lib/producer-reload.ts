@@ -132,6 +132,7 @@ const RELOAD_HANDLERS = `    // The manifest glob dialect: * is any run of chara
     function reinjectContentScripts(onDone, opts, onFailed) {
       var chrome = g.chrome;
       var register = !opts || opts.register !== false;
+      var turn = register ? ++registerTurn : 0;
       try {
         if (typeof g.fetch !== "function" || !chrome.scripting) return false;
         g.fetch(chrome.runtime.getURL("manifest.json"), {cache: "no-store"})
@@ -139,7 +140,8 @@ const RELOAD_HANDLERS = `    // The manifest glob dialect: * is any run of chara
           .then(function (manifest) {
             var entries = (manifest && manifest.content_scripts) || [];
             for (var i = 0; i < entries.length; i++) reinjectContentScriptEntry(entries[i], opts);
-            if (register) reregisterForFutureNavigations(entries);
+            // A manifest read that a newer one overtook names files already replaced.
+            if (register && turn === registerTurn) reregisterForFutureNavigations(entries);
             if (onDone) { try { onDone(); } catch (e) {
               // A throw in the caller's callback must not undo the finished reinject
             } }
@@ -169,15 +171,43 @@ const RELOAD_HANDLERS = `    // The manifest glob dialect: * is any run of chara
       return "document_idle";
     }
 
+    // One registration runs at a time and the newest waiting one replaces an
+    // older one that has not started, so the latest files are registered last.
+    var registerTurn = 0;
+    var registering = false;
+    var registerNext = null;
+    function reregisterForFutureNavigations(entries) {
+      if (registering) { registerNext = entries; return; }
+      registering = true;
+      var settled = false;
+      var guard = null;
+      var finish = function () {
+        if (settled) return;
+        settled = true;
+        try { clearTimeout(guard); } catch (e) {
+          // A guard that cannot be cleared fires into a settled run and does nothing
+        }
+        registering = false;
+        var next = registerNext;
+        registerNext = null;
+        if (next) reregisterForFutureNavigations(next);
+      };
+      // A browser call that never answers must not hold back every later edit.
+      try { guard = setTimeout(finish, 5000); } catch (e) {
+        // Without a timer the run still ends when the browser answers
+      }
+      try { registerFreshFiles(entries, finish); } catch (e) { finish(); }
+    }
+
     // Re-register content scripts dynamically at the fresh files, so tabs
     // opened AFTER an edit also get the new build. Idempotent per entry id.
-    function reregisterForFutureNavigations(entries) {
+    function registerFreshFiles(entries, done) {
       var chrome = g.chrome;
       if (
         !chrome.scripting ||
         !chrome.scripting.registerContentScripts ||
         !chrome.scripting.getRegisteredContentScripts
-      ) return;
+      ) return done();
 
       var scripts = [];
       for (var i = 0; i < entries.length; i++) {
@@ -206,7 +236,7 @@ const RELOAD_HANDLERS = `    // The manifest glob dialect: * is any run of chara
           persistAcrossSessions: false
         });
       }
-      if (!scripts.length) return;
+      if (!scripts.length) return done();
 
       try {
         chrome.scripting.getRegisteredContentScripts(function (existing) {
@@ -219,19 +249,27 @@ const RELOAD_HANDLERS = `    // The manifest glob dialect: * is any run of chara
           for (var j = 0; j < scripts.length; j++) {
             (have[scripts[j].id] ? toUpdate : toRegister).push(scripts[j]);
           }
+          var left = 1;
+          var landed = function () { noopLastError(); if (--left === 0) done(); };
           if (toRegister.length) {
-            try { chrome.scripting.registerContentScripts(toRegister, noopLastError); } catch (e) {
+            left++;
+            try { chrome.scripting.registerContentScripts(toRegister, landed); } catch (e) {
               // A refused registration only costs later tabs the fresh files
+              landed();
             }
           }
           if (toUpdate.length) {
-            try { chrome.scripting.updateContentScripts(toUpdate, noopLastError); } catch (e) {
+            left++;
+            try { chrome.scripting.updateContentScripts(toUpdate, landed); } catch (e) {
               // A refused update keeps the old registration until the next restart
+              landed();
             }
           }
+          landed();
         });
       } catch (e) {
         // No registry read means no dynamic copies, the static manifest stays
+        done();
       }
     }
 

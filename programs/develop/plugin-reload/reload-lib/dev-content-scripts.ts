@@ -498,28 +498,59 @@ export const DEV_CONTENT_SCRIPTS_RUNTIME_SOURCE = `;(function () {
       } catch (x) { collect({}); }
     }
 
-    // The boot read can fail or land on a registry mid-write, and the file on
-    // disk can name an entry the loaded one does not. One re-read per need,
-    // shared by the callers waiting on it, and no re-sync of an unchanged file.
-    var refreshing = [];
-    function refresh(cb) {
-      refreshing.push(cb);
-      if (refreshing.length > 1) return;
-      var finish = function () {
-        var fns = refreshing;
-        refreshing = [];
-        for (var i = 0; i < fns.length; i++) call(fns[i]);
+    // One registry read and registration runs at a time, so the newest file on
+    // disk is always the last one registered. Requests made meanwhile share one run.
+    var syncing = false;
+    var waiting = null;
+    var SYNC_GUARD_MS = 5000;
+    function syncLatest(force, cb) {
+      if (!syncing) return runSync({force: force, fns: [cb]});
+      waiting = waiting || {force: false, fns: []};
+      waiting.force = waiting.force || force;
+      waiting.fns.push(cb);
+    }
+
+    function runSync(batch) {
+      syncing = true;
+      var settled = false;
+      var guard = null;
+      var finish = function (reg) {
+        if (settled) return;
+        settled = true;
+        try { clearTimeout(guard); } catch (e) {
+          // A guard that cannot be cleared fires into a settled run and does nothing
+        }
+        for (var i = 0; i < batch.fns.length; i++) {
+          (function (fn) { call(function () { fn(reg); }); })(batch.fns[i]);
+        }
+        syncing = false;
+        var next = waiting;
+        waiting = null;
+        if (next) runSync(next);
       };
+      // A browser call that never answers must not hold back every later edit.
+      try { guard = setTimeout(function () { finish(null); }, SYNC_GUARD_MS); } catch (e) {
+        // Without a timer the run still ends when the browser answers
+      }
       load(function (reg) {
-        if (!reg) return finish();
+        if (settled) return;
+        if (!reg) return finish(null);
         var same = false;
-        try { same = !!registry && JSON.stringify(reg) === JSON.stringify(registry); } catch (e) {
-          // An unserializable registry counts as changed and gets a re-sync
+        if (!batch.force) {
+          try { same = !!registry && JSON.stringify(reg) === JSON.stringify(registry); } catch (e) {
+            // An unserializable registry counts as changed and gets a re-sync
+          }
         }
         registry = reg;
-        if (same) return finish();
-        sync(reg, finish);
+        if (same) return finish(reg);
+        sync(reg, function () { finish(reg); });
       });
+    }
+
+    // The boot read can fail or land on a registry mid-write, and the file on
+    // disk can name an entry the loaded one does not. No re-sync of an unchanged file.
+    function refresh(cb) {
+      syncLatest(false, function () { call(cb); });
     }
 
     function entriesFor(name) {
@@ -673,9 +704,8 @@ export const DEV_CONTENT_SCRIPTS_RUNTIME_SOURCE = `;(function () {
     // A content script edit: re-register at the new files and reload the tabs
     // the edited entries match, or the extension when a static one is edited.
     function reload(names, done) {
-      load(function (reg) {
-        if (!reg) return call(function () { done(false); });
-        registry = reg;
+      syncLatest(true, function (reg) {
+        if (!reg) return done(false);
         var wanted = Array.isArray(names) && names.length ? names : null;
         var edited = [], statics = [];
         for (var i = 0; i < reg.entries.length; i++) {
@@ -685,12 +715,10 @@ export const DEV_CONTENT_SCRIPTS_RUNTIME_SOURCE = `;(function () {
         }
         if (statics.length) {
           reloadExtensionFor(statics);
-          return call(function () { done(true); });
+          return done(true);
         }
-        sync(reg, function () {
-          markReady();
-          reloadTabs(edited, function () { done(true); });
-        });
+        markReady();
+        reloadTabs(edited, function () { done(true); });
       });
     }
 
@@ -706,11 +734,7 @@ export const DEV_CONTENT_SCRIPTS_RUNTIME_SOURCE = `;(function () {
 
     g.__extjsDevContentScripts = {heal: heal, reload: reload, isReady: function () { return ready; }};
 
-    load(function (reg) {
-      registry = reg;
-      if (!reg) return markReady();
-      sync(reg, markReady);
-    });
+    syncLatest(true, markReady);
     healStaticEntries();
   } catch (e) {
     // The runtime must never break the background bundle it prefixes
