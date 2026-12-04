@@ -21,4 +21,12 @@ describe('zip name slug', () => {
   it('falls back to a readable name when nothing Latin is left', () => {
     expect(sanitize('拡張機能')).toBe('extension')
   })
+
+  it('keeps a hyphen or underscore the name already has', () => {
+    expect(sanitize('tab-manager')).toBe('tab-manager')
+    expect(sanitize('my_extension')).toBe('my_extension')
+    expect(sanitize('Tab - Manager: Pro')).toBe('tab-manager-pro')
+    expect(sanitize('--Focus Mode--')).toBe('focus-mode')
+    expect(sanitize('---')).toBe('extension')
+  })
 })

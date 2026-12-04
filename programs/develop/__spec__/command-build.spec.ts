@@ -1211,7 +1211,7 @@ describe('extensionBuild', () => {
       const zipPath = path.join(
         root,
         'blocked',
-        'specextension-1.0.0-chrome.zip'
+        'spec-extension-1.0.0-chrome.zip'
       )
       const reason = `EEXIST: file already exists, mkdir '${path.join(root, 'blocked')}'`
 
