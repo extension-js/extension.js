@@ -95,3 +95,65 @@ describe('the instance id a session exports for its compilers', () => {
     expect(process.env.EXTENSION_INSTANCE_ID).toBe('pinned')
   })
 })
+
+function listenOn(port: number, host = '127.0.0.1') {
+  return new Promise<net.Server>((resolve, reject) => {
+    const server = net.createServer()
+    server.once('error', reject)
+    server.listen(port, host, () => resolve(server))
+  })
+}
+
+describe('PortManager with an exact port', () => {
+  const holders: net.Server[] = []
+  const managers: PortManager[] = []
+
+  afterEach(async () => {
+    for (const manager of managers.splice(0)) {
+      await manager.terminateCurrentInstance()
+    }
+
+    for (const holder of holders.splice(0)) {
+      await new Promise((resolve) => holder.close(resolve))
+    }
+  })
+
+  it('refuses a taken port with E_PORT_TAKEN and tries no other', async () => {
+    const port = await freeBase()
+    holders.push(await listenOn(port))
+    const manager = new PortManager()
+    managers.push(manager)
+
+    await expect(
+      manager.allocatePorts(port, '127.0.0.1', {exact: true})
+    ).rejects.toMatchObject({
+      code: 'E_PORT_TAKEN',
+      message: expect.stringContaining(`Port ${port} is in use`)
+    })
+
+    expect(manager.getCurrentInstance()).toBeNull()
+  })
+
+  it('moves to another port when the session did not ask for the exact one', async () => {
+    const port = await freeBase()
+    holders.push(await listenOn(port))
+    const manager = new PortManager()
+    managers.push(manager)
+
+    const allocation = await manager.allocatePorts(port, '127.0.0.1')
+
+    expect(allocation.port).not.toBe(port)
+  })
+
+  it('takes a free port as asked', async () => {
+    const port = await freeBase()
+    const manager = new PortManager()
+    managers.push(manager)
+
+    const allocation = await manager.allocatePorts(port, '127.0.0.1', {
+      exact: true
+    })
+
+    expect(allocation.port).toBe(port)
+  })
+})

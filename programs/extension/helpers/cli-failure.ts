@@ -10,7 +10,7 @@ import * as fs from 'node:fs'
 import colors from 'pintor'
 import {scanArgvValue} from './cli-argv'
 import {streamEndedByInterrupt} from './early-interrupt'
-import {portUnavailableHint, profileLockedHint} from './messages'
+import {portTakenHint, portUnavailableHint, profileLockedHint} from './messages'
 import {
   CODES,
   ENVELOPE,
@@ -318,6 +318,7 @@ export function loadRefusedEnvelope(
 export function failureHint(code: ErrorCode | undefined): string | undefined {
   if (code === CODES.E_PROFILE_LOCKED) return profileLockedHint()
   if (code === CODES.E_PORT_UNAVAILABLE) return portUnavailableHint()
+  if (code === CODES.E_PORT_TAKEN) return portTakenHint()
 
   // Under --output json nothing else is printed, so the frame names the fix.
   if (code === CODES.E_MANIFEST_NOT_FOUND) {

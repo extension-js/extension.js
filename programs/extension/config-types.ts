@@ -228,6 +228,8 @@ export interface DevCommandConfig
   polyfill?: boolean
   hashContentScripts?: boolean
   perfBudgets?: PerfBudgetsConfig
+  /** Fail when the dev server port is taken instead of moving to another. */
+  strictPort?: boolean
   /**
    * Compile-time constants inlined into this command's bundles. Overrides the
    * top-level `define` for the keys it declares.

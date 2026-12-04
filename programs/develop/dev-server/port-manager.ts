@@ -10,6 +10,7 @@ import * as crypto from 'node:crypto'
 import * as net from 'node:net'
 import {codedError} from '../lib/coded-error'
 import {CODES} from '../lib/messaging'
+import * as messages from './messages'
 
 export interface PortReservation {
   port: number
@@ -82,6 +83,19 @@ async function reservePortNear(
   )
 }
 
+// A proxy, a tunnel or a redirect URL names the port somewhere this session
+// cannot edit, so a neighbor port would start a server nothing reaches.
+async function reserveExactPort(
+  port: number,
+  host?: string
+): Promise<PortReservation> {
+  try {
+    return await reservePortNear(port, 1, host)
+  } catch {
+    throw codedError(CODES.E_PORT_TAKEN, messages.strictPortTaken(port))
+  }
+}
+
 // A restart closes the old server and holds the port in the same tick, so the
 // next server can listen on the hold instead of racing other sessions for it.
 export function holdPortNow(
@@ -142,7 +156,8 @@ export class PortManager {
 
   async allocatePorts(
     requestedPort?: number,
-    host?: string
+    host?: string,
+    {exact = false}: {exact?: boolean} = {}
   ): Promise<PortAllocation> {
     const isValidRequested =
       typeof requestedPort === 'number' &&
@@ -150,7 +165,9 @@ export class PortManager {
       requestedPort < 65536
     const base = isValidRequested ? requestedPort : this.basePort
     await this.releaseReservedPort()
-    const reservation = await reservePortNear(base, undefined, host)
+    const reservation = exact
+      ? await reserveExactPort(base, host)
+      : await reservePortNear(base, undefined, host)
     this.reservation = reservation
     const port = reservation.port
     // Read the override before anything exports a resolved id back into the

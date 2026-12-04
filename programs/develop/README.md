@@ -146,6 +146,7 @@ Each table lists fields of the exported option types `DevOptions`, `BuildOptions
 | Option               | Type / Values      | Description                                                                                                              |
 | -------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | `allowedHosts`       | string or string[] | Extra host names the dev server answers. A leading dot allows every subdomain                                            |
+| `strictPort`         | boolean            | Fail with `E_PORT_TAKEN` when `port` is in use instead of moving to the next free port, off by default                   |
 | `hashContentScripts` | boolean            | Put a content hash in each content script file name, on by default                                                       |
 | `allowControl`       | boolean            | Open the control channel for the act verbs                                                                               |
 | `allowEval`          | boolean            | Also allow the `eval` verb. Implies `allowControl`                                                                       |

@@ -240,6 +240,7 @@ exports[`extension message catalogs > matches the exported message surface 1`] =
     "optionsPageNotDeclared: function(0)",
     "optionsPageNotDeclaredPlain: function(0)",
     "optionsPageNotDeclaredStep: function(0)",
+    "portTakenHint: function(0)",
     "portUnavailableHint: function(0)",
     "profileLockedHint: function(0)",
     "programAIHelp: function(0)",

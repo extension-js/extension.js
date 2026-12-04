@@ -120,6 +120,7 @@ export type DevOptions = {
   polyfill?: boolean | string
   open?: boolean
   port?: string
+  strictPort?: boolean
   host?: string
   publicHost?: string
   allowedHosts?: string
@@ -276,6 +277,10 @@ export function registerDevCommand(
     .option(
       '--port <port>',
       'specify the port to use for the development server. Defaults to `8080`'
+    )
+    .option(
+      '--strict-port',
+      'fail when the port is in use instead of moving to the next free one, for a proxy, a tunnel or a redirect URL that names the port'
     )
     .option(
       '--host <host>',
@@ -847,6 +852,7 @@ export function registerDevCommand(
             appIcon: devOptions.appIcon,
             forceRegenerate: devOptions.forceRegenerate,
             port: devOptions.port,
+            strictPort: devOptions.strictPort,
             host: devOptions.host,
             publicHost: devOptions.publicHost,
             allowedHosts: devOptions.allowedHosts,

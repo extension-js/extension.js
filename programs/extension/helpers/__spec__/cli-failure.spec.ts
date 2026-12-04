@@ -380,6 +380,27 @@ describe('internalErrorEnvelope', () => {
       hint: 'Close the browsers or sessions holding those ports, or pass --port <port> to search from another one.'
     })
   })
+
+  it('frames a busy port under strict port as failed, with the way out', () => {
+    const taken = Object.assign(new Error('Port 8761 is in use.'), {
+      code: 'E_PORT_TAKEN'
+    })
+
+    expect(internalErrorEnvelope(taken, 'dev')).toEqual({
+      schema: 1,
+      ok: false,
+      command: 'dev',
+      status: 'failed',
+      value: null,
+      error: {
+        code: 'E_PORT_TAKEN',
+        message: 'Port 8761 is in use.',
+        name: 'Error'
+      },
+      warnings: [],
+      hint: 'Free the port, pass another --port, or drop --strict-port to let the dev server move to the next free one.'
+    })
+  })
 })
 
 // start has no catch of its own around the launch, so this is the frame it

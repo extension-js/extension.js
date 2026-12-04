@@ -183,6 +183,13 @@ export function emulatorViewerUrl(url: string) {
   )
 }
 
+export function strictPortTaken(port: number) {
+  return (
+    `${getLoggingPrefix('error')} Port ${port} is in use, and strict port allows no other.\n` +
+    `Free the port, or drop ${colors.blue('--strict-port')} (${colors.blue('strictPort')} in extension.config.js) to let the dev server move to the next free one.`
+  )
+}
+
 export function portInUse(requestedPort: number, newPort: number) {
   return (
     `${getLoggingPrefix('warn')} Port ${requestedPort} is in use.\n` +
