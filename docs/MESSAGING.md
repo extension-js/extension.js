@@ -400,8 +400,10 @@ line with a raw `console` call.
 
 ## Verbosity
 
-`--verbosity <silent|error|warn|info|debug>` sets how much `build`, `dev`, `start`, `preview`,
-`create` and `install` print. The default is `info`. A `verbosity` key under `commands.dev`,
+`--verbosity <silent|error|warn|info|debug>` sets how much a command prints. Every command
+that prints takes it: `build`, `dev`, `start`, `preview`, `create`, `install`, `uninstall`,
+`logs`, the `act` commands, `doctor`, `telemetry`, `publish`, `safari` and `capabilities`. The
+default is `info`. A `verbosity` key under `commands.dev`,
 `commands.start`, `commands.preview` or `commands.build` in `extension.config.js` sets it for
 that command, and the flag wins over the key.
 
@@ -416,6 +418,16 @@ that command, and the flag wins over the key.
 `--silent` is `--verbosity silent` and `--debug` is `--verbosity debug`. Two flags that name
 different levels fail with `E_INVALID_OPTION`. Machine output is never filtered: the
 `--output json` frames, `ready.json` and `events.ndjson` are complete at every level.
+
+What a command was asked for is its answer, not chatter, and prints at every level: the records
+of `logs`, the value of an `act` command, the `doctor` report, the `telemetry` status, the share
+link of `publish` and the `capabilities` report. A compile error that a `dev` session survives
+is an error, not a failure that ends the run, so it shows from `error` up and not at `silent`.
+
+A question a person must answer is not chatter either. The text it rests on leaves through
+`promptLine` and prints at every level where the question is asked. A `silent` run asks nothing:
+the first-run browser download takes the path of a session nobody can answer. A refusal of a
+bad `--verbosity` value is one frame under `--output json` and `--output ndjson`.
 
 The level lives in one place, `verbosity()` in `messaging.ts`, which every program's copy
 reads from the environment (`EXTENSION_VERBOSITY`), so the CLI, the engine and a child process

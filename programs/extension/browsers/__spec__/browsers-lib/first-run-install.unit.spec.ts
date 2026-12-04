@@ -49,6 +49,7 @@ afterEach(() => {
   ;(process.stdin as {isTTY?: boolean}).isTTY = savedStdin
   ;(process.stdout as {isTTY?: boolean}).isTTY = savedStdout
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   vi.resetModules()
 })
 
@@ -196,5 +197,48 @@ describe('offerManagedInstall', () => {
 
     expect(readBrowserInstall()).toMatchObject({outcome: 'failed'})
     expect(printed.mock.calls.flat().join('\n')).toContain('404 from CDN')
+  })
+
+  it('prints the offer with the question and keeps the failed install at warn', async () => {
+    const {ask, install} = seams(true, new Error('404 from CDN'))
+    const printed = vi.mocked(console.log)
+
+    vi.stubEnv('EXTENSION_VERBOSITY', 'warn')
+
+    await offerManagedInstall('chrome', {canPrompt: () => true, ask, install})
+
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(printed.mock.calls).toHaveLength(2)
+    expect(String(printed.mock.calls[0][0])).toContain('is not installed yet')
+    expect(String(printed.mock.calls[1][0])).toContain('404 from CDN')
+  })
+
+  it('prints the offer with the question and drops the failed install at error', async () => {
+    const {ask, install} = seams(true, new Error('404 from CDN'))
+    const printed = vi.mocked(console.log)
+
+    vi.stubEnv('EXTENSION_VERBOSITY', 'error')
+
+    await offerManagedInstall('chrome', {canPrompt: () => true, ask, install})
+
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(printed.mock.calls).toHaveLength(1)
+    expect(String(printed.mock.calls[0][0])).toContain('is not installed yet')
+  })
+
+  it('asks nothing at silent and answers as a session nobody can answer', async () => {
+    const {ask, install} = seams(true)
+    const printed = vi.mocked(console.log)
+
+    vi.stubEnv('EXTENSION_VERBOSITY', 'silent')
+
+    await expect(
+      offerManagedInstall('chrome', {canPrompt: () => true, ask, install})
+    ).resolves.toBe(false)
+
+    expect(ask).not.toHaveBeenCalled()
+    expect(install).not.toHaveBeenCalled()
+    expect(printed.mock.calls).toEqual([])
+    expect(readBrowserInstall()).toBeNull()
   })
 })

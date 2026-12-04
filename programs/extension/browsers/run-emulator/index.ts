@@ -9,7 +9,7 @@
 import {spawn} from 'node:child_process'
 import colors from 'pintor'
 import {EMULATOR_LOGS_REFUSAL} from '../../helpers/emulator-session'
-import {prefix} from '../../helpers/messaging'
+import {infoLine, prefix, warnLine} from '../../helpers/messaging'
 
 export interface EmulatorLaunchOptions {
   browser: string
@@ -166,13 +166,13 @@ export async function launchEmulator(
     )
   }
 
-  console.log(emulatorViewerUrlLine(url))
+  infoLine(emulatorViewerUrlLine(url))
 
   const willOpen = !opts.noOpen && !opts.dryRun
   const verdict = willOpen ? await probe(url) : 'unknown'
   const originLine = engineOriginLine(verdict, url)
 
-  if (originLine) console.warn(originLine)
+  if (originLine) warnLine(originLine)
 
   if (willOpen && !originLine) opener(url)
 
@@ -180,7 +180,7 @@ export async function launchEmulator(
 
   return {
     async enableUnifiedLogging() {
-      if (logsRequested) console.warn(emulatorLogsLimitLine())
+      if (logsRequested) warnLine(emulatorLogsLimitLine())
     }
   }
 }

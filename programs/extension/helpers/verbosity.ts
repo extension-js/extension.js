@@ -18,13 +18,12 @@ import {
   VERBOSITY_LEVELS,
   type Verbosity
 } from './messaging'
-import {normalizeOutputFormat} from './output-flag'
 import type {reportCommandFailureNow} from './telemetry-cli'
 
 export const VERBOSITY_FLAG = `--verbosity <${VERBOSITY_LEVELS.join('|')}>`
 
 export const VERBOSITY_HELP =
-  'how much the command prints. `silent` keeps only the message of a failure that ends the run, `error` adds errors, `warn` adds warnings and `debug` adds maintainer diagnostics. Machine output is never filtered. Defaults to `info`'
+  'how much the command prints. `silent` keeps only the message of a failure that ends the run, so a compile error a dev session survives shows from `error` up. `error` adds errors, `warn` adds warnings and `debug` adds maintainer diagnostics. Machine output is never filtered. Defaults to `info`'
 
 type Asked = {flag: string; level: Verbosity}
 
@@ -68,6 +67,18 @@ function levelsAsked(opts: Record<string, unknown>): Asked[] | string {
   return asked
 }
 
+// A caller that asked for frames gets the refusal as one, in every format a
+// command can frame: json everywhere and ndjson where records stream.
+const FRAMED_OUTPUTS = ['json', 'ndjson']
+
+function framed(output: unknown): boolean {
+  return FRAMED_OUTPUTS.includes(
+    String(output ?? '')
+      .trim()
+      .toLowerCase()
+  )
+}
+
 // The preAction hook of every command that takes --verbosity. It runs before
 // the action so the first line the command prints already obeys the level.
 export function applyVerbosity({
@@ -80,7 +91,7 @@ export function applyVerbosity({
     const asked = levelsAsked(opts)
 
     if (typeof asked === 'string') {
-      if (normalizeOutputFormat(opts.output) === 'json') {
+      if (framed(opts.output)) {
         // eslint-disable-next-line no-console
         console.log(
           JSON.stringify(

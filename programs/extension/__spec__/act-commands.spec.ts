@@ -41,7 +41,12 @@ const bridge = {
 const marks = {failures: [] as Array<Record<string, unknown>>}
 
 import {registerActCommands} from '../commands/act'
-import {makeProgram, runCli, stubProcessExit} from './command-harness'
+import {
+  makeProgram,
+  runCli,
+  stubCommandEnv,
+  stubProcessExit
+} from './command-harness'
 import {bridgeStandIn} from './helpers/engine-stand-ins'
 
 const loadBridge = async () =>
@@ -86,6 +91,7 @@ let errorSpy: MockInstance<typeof console.error>
 
 beforeEach(() => {
   stubProcessExit()
+  stubCommandEnv()
   logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
   errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
   bridge.ready = {controlPort: 9123, instanceId: 'inst-1'}
@@ -104,6 +110,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   vi.clearAllMocks()
+  vi.unstubAllEnvs()
 })
 
 function run(argv: string[]) {
@@ -265,6 +272,7 @@ const FORWARDING: ForwardingRow[] = [
     row(verb, ['--timeout', '250'], {timeoutMs: 250}),
     row(verb, ['--output', 'json']),
     row(verb, ['--output', 'pretty']),
+    row(verb, ['--verbosity', 'warn']),
     row(verb, ['--browser', 'edge'], {}, 'edge')
   ]),
   row('eval', ['--context', 'content', '--url', '*example*', '--tab', '7'], {
@@ -1475,5 +1483,52 @@ describe('a failed act verb prints its hint on the human channel', () => {
     expect(printedErrors()).toContain(
       'Clear the area with extension storage clear first.'
     )
+  })
+})
+
+describe('what an act command prints at each level', () => {
+  beforeEach(() => {
+    bridge.result = {
+      ok: true,
+      value: 'v',
+      warnings: ['the tab was still loading'],
+      truncated: true
+    }
+  })
+
+  it.each([
+    'info',
+    'warn'
+  ])('prints the value and its warning at %s', async (level) => {
+    expect(await run(['eval', '1+1', '--verbosity', level])).toBe(0)
+    expect(logSpy.mock.calls).toEqual([['v']])
+    expect(errorSpy.mock.calls).toEqual([['… the tab was still loading']])
+  })
+
+  it.each([
+    'error',
+    'silent'
+  ])('prints the value alone at %s', async (level) => {
+    expect(await run(['eval', '1+1', '--verbosity', level])).toBe(0)
+    expect(logSpy.mock.calls).toEqual([['v']])
+    expect(errorSpy.mock.calls).toEqual([])
+  })
+
+  it('drops the byte cap note below warn and keeps it at warn', async () => {
+    bridge.result = {ok: true, value: 'v', truncated: true}
+
+    expect(await run(['eval', '1+1', '--verbosity', 'warn'])).toBe(0)
+    expect(errorSpy.mock.calls).toEqual([['… result truncated (byte cap)']])
+
+    errorSpy.mockClear()
+    expect(await run(['eval', '1+1', '--verbosity', 'error'])).toBe(0)
+    expect(errorSpy.mock.calls).toEqual([])
+  })
+
+  it('still prints the failure that ends a silent run', async () => {
+    bridge.result = {ok: false, error: {name: 'EvalError', message: 'boom'}}
+
+    expect(await run(['eval', '1+1', '--verbosity', 'silent'])).toBe(1)
+    expect(String(errorSpy.mock.calls[0][0])).toContain('boom')
   })
 })

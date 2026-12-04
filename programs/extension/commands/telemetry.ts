@@ -10,13 +10,18 @@ import type {Command} from 'commander'
 import colors from 'pintor'
 import {exitAfterDrain} from '../helpers/exit-after-drain'
 import {commandDescriptions, usageRefusal} from '../helpers/messages'
-import {CODES, ENVELOPE} from '../helpers/messaging'
+import {CODES, ENVELOPE, fatalLine, infoLine} from '../helpers/messaging'
 import {isJsonOutput, refuseUnreadableOutput} from '../helpers/output-flag'
 import {
   getTelemetryStatus,
   resetTelemetry,
   setTelemetryConsent
 } from '../helpers/telemetry-cli'
+import {
+  applyVerbosity,
+  VERBOSITY_FLAG,
+  VERBOSITY_HELP
+} from '../helpers/verbosity'
 
 type TelemetryAction = 'enable' | 'disable' | 'status' | 'reset'
 
@@ -47,7 +52,9 @@ export function registerTelemetryCommand(
       '--output <pretty|json>',
       'result format. Use json for a schema-1 envelope on stdout'
     )
+    .option(VERBOSITY_FLAG, VERBOSITY_HELP)
     .hook('preAction', refuseUnreadableOutput())
+    .hook('preAction', applyVerbosity())
     .action(async (action: string | undefined, opts: TelemetryOptions = {}) => {
       const normalized = String(action || 'status')
         .trim()
@@ -73,8 +80,7 @@ export function registerTelemetryCommand(
               })
             )
           } else {
-            // eslint-disable-next-line no-console
-            console.log(
+            infoLine(
               `${colors.green('✓')} Telemetry ${enabling ? 'enabled' : 'disabled'}${path ? ` (${path})` : ''}.`
             )
           }
@@ -97,8 +103,7 @@ export function registerTelemetryCommand(
             )
           )
         } else {
-          // eslint-disable-next-line no-console
-          console.error(
+          fatalLine(
             usageRefusal(
               'Could not write telemetry consent file.\n' +
                 (path ? `PATH ${path}\n` : '') +
@@ -159,8 +164,7 @@ export function registerTelemetryCommand(
               )
             }
 
-            // eslint-disable-next-line no-console
-            console.log(lines.join('\n'))
+            infoLine(lines.join('\n'))
           }
 
           await exitAfterDrain(0)
@@ -184,8 +188,7 @@ export function registerTelemetryCommand(
             )
           )
         } else {
-          // eslint-disable-next-line no-console
-          console.error(
+          fatalLine(
             usageRefusal(
               'Could not remove every telemetry file.\n' +
                 'Check write permissions on the telemetry folder.'
@@ -211,8 +214,7 @@ export function registerTelemetryCommand(
           )
         )
       } else {
-        // eslint-disable-next-line no-console
-        console.error(
+        fatalLine(
           usageRefusal(
             `Unknown telemetry action: ${action}.\n` +
               'Expected: enable | disable | status | reset.'

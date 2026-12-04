@@ -234,6 +234,12 @@ function writeHumanLine(parts: unknown[]): void {
   console.log(...parts)
 }
 
+// The text a question rests on prints wherever the question is asked, so a
+// person never answers a prompt whose subject a level dropped.
+export function promptLine(...parts: unknown[]): void {
+  writeHumanLine(parts)
+}
+
 export function humanLine(...parts: unknown[]): void {
   if (!prints('info') || holds().includes(HUMAN_LINES_HELD)) return
 
