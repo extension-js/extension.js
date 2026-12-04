@@ -253,6 +253,7 @@ export async function verifyGuestLoadAfterLaunch(
     profilePath: userDataDir || undefined,
     extensionPaths: selectedExtensionPaths,
     companionPath,
+    dropsCommandLineExtensions: dropsCommandLineExtensions(plugin),
     pipeIn: pipeStreams?.input,
     pipeOut: pipeStreams?.output,
     logSink: plugin.logSink,
@@ -351,6 +352,7 @@ export async function setupCdpAfterLaunch(
     profilePath: userDataDir || undefined,
     extensionPaths: selectedExtensionPaths,
     companionPath,
+    dropsCommandLineExtensions: dropsCommandLineExtensions(plugin),
     pipeIn: pipeStreams?.input,
     pipeOut: pipeStreams?.output,
     logSink: plugin.logSink,
@@ -624,7 +626,9 @@ export async function setupCdpAfterLaunch(
   try {
     if (dropsCommandLineExtensions(plugin)) {
       const results = await cdpExtensionController.loadCompanions(
-        companionPathsForCdpLoad(extensionPaths, extensionOutputPath)
+        companionPathsForCdpLoad(extensionPaths, extensionOutputPath, {
+          keepTheme: !loadsExtensionsOverCdpOnly(plugin.browser)
+        })
       )
 
       if (isDebug()) {

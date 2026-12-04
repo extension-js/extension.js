@@ -45,13 +45,15 @@ function readManifest(extensionPath: string): Record<string, unknown> | null {
 }
 
 // The companions a browser that drops --load-extension still needs over CDP:
-// everything but the user dist and a theme, which such a browser refuses.
+// everything but the user dist, and a theme where the browser refuses one.
 export function companionPathsForCdpLoad(
   extensionPaths: string[],
-  outPath: string
+  outPath: string,
+  options: {keepTheme?: boolean} = {}
 ): string[] {
   return extensionPaths.filter((extensionPath) => {
     if (path.resolve(extensionPath) === path.resolve(outPath)) return false
+    if (options.keepTheme) return true
 
     return !readManifest(extensionPath)?.theme
   })

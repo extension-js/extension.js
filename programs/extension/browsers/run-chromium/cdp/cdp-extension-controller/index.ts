@@ -103,6 +103,7 @@ export class CDPExtensionController {
   private readonly profilePath?: string
   private readonly extensionPaths?: string[]
   private readonly companionPath?: string
+  private readonly dropsCommandLineExtensions: boolean
   private readonly pipeIn?: Readable
   private readonly pipeOut?: Writable
   private readonly logSink?: BrowserLogSink
@@ -120,6 +121,8 @@ export class CDPExtensionController {
     profilePath?: string
     extensionPaths?: string[]
     companionPath?: string
+    // A branded Chrome pinned by path ignores --load-extension like the forks.
+    dropsCommandLineExtensions?: boolean
     pipeIn?: Readable
     pipeOut?: Writable
     logSink?: BrowserLogSink
@@ -127,6 +130,10 @@ export class CDPExtensionController {
     runId?: string
   }) {
     this.outPath = args.outPath
+    this.dropsCommandLineExtensions =
+      args.dropsCommandLineExtensions ??
+      loadsExtensionsOverCdpOnly(args.browser)
+
     this.runId = args.runId
     this.browser = args.browser
     this.cdpPort = args.cdpPort
@@ -543,7 +550,7 @@ export class CDPExtensionController {
     // A browser that drops --load-extension holds nothing yet, so the look
     // would only wait out its full window before the load that always follows.
     const expectedId = expectedChromiumExtensionId(this.outPath)
-    const loadedFromCommandLine = !loadsExtensionsOverCdpOnly(this.browser)
+    const loadedFromCommandLine = !this.dropsCommandLineExtensions
 
     if (
       expectedId &&
@@ -678,7 +685,7 @@ export class CDPExtensionController {
 
       if (
         expectedId &&
-        !loadsExtensionsOverCdpOnly(this.browser) &&
+        !this.dropsCommandLineExtensions &&
         declaresBackgroundContext(this.outPath) &&
         (await this.waitForExtensionTarget(expectedId, 12, 200))
       ) {
