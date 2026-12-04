@@ -17,7 +17,7 @@ import type {
 } from '../dev-server/control-bridge/contracts'
 import {recordCodedWarning} from '../lib/coded-warnings'
 import {isHotUpdateFile} from '../lib/hot-update-files'
-import {CODES, humanLine, prefix} from '../lib/messaging'
+import {CODES, humanLine, prefix, warnLine} from '../lib/messaging'
 import {
   filesBehindFolders,
   readsOfCompilation,
@@ -202,7 +202,7 @@ function formatUnappliedReloadLine(label: string): string {
 // The terminal reads the line, and a machine reads the same failure under
 // the code the browser console prints for it.
 function warnUnapplied(label: string, broker: ReloadBroker): void {
-  console.warn(formatUnappliedReloadLine(label))
+  warnLine(formatUnappliedReloadLine(label))
   recordCodedWarning(
     CODES.W_RELOAD_NOT_APPLIED,
     `${label} compiled but the extension never confirmed the reload`,
@@ -329,7 +329,7 @@ async function dispatchViaBroker(
         (outcome) => {
           if (outcome !== 'not-restarted') return
 
-          console.warn(formatNotRestartedLine(label))
+          warnLine(formatNotRestartedLine(label))
           recordCodedWarning(
             CODES.W_RELOAD_NOT_APPLIED,
             `${label} reloaded but the extension has not come back since`,
@@ -343,7 +343,7 @@ async function dispatchViaBroker(
               if (late.runsBuild) {
                 humanLine(formatLateRestartLine(label, late))
               } else {
-                console.warn(formatLateRestartLine(label, late))
+                warnLine(formatLateRestartLine(label, late))
               }
             },
             () => undefined
@@ -365,7 +365,7 @@ async function dispatchViaBroker(
   )
 
   if (warning) {
-    console.warn(warning)
+    warnLine(warning)
 
     return false
   }

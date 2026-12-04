@@ -9,6 +9,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type {Compiler, Stats} from '@rspack/core'
+import {errorLine, prints, warnLine} from '../lib/messaging'
 import {renderStatsBlocks} from '../lib/stats-handler'
 import * as messages from './compilation-lib/messages'
 
@@ -29,7 +30,7 @@ export function setupCompilerDoneDiagnostics(
     if (manifestPath && manifestSeen && !manifestExists) {
       if (!reportedManifestGone) {
         reportedManifestGone = true
-        console.error(
+        errorLine(
           messages.manifestGoneDuringSession(
             manifestPath,
             !fs.existsSync(path.dirname(manifestPath))
@@ -44,11 +45,14 @@ export function setupCompilerDoneDiagnostics(
 
     try {
       if (stats?.hasErrors?.()) {
-        const str = renderStatsBlocks(stats, {errors: true, warnings: true})
-        if (str) console.error(str)
+        const str = renderStatsBlocks(stats, {
+          errors: true,
+          warnings: prints('warn')
+        })
+        if (str) errorLine(str)
       } else if (stats?.hasWarnings?.()) {
         const str = renderStatsBlocks(stats, {errors: false, warnings: true})
-        if (str) console.warn(str)
+        if (str) warnLine(str)
       }
 
       if (!reportedNoEntries && typeof port === 'number') {
@@ -64,12 +68,15 @@ export function setupCompilerDoneDiagnostics(
 
         if (!hasAssets && !hasEntrypoints) {
           reportedNoEntries = true
-          console.warn(messages.noEntrypointsDetected(port))
+          warnLine(messages.noEntrypointsDetected(port))
         }
       }
     } catch {
-      const str = renderStatsBlocks(stats, {errors: true, warnings: true})
-      if (str) console.error(str)
+      const str = renderStatsBlocks(stats, {
+        errors: true,
+        warnings: prints('warn')
+      })
+      if (str) errorLine(str)
     }
   })
 }

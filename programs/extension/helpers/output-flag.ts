@@ -9,7 +9,7 @@
 import type {Command} from 'commander'
 import {exitWithFailure} from './exit-after-drain'
 import * as messages from './messages'
-import {CODES} from './messaging'
+import {CODES, errorLineAt, fatalLine} from './messaging'
 import type {reportCommandFailureNow} from './telemetry-cli'
 
 export type OutputFormat = 'pretty' | 'json'
@@ -26,8 +26,7 @@ export function warnDeprecatedOutputAlias(flag: string): void {
   warnedDeprecatedAlias = true
   // stderr on purpose: under --output json stdout carries exactly one
   // machine-readable document and a notice there would corrupt the parse.
-  // eslint-disable-next-line no-console
-  console.error(messages.deprecatedOutputAlias(flag))
+  errorLineAt('warn', messages.deprecatedOutputAlias(flag))
 }
 
 // The one reading of an output value: case and surrounding spaces never
@@ -99,8 +98,7 @@ export function refuseUnreadableOutput({
     const invalid = invalidOutputFlagMessage(actionCommand.opts(), choices)
     if (!invalid) return
 
-    // eslint-disable-next-line no-console
-    console.error(messages.usageRefusal(invalid))
+    fatalLine(messages.usageRefusal(invalid))
     exitWithFailure(CODES.E_INVALID_OPTION, 1, reportFailure)
   }
 }

@@ -39,7 +39,9 @@ import {
   CODES,
   type Diagnostic,
   ENVELOPE,
-  type ErrorCode
+  type ErrorCode,
+  fatalLine,
+  warnLine
 } from '../helpers/messaging'
 import {
   isReverseDnsBundleId,
@@ -64,6 +66,11 @@ import {
   validateVendors,
   vendors
 } from '../helpers/vendors'
+import {
+  applyVerbosity,
+  VERBOSITY_FLAG,
+  VERBOSITY_HELP
+} from '../helpers/verbosity'
 
 export type BuildOptions = {
   browser?: Browser | 'all'
@@ -275,6 +282,8 @@ export function registerBuildCommand(
         'deprecated alias for --debug'
       ).hideHelp()
     )
+    .option(VERBOSITY_FLAG, VERBOSITY_HELP)
+    .hook('preAction', applyVerbosity({reportFailure}))
     .hook('preAction', refuseUnreadableOutput({reportFailure}))
     .hook('preAction', refuseUnlistedChoices({reportFailure}))
     .action(
@@ -319,8 +328,7 @@ export function registerBuildCommand(
             // The frame names the choices, so json mode needs no prose.
             if (asJson) return
 
-            // eslint-disable-next-line no-console
-            console.error(messages.unsupportedBrowserFlag(invalid, supported))
+            fatalLine(messages.unsupportedBrowserFlag(invalid, supported))
           }
         )
 
@@ -369,8 +377,7 @@ export function registerBuildCommand(
 
         if (safariOnlyFlags.length > 0 && !list.some(isSafariVendor)) {
           if (!asJson) {
-            // eslint-disable-next-line no-console
-            console.error(messages.safariOnlyOption(safariOnlyFlags))
+            fatalLine(messages.safariOnlyOption(safariOnlyFlags))
           }
 
           failAndExit(asJson, 'usage', {
@@ -386,8 +393,7 @@ export function registerBuildCommand(
           const message = messages.invalidBundleId(buildOptions.bundleId)
 
           if (!asJson) {
-            // eslint-disable-next-line no-console
-            console.error(messages.usageRefusal(message))
+            fatalLine(messages.usageRefusal(message))
           }
 
           failAndExit(asJson, 'usage', {
@@ -401,8 +407,7 @@ export function registerBuildCommand(
         if (missingFolder) {
           const refusal = missingProjectRefusal('build', missingFolder)
 
-          // eslint-disable-next-line no-console
-          if (!asJson) console.error(refusal.stderr)
+          if (!asJson) fatalLine(refusal.stderr)
 
           failAndExit(
             asJson,
@@ -421,8 +426,7 @@ export function registerBuildCommand(
 
           if (preflight.severity === 'fatal') {
             if (!asJson) {
-              // eslint-disable-next-line no-console
-              console.error(preflight.message)
+              fatalLine(preflight.message)
             }
 
             failAndExit(asJson, 'failed', {
@@ -433,8 +437,7 @@ export function registerBuildCommand(
 
           if (preflight.severity === 'skip') {
             safariPackagingEnabled = false
-            // eslint-disable-next-line no-console
-            console.warn(preflight.message)
+            warnLine(preflight.message)
           }
         }
 
@@ -447,8 +450,7 @@ export function registerBuildCommand(
         )
 
         if (cliVersion) {
-          // eslint-disable-next-line no-console
-          console.warn(
+          warnLine(
             messages.projectCliVersionMismatch(
               cliVersion.running,
               cliVersion.declared,

@@ -23,7 +23,7 @@ import {
   PLAYWRIGHT_VERSION,
   PUPPETEER_BROWSERS_VERSION
 } from './installer-versions'
-import {isMachineOutput} from './messaging'
+import {isMachineOutput, prints} from './messaging'
 
 type PackageManagerName = 'pnpm' | 'yarn' | 'bun' | 'npm'
 
@@ -583,7 +583,8 @@ export async function runCommand(
         const before = stdout.length
 
         stdout += stdoutDecoder.write(chunk)
-        progress.write(chunk)
+        if (prints('info')) progress.write(chunk)
+
         watchPrompt('stdout', before)
       })
     }
@@ -593,7 +594,8 @@ export async function runCommand(
         const before = stderr.length
 
         stderr += stderrDecoder.write(chunk)
-        process.stderr.write(chunk)
+        if (prints('info')) process.stderr.write(chunk)
+
         watchPrompt('stderr', before)
       })
     }

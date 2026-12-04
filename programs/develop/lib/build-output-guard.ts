@@ -10,7 +10,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import * as messages from './messages'
-import {humanLine} from './messaging'
+import {humanLineAt} from './messaging'
 import {getDirs} from './paths'
 import type {ProjectStructure} from './project'
 import {isSameOrInsidePath} from './real-path'
@@ -102,7 +102,8 @@ export function announceLeftoverOutputFolder(struct: ProjectStructure): void {
   if (!leftover || announcedLeftovers.has(leftover)) return
 
   announcedLeftovers.add(leftover)
-  humanLine(
+  humanLineAt(
+    'warn',
     messages.leftoverOutputFolder(
       leftover,
       path.join(getDirs(struct).packageJsonDir, 'dist')

@@ -10,7 +10,7 @@ import * as path from 'node:path'
 import type {Compiler, Stats} from '@rspack/core'
 import {resolveLocalizedManifestName} from '../lib/localized-manifest-name'
 import {readManifestText} from '../lib/manifest/source-manifest'
-import {humanLine} from '../lib/messaging'
+import {humanLine, humanLineAt} from '../lib/messaging'
 import {parseJsonSafe} from '../lib/parse-json-safe'
 import {isInsidePath, isSameOrInsidePath} from '../lib/real-path'
 import {isEmitTimeWarning} from '../lib/stats-handler'
@@ -209,8 +209,12 @@ export class BoringPlugin {
 
       // Always print the boring line so users can see rebuilds and timing,
       // even on success. Machine output moves it off stdout, not away.
+      // The line reports the compile, so it is kept at the level of the worst
+      // thing the compile found.
       try {
-        humanLine(line)
+        if (hasErrors) humanLineAt('error', line)
+        else if (hasWarnings) humanLineAt('warn', line)
+        else humanLine(line)
       } catch {
         // A closed terminal must not end the watch loop.
       }

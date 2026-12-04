@@ -6,6 +6,8 @@
 //  ╚═════╝╚══════╝╚══════╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
+import {warnLine} from '../../lib/messaging'
+
 interface Round {
   said: Set<string>
   saidBefore: ReadonlySet<string>
@@ -29,7 +31,7 @@ export function beginStyleDiagnostics(projectPath: string, mode: string) {
 export function reportStyleDiagnostic(
   projectPath: string,
   message: string,
-  print: (message: string) => void = console.warn
+  print: (message: string) => void = warnLine
 ) {
   const round = rounds.get(projectPath)
 

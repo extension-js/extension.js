@@ -9,6 +9,8 @@ process.env.NO_COLOR = '1'
 // themselves per-test; the suite baseline is the default tier.
 Reflect.deleteProperty(process.env, 'EXTENSION_AUTHOR_MODE')
 Reflect.deleteProperty(process.env, 'EXTENSION_DEBUG')
+Reflect.deleteProperty(process.env, 'EXTENSION_VERBOSITY')
+Reflect.deleteProperty(process.env, 'EXTENSION_VERBOSITY_HOLDS')
 
 // Six command specs run the real command in-process and posted to PostHog on
 // every local run; CI escaped it only through the CI gate inside the decision.

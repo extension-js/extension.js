@@ -2062,6 +2062,13 @@ export function configUnknownNestedKey(
   )
 }
 
+export function invalidConfigVerbosity(command: string, value: string) {
+  return (
+    `${getLoggingPrefix('error')} ${colors.blue(`commands.${command}.verbosity`)} got "${value}".\n` +
+    `Use silent, error, warn, info or debug.`
+  )
+}
+
 export function configLoadingError(configPath: string, error: unknown) {
   return (
     `${getLoggingPrefix('error')} Couldn't load ${colors.blue(path.basename(configPath) || 'extension.config.js')}.\n` +

@@ -32,11 +32,13 @@ import type {
 } from '../browsers/browsers-types'
 import type {PreviewBrowserSession} from '../browsers/run-only'
 import type {LogEventLike} from '../commands/logs'
+import type {Verbosity} from '../config-types'
 import type {
   LocalizableManifest,
   LocalizedNameOptions
 } from '../helpers/localized-manifest-name'
 import type {LogContext} from '../helpers/log-contexts'
+import type {Verbosity as PrintedVerbosity} from '../helpers/messaging'
 import type {LogLevel} from '../helpers/normalize-options'
 import {SUPPORTED_BROWSER_TARGETS} from '../helpers/vendors'
 import type {Agrees, Fits, Same} from './helpers/type-agreement'
@@ -75,11 +77,13 @@ const everyKeptCopyAgreesWithTheEngine: [
   Agrees<Pick<PluginInterface, LogKeys>, Pick<DevOptions, LogKeys>>,
   Same<LogContext, EngineLogContext>,
   Same<LogLevel, NonNullable<DevOptions['logLevel']>>,
+  Same<Verbosity, PrintedVerbosity>,
   // The printers read more fields than the engine's filter does.
   Fits<LogEventLike, EngineLogEventLike>,
   Agrees<LocalizableManifest, EngineLocalizableManifest>,
   Agrees<LocalizedNameOptions, EngineLocalizedNameOptions>
 ] = [
+  true,
   true,
   true,
   true,
@@ -149,6 +153,11 @@ const KEPT_ON_PURPOSE: Array<{file: string; names: string[]; why: string}> = [
     why: 'The published config types, which load no bundler types. Compared in public-config-layers.spec.ts.'
   },
   {
+    file: 'config-types.ts',
+    names: ['Verbosity'],
+    why: 'The published config types, which load no printing code. Compared above with the levels the printer reads.'
+  },
+  {
     file: 'browsers/index.ts',
     names: ['BrowserController', 'BrowserLaunchOptions'],
     why: 'The published launcher contract, which loads no engine types. Compared above.'
@@ -209,7 +218,8 @@ const KEPT_ON_PURPOSE: Array<{file: string; names: string[]; why: string}> = [
       'EnvelopeError',
       'EnvelopeErrorRefs',
       'EnvelopeExtras',
-      'ErrorCode'
+      'ErrorCode',
+      'Verbosity'
     ],
     why: 'Each package prints with its own copy of this file. Compared in messaging-primitives-drift.spec.ts.'
   },

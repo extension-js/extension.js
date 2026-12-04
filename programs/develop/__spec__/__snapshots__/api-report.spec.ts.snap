@@ -1157,6 +1157,7 @@ interface FileConfig {
     commands?: {
         dev?: Pick<DevOptions, 'profile' | 'chromiumBinary' | 'geckoBinary' | 'safariBinary' | 'appName' | 'bundleId' | 'developmentTeam' | 'macOsOnly' | 'appIcon' | 'appCategory' | 'usesNonExemptEncryption' | 'buildNumber' | 'forceRegenerate' | 'noOpen' | 'noBrowser' | 'polyfill' | 'strictPort'> & Pick<DevOptions, 'logLevel' | 'logContexts' | 'logFormat' | 'logTimestamps' | 'logColor' | 'logUrl' | 'logTab' | 'hashContentScripts'> & {
             browser?: BrowserType;
+            verbosity?: Verbosity;
             browserFlags?: string[];
             excludeBrowserFlags?: string[];
             preferences?: Record<string, unknown>;
@@ -1171,6 +1172,7 @@ interface FileConfig {
         };
         start?: Pick<StartOptions, 'profile' | 'chromiumBinary' | 'geckoBinary' | 'polyfill' | 'noOpen' | 'startingUrl' | 'noBrowser' | 'port' | 'host' | 'publicHost' | 'logLevel' | 'logContexts' | 'logFormat' | 'logTimestamps' | 'logColor' | 'logUrl' | 'logTab'> & {
             browser?: BrowserType;
+            verbosity?: Verbosity;
             browserFlags?: string[];
             excludeBrowserFlags?: string[];
             preferences?: Record<string, unknown>;
@@ -1185,6 +1187,7 @@ interface FileConfig {
         };
         preview?: Pick<PreviewOptions, 'profile' | 'chromiumBinary' | 'geckoBinary' | 'noOpen' | 'startingUrl' | 'noBrowser' | 'port' | 'host' | 'publicHost' | 'logLevel' | 'logContexts' | 'logFormat' | 'logTimestamps' | 'logColor' | 'logUrl' | 'logTab'> & {
             browser?: BrowserType;
+            verbosity?: Verbosity;
             browserFlags?: string[];
             excludeBrowserFlags?: string[];
             preferences?: Record<string, unknown>;
@@ -1196,6 +1199,7 @@ interface FileConfig {
         };
         build?: Pick<BuildOptions, 'outDir' | 'zipFilename' | 'zipDir' | 'zip' | 'zipSource' | 'zipSourceInclude' | 'zipSourceExclude' | 'sourceMaps' | 'polyfill' | 'silent' | 'addonLint' | 'minify' | 'safariBinary' | 'appName' | 'bundleId' | 'developmentTeam' | 'macOsOnly' | 'appIcon' | 'appCategory' | 'usesNonExemptEncryption' | 'buildNumber' | 'forceRegenerate'> & {
             browser?: BrowserType;
+            verbosity?: Verbosity;
             extensions?: CompanionExtensionsConfig;
             transpilePackages?: string[];
             define?: Record<string, unknown>;
@@ -1430,6 +1434,9 @@ interface ThemeIcon {
     dark: string;
     size?: number;
 }
+
+## develop/types#Verbosity
+type Verbosity = 'silent' | 'error' | 'warn' | 'info' | 'debug';
 
 ## develop/types#WithoutManifestVersion
 type WithoutManifestVersion<T> = {

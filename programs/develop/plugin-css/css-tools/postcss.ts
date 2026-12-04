@@ -15,7 +15,7 @@ import {
   type MessagePort,
   receiveMessageOnPort
 } from 'node:worker_threads'
-import {debugLine, isDebug, prefix} from '../../lib/messaging'
+import {debugLine, errorLine, isDebug, prefix} from '../../lib/messaging'
 import type {AnyModule} from '../../lib/optional-deps-resolver'
 import {
   ensureOptionalContractPackageResolved,
@@ -1412,7 +1412,7 @@ export async function maybeUsePostCss(
           formatInstallHint(projectPath, [pluginName]),
           fail
         ),
-        console.error,
+        errorLine,
         fail
       )
     }

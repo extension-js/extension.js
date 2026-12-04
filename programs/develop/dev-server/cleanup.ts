@@ -7,7 +7,7 @@
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
 import type {RspackDevServer} from '@rspack/dev-server'
-import {humanLine} from '../lib/messaging'
+import {errorLine, fatalLine, humanLine} from '../lib/messaging'
 import {setupAutoExit} from './auto-exit'
 import {leaveWatchHandlesToExit} from './leave-watch-handles-to-exit'
 import * as messages from './messages'
@@ -85,7 +85,7 @@ async function closeAll(
       await step()
     } catch (error) {
       failed = true
-      console.error(messages.runnerCleanupError(error))
+      errorLine(messages.runnerCleanupError(error))
     }
   }
 
@@ -181,7 +181,7 @@ export function setupCleanupHandlers(
         dependencies.closeControlBridge
       )
     } catch (error) {
-      console.error(messages.runnerCleanupError(error))
+      fatalLine(messages.runnerCleanupError(error))
       exit(1)
     }
   }
@@ -190,7 +190,7 @@ export function setupCleanupHandlers(
   // closeAll exits with no argument, so without this a crashed --no-browser
   // session (no launcher handler to exit 1) reports success to CI.
   const onUncaughtException = async (error: unknown) => {
-    console.error(messages.runnerUncaughtException(error))
+    fatalLine(messages.runnerUncaughtException(error))
     process.exitCode = 1
     crashed = true
     await cleanup()
@@ -199,7 +199,7 @@ export function setupCleanupHandlers(
   // A stray rejection (common from browser plugins / CDP during long HMR
   // sessions) should NOT kill the dev server, log it and keep serving
   const onUnhandledRejection = (reason: unknown) => {
-    console.error(messages.runnerUnhandledRejection(reason))
+    errorLine(messages.runnerUnhandledRejection(reason))
   }
 
   events.on('uncaughtException', onUncaughtException)

@@ -6,7 +6,7 @@
 // ╚═════╝ ╚══════╝  ╚═══╝  ╚══════╝╚══════╝ ╚═════╝ ╚═╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
-import {humanLine} from './messaging'
+import {errorLine, humanLine, warnLine} from './messaging'
 
 const BUNDLER_NAME = /rspack|webpack/i
 
@@ -61,7 +61,7 @@ export function makeSanitizedConsole(brand = 'Extension.js') {
   return {
     log: (...args: unknown[]) => humanLine(...args.map(sanitize)),
     info: (...args: unknown[]) => humanLine(...args.map(sanitize)),
-    warn: (...args: unknown[]) => console.warn(...args.map(sanitize)),
-    error: (...args: unknown[]) => console.error(...args.map(sanitize))
+    warn: (...args: unknown[]) => warnLine(...args.map(sanitize)),
+    error: (...args: unknown[]) => errorLine(...args.map(sanitize))
   }
 }

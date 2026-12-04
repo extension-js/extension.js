@@ -18,7 +18,13 @@ import {
 } from '../helpers/exit-after-drain'
 import * as messages from '../helpers/messages'
 import {commandDescriptions} from '../helpers/messages'
-import {CODES, ENVELOPE, type ErrorCode} from '../helpers/messaging'
+import {
+  CODES,
+  ENVELOPE,
+  type ErrorCode,
+  fatalLine,
+  infoLine
+} from '../helpers/messaging'
 import {isJsonOutput, refuseUnreadableOutput} from '../helpers/output-flag'
 import {type TelemetryCli, telemetryCli} from '../helpers/telemetry-cli'
 import {
@@ -28,6 +34,11 @@ import {
   MANAGED_INSTALL_TARGETS,
   MANAGED_INSTALL_TARGETS_HELP
 } from '../helpers/vendors'
+import {
+  applyVerbosity,
+  VERBOSITY_FLAG,
+  VERBOSITY_HELP
+} from '../helpers/verbosity'
 
 type InstallOptions = {
   browser?: Browser | 'all'
@@ -166,8 +177,7 @@ async function refuseInstallerNotFound(
       )
     )
   } else {
-    // eslint-disable-next-line no-console
-    console.error(detail)
+    fatalLine(detail)
   }
 
   await exitRefused(reply, CODES.E_BROWSER_INSTALLER_NOT_FOUND)
@@ -197,8 +207,7 @@ async function refuseInstallPrivilege(
       )
     )
   } else {
-    // eslint-disable-next-line no-console
-    console.error(messages.browserInstallNeedsPrivilege(browser, detail))
+    fatalLine(messages.browserInstallNeedsPrivilege(browser, detail))
   }
 
   await exitRefused(reply, CODES.E_BROWSER_INSTALL_PRIVILEGE)
@@ -220,8 +229,7 @@ async function refuseNotInstallable(
       })
     )
   } else {
-    // eslint-disable-next-line no-console
-    console.error(message)
+    fatalLine(message)
   }
 
   await exitRefused(reply, CODES.E_BROWSER_NOT_INSTALLABLE)
@@ -251,8 +259,7 @@ async function refuseIfNotManagedTarget(
         })
       )
     } else {
-      // eslint-disable-next-line no-console
-      console.error(messages.browserNotInstallable(bad.name))
+      fatalLine(messages.browserNotInstallable(bad.name))
     }
 
     await exitRefused(reply, CODES.E_BROWSER_NOT_INSTALLABLE)
@@ -269,8 +276,7 @@ async function refuseIfNotManagedTarget(
       })
     )
   } else {
-    // eslint-disable-next-line no-console
-    console.error(
+    fatalLine(
       messages.unsupportedBrowserFlag(bad.name, [...MANAGED_INSTALL_TARGETS])
     )
   }
@@ -300,8 +306,7 @@ async function refuseDownloadFailed(
       )
     )
   } else {
-    // eslint-disable-next-line no-console
-    console.error(messages.browserDownloadFailed(browser, detail))
+    fatalLine(messages.browserDownloadFailed(browser, detail))
   }
 
   await exitRefused(reply, CODES.E_BROWSER_DOWNLOAD)
@@ -330,8 +335,7 @@ async function refuseInstall(
       )
     )
   } else {
-    // eslint-disable-next-line no-console
-    console.error(detail)
+    fatalLine(detail)
   }
 
   await exitRefused(reply, code)
@@ -358,6 +362,8 @@ export function registerInstallCommand(
       '--output <pretty|json>',
       'result format. Use json for a schema-1 envelope on stdout'
     )
+    .option(VERBOSITY_FLAG, VERBOSITY_HELP)
+    .hook('preAction', applyVerbosity())
     .hook('preAction', refuseUnreadableOutput())
     .action(async (browserArgs: string[], options: InstallOptions) => {
       const asJson = isJsonOutput(options)
@@ -414,8 +420,7 @@ export function registerInstallCommand(
           emit(ENVELOPE.ok('install', 'located', {paths}))
         } else {
           for (const location of paths) {
-            // eslint-disable-next-line no-console
-            console.log(location)
+            infoLine(location)
           }
         }
 
@@ -508,6 +513,8 @@ export function registerInstallCommand(
       '--output <pretty|json>',
       'result format. Use json for a schema-1 envelope on stdout'
     )
+    .option(VERBOSITY_FLAG, VERBOSITY_HELP)
+    .hook('preAction', applyVerbosity())
     .hook('preAction', refuseUnreadableOutput())
     .argument('[browser-name...]')
     .action(
@@ -544,8 +551,7 @@ export function registerInstallCommand(
             emit(ENVELOPE.ok('uninstall', 'located', {paths}))
           } else {
             for (const location of paths) {
-              // eslint-disable-next-line no-console
-              console.log(location)
+              infoLine(location)
             }
           }
 
@@ -566,8 +572,7 @@ export function registerInstallCommand(
               })
             )
           } else {
-            // eslint-disable-next-line no-console
-            console.error(message)
+            fatalLine(message)
           }
 
           await exitRefused(reply, CODES.E_ARGS)
@@ -587,8 +592,7 @@ export function registerInstallCommand(
               })
             )
           } else {
-            // eslint-disable-next-line no-console
-            console.error(message)
+            fatalLine(message)
           }
 
           await exitRefused(reply, CODES.E_ARGS)
@@ -617,8 +621,7 @@ export function registerInstallCommand(
             emit(ENVELOPE.ok('uninstall', 'located', {paths}))
           } else {
             for (const location of paths) {
-              // eslint-disable-next-line no-console
-              console.log(location)
+              infoLine(location)
             }
           }
 
@@ -668,8 +671,7 @@ export function registerInstallCommand(
               )
             )
           } else {
-            // eslint-disable-next-line no-console
-            console.error(errorText(error))
+            fatalLine(errorText(error))
           }
 
           await exitRefused(reply, CODES.E_BROWSER_UNINSTALL)

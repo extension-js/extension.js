@@ -30,7 +30,13 @@ import {
 } from '../lib/duplicate-output-files'
 import {findLoopbackOrigins} from '../lib/loopback-origins'
 import * as messages from '../lib/messages'
-import {CODES, humanLine, isDebug} from '../lib/messaging'
+import {
+  CODES,
+  humanLine,
+  humanLineAt,
+  isDebug,
+  warnLine
+} from '../lib/messaging'
 import type {listOutputFiles} from '../lib/output-files'
 import {asAskedPath, displayPath, type NormalizedBrowser} from '../lib/paths'
 import {
@@ -78,7 +84,7 @@ function warnProductionLoopbackOrigins(distPath: string, quiet: boolean): void {
     messages.productionLoopbackOriginsText(origins)
   )
 
-  if (!quiet) console.warn(messages.productionLoopbackOrigins(origins))
+  if (!quiet) warnLine(messages.productionLoopbackOrigins(origins))
 }
 
 // Everything a compile with no errors still owes: the output moved into
@@ -169,7 +175,7 @@ export async function finishGreenBuild(input: {
         pruned.kept
       )
 
-      if (!quiet) console.warn(keptArtifactsLine)
+      if (!quiet) warnLine(keptArtifactsLine)
     }
 
     warnProductionLoopbackOrigins(displayDistPath, quiet)
@@ -416,12 +422,12 @@ export async function finishGreenBuild(input: {
     )
 
     if (warningDetails) {
-      humanLine(warningDetails)
+      humanLineAt('warn', warningDetails)
     }
   }
 
-  for (const line of duplicateLines) humanLine(line)
-  for (const line of lintLines) humanLine(line)
+  for (const line of duplicateLines) humanLineAt('warn', line)
+  for (const line of lintLines) humanLineAt('warn', line)
 
   if (
     resolvedMode === 'production' &&

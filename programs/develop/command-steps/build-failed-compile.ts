@@ -14,7 +14,7 @@ import {
   warningCodes
 } from '../lib/compilation-diagnostics'
 import * as messages from '../lib/messages'
-import {CODES} from '../lib/messaging'
+import {CODES, fatalLine} from '../lib/messaging'
 import type {NormalizedBrowser} from '../lib/paths'
 import {reportedBuildFailures} from './build-failure'
 
@@ -45,7 +45,7 @@ export function reportFailedCompile(input: {
     // Ignore
   }
 
-  console.error(messages.buildFailed(errorCount))
+  fatalLine(messages.buildFailed(errorCount))
 
   const {details, truncated} = compilationDiagnostics(
     stats.compilation,

@@ -10,7 +10,7 @@ import type {Compilation, Compiler} from '@rspack/core'
 import {codedError} from '../lib/coded-error'
 import {findConfigFile, loadCommandConfig} from '../lib/config-loader'
 import {escapeRegExp} from '../lib/escape-regexp'
-import {CODES, debugLine, isDebug} from '../lib/messaging'
+import {CODES, debugLine, errorLineAt, isDebug} from '../lib/messaging'
 import {
   type AssetCategory,
   BUDGET_BYTES,
@@ -162,8 +162,7 @@ function noticeOnce(key: string, text: string): void {
   if (noticed.has(key)) return
 
   noticed.add(key)
-  // eslint-disable-next-line no-console
-  console.error(text)
+  errorLineAt('warn', text)
 }
 
 export function resetPerfBudgetNotices(): void {

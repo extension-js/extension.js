@@ -16,7 +16,7 @@ import * as semver from 'semver'
 import {describeJsonParseFailure} from '../../develop/lib/json-parse-position'
 import {getCliPackageJson} from './cli-package-json'
 import * as messages from './messages'
-import {isDebug} from './messaging'
+import {errorLine, isDebug} from './messaging'
 
 export const UPDATE_CHECK_BOUND_MS = 2000
 const BOUND_STEP_MS = 100
@@ -403,7 +403,7 @@ export default async function checkUpdates({
     })
   } catch (err) {
     if (isDebug()) {
-      console.error(messages.updateFailed(err))
+      errorLine(messages.updateFailed(err))
     }
 
     return null

@@ -12,6 +12,7 @@ import * as path from 'node:path'
 import {spawn} from 'cross-spawn'
 import {corepackRegistryEnv} from './corepack-registry'
 import {formatDuration} from './format-duration'
+import {prints} from './messaging'
 
 // A package manager exports every npm config it read as an npm_config_* variable,
 // so the invoking checkout's release-age rule would govern the new project's
@@ -402,6 +403,8 @@ export async function runInstall(
   const platform = opts.platform ?? process.platform
   const timeoutMs = opts.timeoutMs ?? installTimeoutMs()
   const tee = opts.stdio === 'tee'
+  // The child's live output is progress, so it goes with the info lines.
+  const show = tee && prints('info')
   // Its own group, so a timeout reaches what the manager started. Not when
   // stdin is the terminal's: a background group that reads it is stopped.
   const ownGroup =
@@ -437,14 +440,14 @@ export async function runInstall(
   if (child.stdout) {
     child.stdout.on('data', (chunk) => {
       stdout += chunk.toString()
-      if (tee) process.stdout.write(chunk)
+      if (show) process.stdout.write(chunk)
     })
   }
 
   if (child.stderr) {
     child.stderr.on('data', (chunk) => {
       stderr += chunk.toString()
-      if (tee) process.stderr.write(chunk)
+      if (show) process.stderr.write(chunk)
     })
   }
 

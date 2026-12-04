@@ -20,7 +20,7 @@ import {
   createNeedsProjectName,
   createProjectNameQuestion
 } from '../helpers/messages'
-import {CODES, ENVELOPE, type ErrorCode} from '../helpers/messaging'
+import {CODES, ENVELOPE, type ErrorCode, fatalLine} from '../helpers/messaging'
 import {isJsonOutput, refuseUnreadableOutput} from '../helpers/output-flag'
 import {
   askProjectName,
@@ -35,6 +35,11 @@ import {
   renderCreateTemplateHelp
 } from '../helpers/template-catalog'
 import {parseOptionalBoolean} from '../helpers/vendors'
+import {
+  applyVerbosity,
+  VERBOSITY_FLAG,
+  VERBOSITY_HELP
+} from '../helpers/verbosity'
 
 const require = createRequire(import.meta.url)
 
@@ -69,8 +74,7 @@ async function resolveProjectName(
   const command = createCommandFor(template)
   markCommandFailure(undefined, {code: CODES.E_ARGS, exitCode: 1})
 
-  // eslint-disable-next-line no-console
-  console.error(createNeedsProjectName(command))
+  fatalLine(createNeedsProjectName(command))
 
   if (asJson) {
     // eslint-disable-next-line no-console
@@ -122,6 +126,8 @@ export function registerCreateCommand(
       '--output <pretty|json>',
       'result format. Use json for a schema-1 envelope on stdout'
     )
+    .option(VERBOSITY_FLAG, VERBOSITY_HELP)
+    .hook('preAction', applyVerbosity())
     .hook('preAction', refuseUnreadableOutput())
     .addHelpText('after', renderCreateTemplateHelp())
     .action(

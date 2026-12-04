@@ -9,7 +9,13 @@
 import {EventEmitter} from 'node:events'
 import type {Compilation, Compiler} from '@rspack/core'
 import * as messages from '../lib/messages'
-import {CODES, humanLine, humanWarn} from '../lib/messaging'
+import {
+  CODES,
+  errorLine,
+  fatalLine,
+  humanLine,
+  humanWarn
+} from '../lib/messaging'
 import {
   createReloadSession,
   type ReloadBroker,
@@ -74,7 +80,7 @@ export function reportLaunchFailure(
 
   // Print before emitting: the emitter's default 'error' listener swallows.
   if (fault?.printed !== true) {
-    console.error(
+    fatalLine(
       messages.browserLaunchFailed(failure.browser, reason, fault?.code)
     )
   }
@@ -570,7 +576,7 @@ export class BrowsersPlugin implements RunnerPlugin {
       outcome.reason !== this.lastReportedRefusal
     ) {
       this.lastReportedRefusal = outcome.reason
-      console.error(messages.extensionLoadStillRefused(outcome.reason))
+      errorLine(messages.extensionLoadStillRefused(outcome.reason))
     }
 
     return false

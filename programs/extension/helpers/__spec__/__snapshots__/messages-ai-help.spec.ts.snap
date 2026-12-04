@@ -219,6 +219,18 @@ exports[`programAIHelp > matches the published AI-help JSON contract shape 1`] =
       ],
     },
     {
+      "default": "info",
+      "description": "How much build, dev, start, preview, create and install print. silent keeps only the message of a failure that ends the run. --silent equals silent and --debug equals debug, and a flag that names a different level beside it fails with E_INVALID_OPTION. Also the verbosity key of a commands block in extension.config.js, which a flag overrides. Machine output (--output json frames, ready.json, events.ndjson) is never filtered.",
+      "name": "--verbosity",
+      "values": [
+        "silent",
+        "error",
+        "warn",
+        "info",
+        "debug",
+      ],
+    },
+    {
       "description": "Disable anonymous telemetry for this run. Persistent toggle: \`extension telemetry disable\`. Hard override: \`EXTENSION_TELEMETRY_DISABLED=1\`.",
       "name": "--no-telemetry",
     },

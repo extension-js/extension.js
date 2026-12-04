@@ -8,6 +8,7 @@
 
 import {exitAfterDrain} from './exit-after-drain'
 import {usageRefusal} from './messages'
+import {fatalLine} from './messaging'
 import {parseWholeNumber} from './normalize-options'
 
 const POLL_INTERVAL_MS = 2_000
@@ -49,7 +50,7 @@ export function setupParentWatchdog(
     isAlive?: (pid: number) => boolean
   }
 ): () => void {
-  const log = options?.log ?? console.error
+  const log = options?.log ?? fatalLine
   const pollIntervalMs = options?.pollIntervalMs ?? POLL_INTERVAL_MS
   const isAlive = options?.isAlive ?? isProcessAlive
   const shutdown = options?.onDeath ?? exitAsParentGone

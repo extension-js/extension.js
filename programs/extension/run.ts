@@ -55,7 +55,7 @@ import {
 import {exitAfterDrain, exitWhenDone} from './helpers/exit-after-drain'
 import {resolveExtensionDevelopVersion} from './helpers/extension-develop-runtime'
 import * as messages from './helpers/messages'
-import {CODES} from './helpers/messaging'
+import {CODES, prints} from './helpers/messaging'
 import {
   normalizeOutputFormat,
   outputFlagTypedAs,
@@ -309,7 +309,7 @@ async function runUntilEnd(argv: string[], deps: RunDeps): Promise<number> {
       if (process.env.EXTENSION_CLI_BANNER_PRINTED === 'true') {
         // stderr, not stdout: this resolves after the banner and would otherwise
         // land at an arbitrary point inside the command's own output.
-        deps.stderr(`${updateMessage.message}\n`)
+        if (prints('info')) deps.stderr(`${updateMessage.message}\n`)
 
         return
       }
@@ -469,7 +469,7 @@ async function runUntilEnd(argv: string[], deps: RunDeps): Promise<number> {
     }
 
     // The exit code stays the build's, so the signal is answered in words.
-    if (interruptedAfterBuildTold() && !asJson) {
+    if (interruptedAfterBuildTold() && !asJson && prints('info')) {
       deps.stderr(`${messages.signalAfterBuild()}\n`)
     }
 

@@ -21,6 +21,7 @@ import {
   loadBrowserConfig,
   loadCommandConfig
 } from './lib/config-loader'
+import {holdConfigVerbosity} from './lib/config-verbosity'
 import {withDarkMode} from './lib/dark-mode'
 import {
   ensureDevelopArtifacts,
@@ -32,7 +33,7 @@ import {
   mergeOptionLayers
 } from './lib/merge-options'
 import * as messages from './lib/messages'
-import {debugLine, isDebug, isMachineOutput} from './lib/messaging'
+import {debugLine, fatalLine, isDebug, isMachineOutput} from './lib/messaging'
 import {browserOptionOrThrow, getDirs} from './lib/paths'
 import {getProjectStructure} from './lib/project'
 import {resolveSafariIdentity} from './lib/safari-identity'
@@ -154,6 +155,8 @@ export async function extensionDev(
       browser
     })
 
+    holdConfigVerbosity('dev', commandConfig)
+
     // Budgets run on a production build only, but a value build would refuse
     // is refused here too, with its code and words, before a server starts.
     resolvePerfBudgets(merged.perfBudgets, findConfigFile(packageJsonDir))
@@ -263,9 +266,9 @@ export async function extensionDev(
     // One printed block: clean, with no stack, unless author mode asks for
     // the full trace. A frame on stdout leaves the human lines to stderr.
     if (isDebug()) {
-      console.error(error)
+      fatalLine(error)
     } else {
-      console.error(messages.devCommandFailed(error))
+      fatalLine(messages.devCommandFailed(error))
     }
 
     if (framedByCaller) throw error

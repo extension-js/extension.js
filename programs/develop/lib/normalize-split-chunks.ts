@@ -8,7 +8,7 @@
 
 import type {Configuration} from '@rspack/core'
 import * as messages from './messages'
-import {debugLine, isDebug} from './messaging'
+import {debugLine, isDebug, warnLine} from './messaging'
 import {
   type ChunkNameLike,
   isSurfaceLockedChunkName,
@@ -149,7 +149,7 @@ function keepRuntimeInline(config: Configuration): Configuration {
 
   if (!runtimeChunk) return config
 
-  console.warn(messages.runtimeChunkKeptInline(runtimeChunk))
+  warnLine(messages.runtimeChunkKeptInline(runtimeChunk))
 
   return {
     ...config,

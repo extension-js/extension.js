@@ -16,7 +16,12 @@ import {
   findPrefixedManifestVersionKeys,
   isValidManifestVersion
 } from '../../../lib/manifest-utils'
-import {debugLine, humanLine, isDebug} from '../../../lib/messaging'
+import {
+  debugLine,
+  humanLine,
+  humanLineAt,
+  isDebug
+} from '../../../lib/messaging'
 import type {DevOptions, Manifest, PluginInterface} from '../../../types'
 import {isHollowContentScript} from '../../feature-scripts/contracts'
 import {reportToCompilation} from '../../shared/compilation-issues'
@@ -488,7 +493,7 @@ export class UpdateManifest {
               )
               // The human line prints here, when the repair happens; the pushed
               // warning is the stats/json record and the stats render skips it.
-              humanLine(message)
+              humanLineAt('warn', message)
               const warn = new WebpackError(message) as Error & {
                 file?: string
                 name?: string

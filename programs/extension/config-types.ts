@@ -48,6 +48,9 @@ export type CompanionExtensionsConfig =
       paths?: string[]
     }
 
+/** How much a command prints, from nothing to maintainer diagnostics. */
+export type Verbosity = 'silent' | 'error' | 'warn' | 'info' | 'debug'
+
 /** Unified-logger output options shared by the long-running commands. */
 interface UnifiedLoggerConfig {
   logLevel?: 'off' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'all'
@@ -235,6 +238,11 @@ export interface DevCommandConfig
     UnifiedLoggerConfig,
     SafariConfig {
   browser?: BrowserType
+  /**
+   * How much the command prints. A `--verbosity` flag wins over this key.
+   * Defaults to `'info'`.
+   */
+  verbosity?: Verbosity
   profile?: string | false
   chromiumBinary?: string
   geckoBinary?: string
@@ -272,6 +280,11 @@ export interface ServeCommandConfig
   extends BrowserLaunchConfig,
     UnifiedLoggerConfig {
   browser?: BrowserType
+  /**
+   * How much the command prints. A `--verbosity` flag wins over this key.
+   * Defaults to `'info'`.
+   */
+  verbosity?: Verbosity
   profile?: string | false
   chromiumBinary?: string
   geckoBinary?: string
@@ -326,6 +339,11 @@ export interface PreviewCommandConfig
 /** `commands.build` overrides. */
 export interface BuildCommandConfig extends SafariConfig {
   browser?: BrowserType
+  /**
+   * How much the command prints. A `--verbosity` flag wins over this key.
+   * Defaults to `'info'`.
+   */
+  verbosity?: Verbosity
   /**
    * Base folder for the build output, relative to the project root. The
    * build writes `<outDir>/<browser>` instead of `dist/<browser>`, zip
