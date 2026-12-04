@@ -165,10 +165,10 @@ jobs:
     if: ${{ needs.corpus-target.outputs.canary != '' && needs.corpus-target.outputs.proved != 'true' }}
     permissions:
       contents: read
-    uses: extension-js/corpus/.github/workflows/corpus-gate.yml@99ae2b1734b60f9c732f57f45d20688679eda3c4 # main, 2026-11-19
+    uses: extension-js/corpus/.github/workflows/corpus-gate.yml@86560c71fb246d93a4e57319ec858f59069f4dc5 # main, 2026-12-04
     with:
       cli-version: ${{ needs.corpus-target.outputs.canary }}
-      ref: 99ae2b1734b60f9c732f57f45d20688679eda3c4
+      ref: 86560c71fb246d93a4e57319ec858f59069f4dc5
       safari: true
 
   # The templates suite, every example built and driven in real browsers, run
@@ -896,10 +896,10 @@ jobs:
     if: ${{ !cancelled() && needs.publish.result == 'success' && (inputs.channel != 'canary' || inputs.readings) }}
     permissions:
       contents: read
-    uses: extension-js/corpus/.github/workflows/corpus-gate.yml@99ae2b1734b60f9c732f57f45d20688679eda3c4 # main, 2026-11-19
+    uses: extension-js/corpus/.github/workflows/corpus-gate.yml@86560c71fb246d93a4e57319ec858f59069f4dc5 # main, 2026-12-04
     with:
       cli-version: ${{ needs.publish.outputs.version }}
-      ref: 99ae2b1734b60f9c732f57f45d20688679eda3c4
+      ref: 86560c71fb246d93a4e57319ec858f59069f4dc5
       # A stable already read Safari in the gate before the publish, and a
       # packaging fault shows on any browser. A canary has no gate, so it reads it.
       safari: ${{ inputs.channel == 'canary' }}
