@@ -34,6 +34,7 @@ jobs:
           use-cache: 'false'
 
       - name: Install the base tools and a regular user
+        if: ${{ !cancelled() }}
         shell: wsl-bash -u root {0}
         run: |
           set +e
@@ -47,6 +48,7 @@ jobs:
           npm --version
 
       - name: Write the probe helpers
+        if: ${{ !cancelled() }}
         shell: wsl-bash -u dev {0}
         run: |
           set +e
@@ -210,6 +212,49 @@ jobs:
           s.on('error', (e) => end('error: ' + e.message, 1))
           setTimeout(() => end('no greeting within 3s, received: ' + JSON.stringify(buf), 1), 3000)
           EOF
+          cat > /home/dev/probe/rdp-install.js <<'EOF'
+          // Asks a Firefox debugger server to install a temporary add-on from a path.
+          const net = require('node:net')
+          const [host, port, addonPath] = process.argv.slice(2)
+          const s = net.connect({host, port: Number(port)})
+          let buf = Buffer.alloc(0)
+          const seen = []
+          const waiters = []
+          const settle = () => {
+            for (const w of [...waiters]) {
+              const i = seen.findIndex(w.pred)
+              if (i === -1) continue
+              waiters.splice(waiters.indexOf(w), 1)
+              w.resolve(seen.splice(i, 1)[0])
+            }
+          }
+          s.on('data', (d) => {
+            buf = Buffer.concat([buf, d])
+            for (;;) {
+              const i = buf.indexOf(':')
+              if (i < 0) break
+              const len = Number(buf.subarray(0, i).toString())
+              if (buf.length < i + 1 + len) break
+              seen.push(JSON.parse(buf.subarray(i + 1, i + 1 + len).toString()))
+              buf = buf.subarray(i + 1 + len)
+            }
+            settle()
+          })
+          const until = (pred) => new Promise((resolve) => { waiters.push({pred, resolve}); settle() })
+          const send = (o) => { const j = JSON.stringify(o); s.write(`${Buffer.byteLength(j)}:${j}`) }
+          s.on('error', (e) => { console.log('error:', e.message); process.exit(1) })
+          setTimeout(() => { console.log('timeout after 20s'); process.exit(1) }, 20000)
+          ;(async () => {
+            const hello = await until((m) => m.applicationType)
+            console.log('greeting from', hello.applicationType)
+            send({to: 'root', type: 'getRoot'})
+            const root = await until((m) => m.addonsActor)
+            send({to: root.addonsActor, type: 'installTemporaryAddon', addonPath})
+            const reply = await until((m) => m.from === root.addonsActor)
+            console.log('install', JSON.stringify(addonPath), '->', JSON.stringify(reply).slice(0, 500))
+            process.exit(0)
+          })()
+          EOF
           cat > /home/dev/probe/port.js <<'EOF'
           // Starts a browser with a debugging port and reads it from both sides.
           const {spawn, spawnSync} = require('node:child_process')
@@ -239,11 +284,11 @@ jobs:
           ;(async () => {
             let l = null
             let w = null
-            for (let i = 0; i < 25 && !exited; i++) {
+            for (let i = 0; i < 12 && !exited; i++) {
               l = await linux('/json/version')
               if (l) break
-              w = w || windows('/json/version')
-              if (w && i > 8) break
+              if (i % 4 === 3) w = w || windows('/json/version')
+              if (w && i > 6) break
               await sleep(1000)
             }
             console.log('Linux side /json/version:', l || 'NOT REACHABLE')
@@ -261,6 +306,7 @@ jobs:
           echo written
 
       - name: Environment
+        if: ${{ !cancelled() }}
         shell: wsl-bash -u dev {0}
         run: |
           . /home/dev/probe/lib.sh
@@ -286,6 +332,7 @@ jobs:
           cli --version
 
       - name: Question 1, the debugging pipe into a Windows browser
+        if: ${{ !cancelled() }}
         shell: wsl-bash -u dev {0}
         run: |
           . /home/dev/probe/lib.sh
@@ -301,6 +348,7 @@ jobs:
           done
 
       - name: Question 3, Linux paths handed to a Windows browser
+        if: ${{ !cancelled() }}
         shell: wsl-bash -u dev {0}
         run: |
           . /home/dev/probe/lib.sh
@@ -339,6 +387,7 @@ jobs:
           done
 
       - name: Question 4, the debugger port of a Windows Firefox
+        if: ${{ !cancelled() }}
         shell: wsl-bash -u dev {0}
         run: |
           . /home/dev/probe/lib.sh
@@ -376,18 +425,35 @@ jobs:
             echo "Windows side 127.0.0.1:$port ->"
             (cd /mnt/c && powershell.exe -NoProfile -Command "try { \$c = New-Object Net.Sockets.TcpClient('127.0.0.1', $port); \$s = \$c.GetStream(); \$s.ReadTimeout = 3000; \$b = New-Object byte[] 200; \$n = \$s.Read(\$b, 0, 200); [Text.Encoding]::ASCII.GetString(\$b, 0, \$n) } catch { 'failed: ' + \$_.Exception.Message }" 2>&1 | tr -d '\r' | head -5)
             echo "browser output:"; tail -8 "/home/dev/probe/$label.log" | cut -c1-300
-            winprocs
+            if [ "$ok" = 0 ]; then
+              echo "add-on install over the Linux side connection, Linux path:"
+              node /home/dev/probe/rdp-install.js 127.0.0.1 "$port" /home/dev/q4/ext
+              echo "add-on install over the Linux side connection, UNC path:"
+              node /home/dev/probe/rdp-install.js 127.0.0.1 "$port" "$(wslpath -w /home/dev/q4/ext)"
+              echo "add-on install over the Linux side connection, Windows path:"
+              node /home/dev/probe/rdp-install.js 127.0.0.1 "$port" "$WINTMP_W\\q4ext"
+            fi
+            winprocs | head -3
             killwin
             sleep 2
           }
+          mkdir -p /home/dev/q4/ext "$WINTMP/q4ext"
+          printf '{"manifest_version":2,"name":"Probe paths","version":"0.0.1","background":{"scripts":["bg.js"]},"browser_specific_settings":{"gecko":{"id":"probe@example.com"}}}\n' > /home/dev/q4/ext/manifest.json
+          printf 'console.log("probe background")\n' > /home/dev/q4/ext/bg.js
+          cp /home/dev/q4/ext/* "$WINTMP/q4ext/"
+          prefs /home/dev/q4/prof-unc
+          fx_case firefox-unc-profile 6083 "$(wslpath -w /home/dev/q4/prof-unc)" /home/dev
+          echo "Linux side of the UNC profile:"; ls -la /home/dev/q4/prof-unc 2>&1 | head -6
           prefs "$WINTMP/q4prof"
           fx_case firefox-windows-profile 6081 "$WINTMP_W\\q4prof" /home/dev
           prefs /home/dev/q4/prof
           fx_case firefox-linux-profile 6082 /home/dev/q4/prof /home/dev
           echo "Linux side of the profile:"; ls /home/dev/q4/prof 2>&1 | head -8
           echo "C: drive view:"; ls /mnt/c/home/dev/q4 2>&1 | head
+          true
 
       - name: Question 2, the CLI with no Linux browser
+        if: ${{ !cancelled() }}
         shell: wsl-bash -u dev {0}
         run: |
           . /home/dev/probe/lib.sh
@@ -400,6 +466,7 @@ jobs:
           fi
 
       - name: Install Linux browsers in the distribution
+        if: ${{ !cancelled() }}
         shell: wsl-bash -u root {0}
         run: |
           set +e
@@ -421,6 +488,7 @@ jobs:
           file /usr/bin/firefox 2>/dev/null || head -c 120 /usr/bin/firefox | od -c | head -3
 
       - name: Control, the debugging pipe into a Linux Chrome
+        if: ${{ !cancelled() }}
         shell: wsl-bash -u dev {0}
         run: |
           . /home/dev/probe/lib.sh
@@ -434,6 +502,7 @@ jobs:
           killlin
 
       - name: Question 2, the CLI with Linux browsers
+        if: ${{ !cancelled() }}
         shell: wsl-bash -u dev {0}
         run: |
           . /home/dev/probe/lib.sh
@@ -458,6 +527,7 @@ jobs:
           node-version: 22
 
       - name: Install the Snap browsers
+        if: ${{ !cancelled() }}
         run: |
           set +e
           sudo snap install firefox
@@ -471,6 +541,7 @@ jobs:
           cat /etc/os-release | head -3
 
       - name: Write the probe helpers
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p "$HOME/probe"
           cat > "$HOME/probe/lib.sh" <<'EOF'
@@ -479,6 +550,8 @@ jobs:
           cli() {
             if [ -f "$HOME/probe/local-cli" ]; then
               node "$(cat "$HOME/probe/local-cli")" "$@"
+            elif [ -x ./node_modules/.bin/extension ]; then
+              ./node_modules/.bin/extension "$@"
             else
               npx -y "extension@$CLI_VERSION" "$@"
             fi
@@ -511,6 +584,9 @@ jobs:
               n=$((n + 1))
               d=$base-$b
               new_project "$d"
+              if [ -n "$PROBE_LOCAL_INSTALL" ]; then
+                (cd "$d" && npm install --save-dev --no-audit --no-fund "extension@$CLI_VERSION" >/dev/null 2>&1; ls -d node_modules/extension-develop/dist/extension-js-devtools 2>&1)
+              fi
               extra=$fxargs
               [ "$b" = chromium ] && extra=$crargs
               (
@@ -545,36 +621,89 @@ jobs:
             true
           }
           EOF
+          cat > "$HOME/probe/pipe.js" <<'EOF'
+          // Spawns a browser with the debugging pipe on fds 3 and 4 and asks for its version.
+          const {spawn} = require('node:child_process')
+          const [bin, udd, ...extra] = process.argv.slice(2)
+          const args = ['--remote-debugging-pipe', '--headless=new', `--user-data-dir=${udd}`, '--no-first-run', '--no-default-browser-check', ...extra]
+          console.log('spawn', JSON.stringify(bin), JSON.stringify(args))
+          const child = spawn(bin, args, {stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe']})
+          let out = ''
+          let err = ''
+          let reply = ''
+          let done = false
+          function finish(why) {
+            if (done) return
+            done = true
+            console.log(JSON.stringify({why, reply: reply.replace(/\0/g, '<NUL>').slice(0, 600), stdout: out.slice(-600), stderr: err.slice(-1200)}, null, 2))
+            try { child.kill('SIGKILL') } catch {}
+            setTimeout(() => process.exit(0), 300)
+          }
+          child.stdout.on('data', (d) => (out += d))
+          child.stderr.on('data', (d) => (err += d))
+          child.stdio[3].on('error', (e) => console.log('fd 3 error:', e.message))
+          child.stdio[4].on('error', (e) => console.log('fd 4 error:', e.message))
+          child.stdio[4].on('end', () => console.log('fd 4 ended'))
+          child.stdio[4].on('data', (d) => {
+            reply += d
+            if (reply.includes('\0')) finish('reply on fd 4')
+          })
+          child.on('error', (e) => finish('spawn error: ' + e.message))
+          child.on('exit', (code, signal) => {
+            console.log('browser exit', code, signal)
+            setTimeout(() => finish('browser exited before a reply'), 500)
+          })
+          const send = (id) => {
+            try {
+              child.stdio[3].write(JSON.stringify({id, method: 'Browser.getVersion'}) + '\0')
+            } catch (e) {
+              console.log('write threw:', e.message)
+            }
+          }
+          send(1)
+          setTimeout(() => send(2), 5000)
+          setTimeout(() => finish('timeout after 25s with no reply'), 25000)
+          EOF
           (Xvfb :99 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 &)
           . "$HOME/probe/lib.sh"
           cd "$HOME" && cli --version
 
-      - name: Runner as it is, which binary each target resolves
+      - name: The debugging pipe and the debugging port of a Snap Chromium
+        if: ${{ !cancelled() }}
         run: |
           . "$HOME/probe/lib.sh"
           (Xvfb :99 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 &)
           sleep 2
-          run_place as-is "$HOME/as-is" "" ""
-
-      - name: Hide the browsers that are not Snaps
-        run: |
-          set +e
-          sudo apt-get remove -y -qq firefox google-chrome-stable microsoft-edge-stable >/dev/null 2>&1
-          for f in /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/firefox /usr/bin/google-chrome /usr/bin/google-chrome-stable; do
-            [ -e "$f" ] || [ -L "$f" ] || continue
-            sudo mv "$f" "$f.hidden"
+          cd "$HOME"
+          say "pipe: /snap/bin/chromium"
+          node "$HOME/probe/pipe.js" /snap/bin/chromium "$HOME/probe-udd-snap-pipe" --no-sandbox
+          say "what the Snap launcher is"
+          readlink -f /snap/bin/chromium
+          snap run --help 2>&1 | head -3
+          cat /snap/chromium/current/meta/snap.yaml | sed -n '1,40p'
+          say "port: /snap/bin/chromium"
+          (/snap/bin/chromium --remote-debugging-port=9555 --headless=new "--user-data-dir=$HOME/probe-udd-snap-port" --no-sandbox about:blank >"$HOME/probe/snap-port.log" 2>&1 &)
+          for _ in $(seq 1 15); do
+            curl -s -m 2 http://127.0.0.1:9555/json/version && break
+            sleep 1
           done
-          which -a firefox chromium chromium-browser google-chrome google-chrome-stable microsoft-edge
-          echo "PATH=$PATH"
+          echo
+          tail -5 "$HOME/probe/snap-port.log"
+          pkill -9 -f chrom
+          say "pipe: the preinstalled Chromium that is not a Snap, as a control"
+          ls -la /usr/bin/chromium /usr/bin/chromium-browser 2>&1
+          node "$HOME/probe/pipe.js" "$(readlink -f /usr/bin/chromium-browser || echo /usr/bin/chromium)" "$HOME/probe-udd-control" --no-sandbox
 
-      - name: Question 5, default resolution with only Snap browsers
+      - name: Question 5, the CLI installed in the project, a regular home folder
+        if: ${{ !cancelled() }}
         run: |
           . "$HOME/probe/lib.sh"
           (Xvfb :99 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 &)
           sleep 2
-          run_place home-default "$HOME/snap-home-default" "" ""
+          PROBE_LOCAL_INSTALL=1 run_place local-install "$HOME/snap-local-install" "--gecko-binary /snap/bin/firefox" "--chromium-binary /snap/bin/chromium"
 
       - name: Question 5, Snap binaries named by flag in three places
+        if: ${{ !cancelled() }}
         run: |
           . "$HOME/probe/lib.sh"
           (Xvfb :99 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 &)
