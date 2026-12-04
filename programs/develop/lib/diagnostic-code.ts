@@ -158,6 +158,8 @@ export const NAMED_CODES: Record<string, ErrorCode> = {
   EnvReservedName: CODES.W_ENV_NAME_RESERVED,
   EnvDefinedNameWritten: CODES.W_ENV_DEFINE_WRITTEN,
   EnvPlaceholderNotUtf8: CODES.W_ENV_ASSET_NOT_UTF8,
+  EnvPublicTakesSecret: CODES.W_ENV_SECRET_PUBLIC,
+  EnvUnresolvedReference: CODES.W_ENV_REFERENCE_UNRESOLVED,
   HtmlPageNotUtf8: CODES.W_HTML_NOT_UTF8,
   UnknownRegistrationWorld: CODES.W_SCRIPT_WORLD_UNKNOWN,
   CssSetupNotApplied: CODES.W_CSS_NOT_APPLIED

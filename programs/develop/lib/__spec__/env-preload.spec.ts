@@ -24,7 +24,10 @@ const KEYS = [
   'EXTENSION_PUBLIC_STAGE',
   'EXTENSION_PUBLIC_SHELL',
   'EXTENSION_PUBLIC_ONLY_FIRST',
-  'EXTENSION_PUBLIC_BOTH'
+  'EXTENSION_PUBLIC_BOTH',
+  'EXTENSION_PUBLIC_URL',
+  'EXTENSION_PUBLIC_HOST',
+  'EXTENSION_PUBLIC_LOOP'
 ]
 const tempFolder = trackTempFolders()
 const saved: Record<string, string | undefined> = {}
@@ -98,6 +101,45 @@ const MJS_CONFIG = `export default {
 `
 
 describe('env preload layering at config time', () => {
+  it('fills a reference between env files the way the bundle does', async () => {
+    process.env.EXTENSION_PUBLIC_SHELL = 'from-shell'
+    const root = project({
+      '.env.defaults': 'EXTENSION_PUBLIC_HOST=defaults.example\n',
+      '.env': [
+        `EXTENSION_PUBLIC_URL=https://\${EXTENSION_PUBLIC_HOST}/$EXTENSION_PUBLIC_SHELL`,
+        `EXTENSION_PUBLIC_A=\${EXTENSION_PUBLIC_NEVER_SET:-fallback}`,
+        `EXTENSION_PUBLIC_B='\${EXTENSION_PUBLIC_HOST}'`,
+        'EXTENSION_PUBLIC_D=\\$5',
+        `EXTENSION_PUBLIC_LOOP=\${EXTENSION_PUBLIC_LOOP}`,
+        ''
+      ].join('\n'),
+      '.env.local': 'EXTENSION_PUBLIC_HOST=local.example\n',
+      'extension.config.js': `module.exports = {
+        commands: {
+          build: {
+            profile: [
+              process.env.EXTENSION_PUBLIC_URL,
+              process.env.EXTENSION_PUBLIC_A,
+              process.env.EXTENSION_PUBLIC_B,
+              process.env.EXTENSION_PUBLIC_D,
+              process.env.EXTENSION_PUBLIC_LOOP
+            ].join('|')
+          }
+        }
+      }
+      `
+    })
+    const config = (await loadCommandConfig(root, 'build', {
+      mode: 'production'
+    })) as {profile?: string}
+
+    expect(config.profile).toBe(
+      `https://local.example/from-shell|fallback|\${EXTENSION_PUBLIC_HOST}|$5|\${EXTENSION_PUBLIC_LOOP}`
+    )
+
+    expect(process.env.EXTENSION_PUBLIC_SHELL).toBe('from-shell')
+  })
+
   it('layers defaults, .env and .env.local and keeps the shell value', async () => {
     process.env.EXTENSION_PUBLIC_SHELL = 'from-shell'
     const root = project({...ENV_FILES, 'extension.config.js': JS_CONFIG})
