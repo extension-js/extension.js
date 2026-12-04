@@ -17,6 +17,7 @@ import {AddBaseUriRuntimeModule} from './steps/add-base-uri-runtime-module'
 import {AddContentScriptWrapper} from './steps/add-content-script-wrapper'
 import {AddScripts} from './steps/add-scripts'
 import {CompileMainWorldScripts} from './steps/compile-main-world-scripts'
+import {EscapeNoncharacters} from './steps/escape-noncharacters'
 import {KeepCompletionValue} from './steps/keep-completion-value'
 import {KeepGetURLImportsNative} from './steps/keep-geturl-imports-native'
 import {KeepUnplaceableImportsNative} from './steps/keep-unplaceable-imports-native'
@@ -185,6 +186,10 @@ export class ScriptsPlugin {
       manifestPath: this.manifestPath,
       browser: this.browser
     }).apply(compiler)
+
+    // A minifier turns an escape into the character itself, and Chrome refuses
+    // the whole extension over a raw noncharacter in a content script or sheet.
+    new EscapeNoncharacters().apply(compiler)
 
     // swc tolerates some early syntax errors and emits them into the bundle; the
     // browser then silently never injects the file. Fail loudly in every mode.

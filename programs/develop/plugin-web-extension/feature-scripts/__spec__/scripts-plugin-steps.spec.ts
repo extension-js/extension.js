@@ -188,6 +188,7 @@ const EVERY_BUILD = [
   'thisCompilation:WarnMovedPageRelativeUrls',
   'thisCompilation:WarnUnshippedRuntimeAssets',
   'thisCompilation:scripts:add-content-script-wrapper',
+  'thisCompilation:scripts:escape-noncharacters',
   'thisCompilation:scripts:keep-completion-value',
   'thisCompilation:scripts:keep-unplaceable-imports-native',
   'thisCompilation:scripts:place-runtime-script-sheets',
