@@ -29,12 +29,21 @@ ${RED_LANE_REPRO:-bash scripts/hydrate-templates-from-examples.sh
 pnpm run test:e2e}
 \`\`\`"
 
-EXISTING="$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title \
-  --jq "[.[] | select(.title == \"$TITLE\")] | .[0].number // empty")"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# The failed tests already set the verdict of the job. An API that cannot be
+# reached costs this one report, and the next red run of main files it.
+skip() {
+  echo "::warning title=Red lane bookkeeping skipped::gh $1 failed, so this failure of \"$TITLE\" is not in the issue tracker"
+  exit 0
+}
+
+EXISTING="$(bash "$HERE/gh-retry.sh" issue list --state open --search "\"$TITLE\" in:title" --json number,title \
+  --jq "[.[] | select(.title == \"$TITLE\")] | .[0].number // empty")" || skip "issue list"
 
 if [[ -n "$EXISTING" ]]; then
-  gh issue comment "$EXISTING" --body "$BODY"
+  bash "$HERE/gh-retry.sh" issue comment "$EXISTING" --body "$BODY" || skip "issue comment"
   echo "Commented on issue #$EXISTING"
 else
-  gh issue create --title "$TITLE" --body "$BODY"
+  bash "$HERE/gh-retry.sh" issue create --title "$TITLE" --body "$BODY" || skip "issue create"
 fi

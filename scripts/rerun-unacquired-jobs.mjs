@@ -1,7 +1,13 @@
 #!/usr/bin/env node
 
 import {spawnSync} from 'node:child_process'
-import {pathToFileURL} from 'node:url'
+import path from 'node:path'
+import {fileURLToPath, pathToFileURL} from 'node:url'
+
+const ghRetry = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  'gh-retry.sh'
+)
 
 export const MAX_ATTEMPTS = 3
 
@@ -53,8 +59,9 @@ export function rerunDecision(run, jobs) {
   }
 }
 
+// A release waits on this follower, so one API 502 must not end it.
 function gh(args) {
-  const result = spawnSync('gh', args, {encoding: 'utf8'})
+  const result = spawnSync('bash', [ghRetry, ...args], {encoding: 'utf8'})
   if (result.status !== 0) throw new Error(result.stderr.trim())
 
   return result.stdout

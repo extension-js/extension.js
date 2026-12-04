@@ -17,15 +17,26 @@ fi
 # that script opened.
 TITLE="${RED_LANE_TITLE:-$LANE is red on main}"
 RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-EXISTING="$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title \
-  --jq "[.[] | select(.title == \"$TITLE\")] | .[0].number // empty")"
+# The tests set the verdict of the job. An API that cannot be reached leaves
+# the issue as it was and says so, and the next green run closes it.
+skip() {
+  echo "::warning title=Red lane bookkeeping skipped::gh $1 failed, so an open issue titled \"$TITLE\" stays open until the next green run"
+  exit 0
+}
+
+# Every exact match is closed, so a retried create that opened two heals here.
+EXISTING="$(bash "$HERE/gh-retry.sh" issue list --state open --search "\"$TITLE\" in:title" --json number,title \
+  --jq ".[] | select(.title == \"$TITLE\") | .number")" || skip "issue list"
 
 if [[ -z "$EXISTING" ]]; then
   echo "No open issue titled \"$TITLE\""
   exit 0
 fi
 
-gh issue close "$EXISTING" --comment "Green again: ${RUN_URL}
-Commit: ${GITHUB_SHA}"
-echo "Closed issue #$EXISTING"
+for NUMBER in $EXISTING; do
+  bash "$HERE/gh-retry.sh" issue close "$NUMBER" --comment "Green again: ${RUN_URL}
+Commit: ${GITHUB_SHA}" || skip "issue close"
+  echo "Closed issue #$NUMBER"
+done
