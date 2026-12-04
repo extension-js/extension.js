@@ -281,14 +281,19 @@ describe('extensionBuild', () => {
 
     expect(zipsUnder(root)).toHaveLength(1)
     expect(summary.zip_artifacts).toEqual([
-      {kind: 'dist', path: zipPath, size: fs.statSync(zipPath).size}
+      {
+        kind: 'dist',
+        path: zipPath,
+        size: fs.statSync(zipPath).size,
+        files_count: 2
+      }
     ])
 
     const output = printed('log')
 
     expect(output.split('Packaged').length).toBe(2)
     expect(output).toContain(
-      `Packaged ${zipPath} (${fs.statSync(zipPath).size} B)`
+      `Packaged ${zipPath} (${fs.statSync(zipPath).size} B, 2 files).`
     )
 
     const closerAt = output.indexOf('built for production in')
@@ -296,6 +301,30 @@ describe('extensionBuild', () => {
 
     expect(closerAt).toBeGreaterThanOrEqual(0)
     expect(receiptAt).toBeGreaterThan(closerAt)
+  })
+
+  it('says which files went into the source zip, in the receipt and the summary', async () => {
+    const root = project()
+
+    const summary = await buildProject(root, {silent: false, zipSource: true})
+    const [source] = summary.zip_artifacts || []
+    const files = source?.files || []
+
+    expect(source?.kind).toBe('source')
+    expect([...files].sort()).toEqual([
+      'background.js',
+      'manifest.json',
+      'package.json'
+    ])
+
+    expect(source?.files_count).toBe(3)
+    expect(source?.root).toBeUndefined()
+
+    const output = printed('log')
+
+    expect(output).toMatch(/Packaged .*-source\.zip \(\d+ B, 3 files\)\./)
+
+    for (const file of files) expect(output).toContain(`\n  ${file}`)
   })
 
   it('ends a failed build with one error-count closer', async () => {

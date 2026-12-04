@@ -318,6 +318,21 @@ export interface BuildCommandConfig extends SafariConfig {
   polyfill?: boolean
   zip?: boolean
   zipSource?: boolean
+  /**
+   * Globs, read from the project folder, of files the source archive takes
+   * even when `.gitignore` ignores them. A pattern may climb out with `../`.
+   * Env files, keys, `node_modules` and build output stay out regardless.
+   */
+  zipSourceInclude?: string[]
+  /**
+   * Globs, read from the project folder, of files the source archive leaves
+   * out. An exclude wins over an include.
+   */
+  zipSourceExclude?: string[]
+  /**
+   * Names both archives. May hold the tokens `{name}`, `{version}`,
+   * `{versionName}` and `{browser}`, filled from the manifest and the build.
+   */
   zipFilename?: string
   /**
    * Folder the archives are written to, relative to the project root or

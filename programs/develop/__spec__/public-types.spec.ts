@@ -391,6 +391,8 @@ export const dev = () =>
       'mode',
       'zip',
       'zipSource',
+      'zipSourceInclude',
+      'zipSourceExclude',
       'zipFilename',
       'zipDir',
       'sourceMaps'

@@ -1294,10 +1294,41 @@ export function buildFailedOutputInPlace(reasons: string[], distPath: string) {
   return `${reasons.join(' ')} The output folder ${distPath} is in place and loads as built.`
 }
 
-export function zipArtifactReady(zipPath: string, sizeInBytes: number) {
+export function zipArtifactReady(
+  zipPath: string,
+  sizeInBytes: number,
+  fileCount?: number
+) {
+  const count =
+    typeof fileCount === 'number'
+      ? `, ${fileCount} ${fileCount === 1 ? 'file' : 'files'}`
+      : ''
+
   return (
     `${getLoggingPrefix('success')} Packaged ${colors.underline(zipPath)} ` +
-    `(${getHumanSize(sizeInBytes)}).`
+    `(${getHumanSize(sizeInBytes)}${count}).`
+  )
+}
+
+// Said once, so a reviewer note can name the folder to install and build in.
+export function zipSourceStartsAbove(
+  root: string,
+  projectInRoot: string,
+  outsideCount: number
+) {
+  return (
+    `The source zip starts at ${colors.underline(root)}, with the project in ${colors.yellow(projectInRoot)} ` +
+    `and ${outsideCount} ${outsideCount === 1 ? 'file' : 'files'} the build needs from outside it.`
+  )
+}
+
+export function zipSourceFileList(files: string[]) {
+  return files.map((file) => colors.gray(`  ${file}`)).join('\n')
+}
+
+export function zipSourceFileListHint(count: number) {
+  return colors.gray(
+    `  The ${count} file names are in zip_artifacts under --output json.`
   )
 }
 

@@ -12,6 +12,7 @@ import type {Compiler} from '@rspack/core'
 import {type Zippable, zipSync} from 'fflate'
 import ignore from 'ignore'
 import glob from 'tiny-glob'
+import {resolveDevelopInstallRoot} from '../lib/develop-context'
 import {resolveLocalizedManifestName} from '../lib/localized-manifest-name'
 import {readManifest as readSourceManifest} from '../lib/manifest/source-manifest'
 import * as messages from '../lib/messages'
@@ -27,6 +28,7 @@ import type {DevOptions} from '../types'
 import * as compilationMessages from './compilation-lib/messages'
 import {recordZipArtifact, recordZipFailure} from './zip-artifacts'
 import {dropEdgeStoreKey} from './zip-edge-key'
+import {isInside, planSourceTree, ROOT_INSTALL_FILES} from './zip-source-tree'
 
 interface ZipPluginOptions {
   manifestPath?: string
@@ -37,6 +39,8 @@ interface ZipPluginOptions {
     zipFilename?: string
     // Absolute folder for the archives, the build output's parent when unset.
     zipDir?: string
+    zipSourceInclude?: string[]
+    zipSourceExclude?: string[]
   }
 }
 
@@ -52,18 +56,60 @@ const LATIN_LIGATURES: Record<string, string> = {
   þ: 'th'
 }
 
-// Transliterates before stripping, so "análise" keeps its letters as "analise"
-export function sanitize(input: string): string {
-  const slug = input
+function transliterate(input: string): string {
+  return input
     .toLowerCase()
     .normalize('NFKD')
     .replace(/\p{M}/gu, '')
     .replace(/[ßæœøłđðþ]/g, (letter) => LATIN_LIGATURES[letter])
+}
+
+// Transliterates before stripping, so "análise" keeps its letters as "analise"
+export function sanitize(input: string): string {
+  const slug = transliterate(input)
     .replace(/[^a-z0-9 ]/gi, '')
     .trim()
     .replace(/\s+/g, '-')
 
   return slug || 'extension'
+}
+
+// A version keeps its dots and dashes, so "1.2.0 Beta 3" reads 1.2.0-beta-3.
+export function sanitizeVersion(input: string): string {
+  return transliterate(input)
+    .replace(/[^a-z0-9.+_ -]/gi, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/^\.+|\.+$/g, '')
+}
+
+const ZIP_FILENAME_TOKENS = [
+  'name',
+  'version',
+  'versionName',
+  'browser'
+] as const
+
+type ZipFilenameToken = (typeof ZIP_FILENAME_TOKENS)[number]
+
+// Fills {name}, {version}, {versionName} and {browser} in a configured file
+// name. A token it does not know stays as written and is reported.
+export function fillZipFilenameTokens(
+  template: string,
+  values: Record<ZipFilenameToken, string>
+): {filename: string; unknown: string[]} {
+  const unknown: string[] = []
+  const filename = template.replace(/\{([A-Za-z_]+)\}/g, (whole, token) => {
+    if ((ZIP_FILENAME_TOKENS as readonly string[]).includes(token)) {
+      return values[token as ZipFilenameToken]
+    }
+
+    unknown.push(whole)
+
+    return whole
+  })
+
+  return {filename, unknown}
 }
 
 // An explicit --zip-filename keeps its dashes and case: only path separators,
@@ -264,7 +310,13 @@ export function isDeniedFromSourceZip(file: string): boolean {
   return isUnder(posix, DEFAULT_OUTPUT_DIR)
 }
 
-type LeftOutReason = 'key' | 'registry' | 'archive' | 'build' | 'env'
+type LeftOutReason =
+  | 'key'
+  | 'registry'
+  | 'registry-outside'
+  | 'archive'
+  | 'build'
+  | 'env'
 
 interface LeftOut {
   reason: LeftOutReason
@@ -680,7 +732,9 @@ function gitIgnoreReader(levels: IgnoreLevel[]): (file: string) => boolean {
 export async function getFilesToZip(
   projectDir: string,
   output?: BuildOutput,
-  manifestPath?: string
+  manifestPath?: string,
+  // A package beside the project keeps a folder of its own named extensions.
+  keepCompanions = false
 ): Promise<{
   files: string[]
   skippedLinks: string[]
@@ -724,7 +778,7 @@ export async function getFilesToZip(
       !isDeniedFromSourceZip(file) &&
       !(output && isBuildOutput(file, projectDir, output)) &&
       !isGitIgnored(file) &&
-      !isCompanionExtension(file, ownFolder)
+      !(!keepCompanions && isCompanionExtension(file, ownFolder))
   )
   // Read from the whole listing, so an ignore rule cannot hide the files
   // that tell a session folder apart. Only folders that lost a file are named.
@@ -775,9 +829,291 @@ function isRegularFile(absPath: string): boolean {
   }
 }
 
+interface Globbed {
+  files: string[]
+  unmatched: string[]
+}
+
+// Globs are read from the project folder and may climb out of it with ../.
+// A pattern that names a folder takes everything in it.
+async function matchProjectGlobs(
+  projectDir: string,
+  patterns: string[] | undefined
+): Promise<Globbed> {
+  const files = new Set<string>()
+  const unmatched: string[] = []
+
+  for (const pattern of patterns || []) {
+    const asked = toPosix(String(pattern).trim()).replace(/\/+$/, '')
+
+    if (!asked) continue
+
+    let matches: string[] = []
+
+    try {
+      const isFolder = fs
+        .statSync(path.resolve(projectDir, asked), {throwIfNoEntry: false})
+        ?.isDirectory()
+
+      matches = await glob(isFolder ? `${asked}/**/*` : asked, {
+        cwd: projectDir,
+        dot: true,
+        filesOnly: true,
+        flush: true,
+        absolute: true
+      })
+    } catch {
+      // Ignore: a pattern whose base folder is missing matches nothing.
+    }
+
+    if (!matches.length) unmatched.push(asked)
+
+    for (const match of matches) files.add(path.resolve(match))
+  }
+
+  return {files: [...files], unmatched}
+}
+
+// Every ignore file between the root of the zip and a file added above
+// the project applies to that file, the deepest one deciding.
+function ignoredAbove(
+  root: string,
+  files: string[]
+): (file: string) => boolean {
+  const dirs = new Set<string>([''])
+
+  for (const file of files) {
+    let dir = toPosix(path.relative(root, path.dirname(file)))
+
+    while (dir && !dirs.has(dir)) {
+      dirs.add(dir)
+      dir = dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : ''
+    }
+  }
+
+  const levels: IgnoreLevel[] = []
+
+  for (const dir of dirs) {
+    try {
+      const content = fs.readFileSync(
+        path.join(root, dir, '.gitignore'),
+        'utf8'
+      )
+
+      levels.push({dir, rules: ignore().add(content)})
+    } catch {
+      // Ignore: a folder without an ignore file adds no rules.
+    }
+  }
+
+  return gitIgnoreReader(levels)
+}
+
+interface SourceZipRequest {
+  output?: BuildOutput
+  manifestPath?: string
+  // Every file the build read, as the compilation lists them.
+  fileDependencies?: Iterable<string>
+  include?: string[]
+  exclude?: string[]
+  // Where the tooling itself lives when it runs from outside node_modules.
+  toolingDirs?: string[]
+}
+
+interface SourceZipContents {
+  entries: Array<{name: string; absPath: string}>
+  // Set when the zip starts above the project folder.
+  root?: string
+  projectInRoot?: string
+  outsideCount: number
+  skippedLinks: string[]
+  skippedFolders: string[]
+  leftOut: LeftOut[]
+  unreachable: string[]
+  unmatchedIncludes: string[]
+}
+
+// The project's files plus what a rebuild needs from above the project:
+// packages installed from disk, files the build read, and the root manifests.
+async function getSourceZipContents(
+  projectDir: string,
+  request: SourceZipRequest = {}
+): Promise<SourceZipContents> {
+  let realProject = projectDir
+
+  try {
+    realProject = fs.realpathSync(projectDir)
+  } catch {
+    // Ignore: the path as given is read instead.
+  }
+
+  const project = await getFilesToZip(
+    projectDir,
+    request.output,
+    request.manifestPath
+  )
+  const leftOut = [...project.leftOut]
+  const skippedLinks = [...project.skippedLinks]
+  const skippedFolders = [...project.skippedFolders]
+  const explicitStem = request.output?.explicitStem
+  const fromProject = (absPath: string) =>
+    toPosix(path.relative(realProject, absPath))
+
+  // The rules no include and no ignore file lifts. A registry file above
+  // the project never travels, whatever it holds.
+  const keptOut = (absPath: string, base: string, asked: boolean): boolean => {
+    const file = toPosix(path.relative(base, absPath))
+    const label = fromProject(absPath)
+    const outside = base !== realProject
+
+    if (isDeniedFromSourceZip(file)) return true
+
+    const byName = leftOutOfSourceByName(file, [], explicitStem)
+
+    if (byName) {
+      addLeftOut(leftOut, {reason: byName.reason, path: label})
+
+      return true
+    }
+
+    if (!isRegularFile(absPath)) {
+      if (!skippedLinks.includes(label)) skippedLinks.push(label)
+
+      return true
+    }
+
+    if (outside && REGISTRY_FILES.has(lowerBasename(file))) {
+      if (asked) addLeftOut(leftOut, {reason: 'registry-outside', path: label})
+
+      return true
+    }
+
+    const byText = leftOutOfSourceByText(base, file)
+
+    if (byText) addLeftOut(leftOut, {reason: byText.reason, path: label})
+
+    return Boolean(byText)
+  }
+
+  const picked = new Set(
+    project.files.map((file) => path.join(realProject, file))
+  )
+  const included = await matchProjectGlobs(realProject, request.include)
+  const includedOutside: string[] = []
+
+  for (const absPath of included.files) {
+    const inProject = relativeWithin(realProject, absPath)
+
+    if (inProject === undefined) {
+      includedOutside.push(absPath)
+      continue
+    }
+
+    if (
+      request.output &&
+      isBuildOutput(inProject, projectDir, request.output)
+    ) {
+      continue
+    }
+
+    if (!keptOut(absPath, realProject, true)) picked.add(absPath)
+  }
+
+  const tree = planSourceTree({
+    projectDir: realProject,
+    fileDependencies: request.fileDependencies || [],
+    includedFiles: includedOutside,
+    toolingDirs: request.toolingDirs || []
+  })
+  const excluded = new Set(
+    (await matchProjectGlobs(realProject, request.exclude)).files
+  )
+  const kept = (absPath: string) => !excluded.has(absPath)
+  const outside = new Set<string>()
+
+  if (tree.root) {
+    const root = tree.root
+    const asked = new Set(includedOutside)
+    const candidates: string[] = []
+
+    for (const dir of tree.packages) {
+      const scan = await getFilesToZip(dir, undefined, undefined, true)
+
+      candidates.push(...scan.files.map((file) => path.join(dir, file)))
+
+      for (const entry of scan.leftOut) {
+        addLeftOut(leftOut, {
+          reason: entry.reason,
+          path: fromProject(path.join(dir, entry.path))
+        })
+      }
+
+      skippedLinks.push(
+        ...scan.skippedLinks.map((file) => fromProject(path.join(dir, file)))
+      )
+
+      skippedFolders.push(
+        ...scan.skippedFolders.map((file) => fromProject(path.join(dir, file)))
+      )
+    }
+
+    candidates.push(...tree.files)
+
+    const installFiles = ROOT_INSTALL_FILES.map((name) => path.join(root, name))
+    const isIgnored = ignoredAbove(root, [...candidates, ...installFiles])
+
+    const take = (absPath: string) => {
+      if (isInside(realProject, absPath) || !fs.existsSync(absPath)) return
+
+      if (!kept(absPath) || keptOut(absPath, root, asked.has(absPath))) return
+
+      if (
+        !asked.has(absPath) &&
+        isIgnored(toPosix(path.relative(root, absPath)))
+      ) {
+        return
+      }
+
+      outside.add(absPath)
+    }
+
+    for (const absPath of candidates) take(absPath)
+
+    // The root manifests only travel with something that needs the root.
+    if (outside.size) for (const absPath of installFiles) take(absPath)
+  }
+
+  const outsideKept = [...outside]
+  const base = tree.root && outsideKept.length ? tree.root : realProject
+  const entries = [...[...picked].filter(kept), ...outsideKept].map(
+    (absPath) => ({name: toPosix(path.relative(base, absPath)), absPath})
+  )
+
+  // A project with nothing above it keeps the order it always had.
+  if (base !== realProject) {
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  }
+
+  return {
+    entries,
+    root: base === realProject ? undefined : base,
+    projectInRoot:
+      base === realProject
+        ? undefined
+        : toPosix(path.relative(base, realProject)),
+    outsideCount: outsideKept.length,
+    skippedLinks,
+    skippedFolders,
+    leftOut,
+    unreachable: tree.unreachable.map(fromProject),
+    unmatchedIncludes: included.unmatched
+  }
+}
+
 type ManifestLike = {
   name?: unknown
   version?: unknown
+  version_name?: unknown
   default_locale?: unknown
 }
 
@@ -820,6 +1156,8 @@ export class ZipPlugin {
     zipSource?: boolean
     zipFilename?: string
     zipDir?: string
+    zipSourceInclude?: string[]
+    zipSourceExclude?: string[]
   }
 
   constructor(private readonly options: ZipPluginOptions) {
@@ -843,7 +1181,14 @@ export class ZipPlugin {
       }
 
       try {
-        const created: Array<{kind: 'source' | 'dist'; path: string}> = []
+        const created: Array<{
+          kind: 'source' | 'dist'
+          path: string
+          files: string[]
+          root?: string
+          projectInRoot?: string
+          outsideCount?: number
+        }> = []
         const outPath = compiler.options.output?.path as string
         const packageJsonDir = compiler.options.context as string
         const sourceManifestPath =
@@ -857,11 +1202,13 @@ export class ZipPlugin {
           this.zipData.zip || fs.existsSync(distManifestPath)
             ? readManifest(distManifestPath)
             : undefined
-        const sourceManifest = this.zipData.zipSource
-          ? readManifest(sourceManifestPath)
-          : undefined
+        const template = this.zipData.zipFilename || ''
+        const sourceManifest =
+          this.zipData.zipSource || template.includes('{versionName}')
+            ? readManifest(sourceManifestPath)
+            : undefined
 
-        if (sourceManifest) {
+        if (sourceManifest && this.zipData.zipSource) {
           warnOnMissingDefaultLocale(stats, sourceManifest, packageJsonDir)
         }
 
@@ -880,12 +1227,38 @@ export class ZipPlugin {
           ) || path.basename(packageJsonDir)
         )
         const name = `${base}-${manifest.version || '0.0.0'}`
-        const explicitName = this.zipData.zipFilename
-          ? explicitZipFilename(this.zipData.zipFilename)
+        const version = sanitizeVersion(String(manifest.version || '0.0.0'))
+        // A browser that drops version_name from its manifest still gets
+        // the one the source declares.
+        const versionName = sanitizeVersion(
+          String(manifest.version_name ?? sourceManifest?.version_name ?? '')
+        )
+        const filled = fillZipFilenameTokens(template, {
+          name: base,
+          version,
+          versionName: versionName || version,
+          browser: String(this.browser)
+        })
+
+        if (filled.unknown.length) {
+          stats?.compilation.warnings.push(
+            new Error(
+              compilationMessages.zipFilenameUnknownTokens(filled.unknown, [
+                ...ZIP_FILENAME_TOKENS
+              ])
+            )
+          )
+        }
+
+        const explicitName = template
+          ? explicitZipFilename(filled.filename)
           : undefined
         const explicitStem = explicitName?.replace(/\.zip$/i, '')
+        // A name that places the browser itself gets no second one appended.
         const zipName = explicitName
-          ? withBrowserSuffix(explicitName, String(this.browser))
+          ? template.includes('{browser}')
+            ? explicitName
+            : withBrowserSuffix(explicitName, String(this.browser))
           : `${name}-${this.browser}.zip`
         // An explicit name governs both archives. The source is the same for
         // every browser, so its name carries none, as the default name does.
@@ -905,19 +1278,23 @@ export class ZipPlugin {
         // take the dist zip down with it, and neither was reported as missing.
         if (this.zipData.zipSource) {
           try {
-            const {files, skippedLinks, skippedFolders, leftOut} =
-              await getFilesToZip(
-                packageJsonDir,
-                {
-                  outPath,
-                  archives: [sourcePath, distPath],
-                  archiveDir: this.zipData.zipDir,
-                  explicitStem
-                },
-                sourceManifestPath
-              )
+            const toolingRoot = resolveDevelopInstallRoot()
+            const contents = await getSourceZipContents(packageJsonDir, {
+              output: {
+                outPath,
+                archives: [sourcePath, distPath],
+                archiveDir: this.zipData.zipDir,
+                explicitStem
+              },
+              manifestPath: sourceManifestPath,
+              fileDependencies: stats?.compilation?.fileDependencies,
+              include: this.zipData.zipSourceInclude,
+              exclude: this.zipData.zipSourceExclude,
+              toolingDirs: toolingRoot ? [toolingRoot] : []
+            })
+            const {entries, skippedLinks, skippedFolders, leftOut} = contents
 
-            if (!files.length) {
+            if (!entries.length) {
               stats?.compilation.warnings.push(
                 new Error(compilationMessages.zipSourceEmpty())
               )
@@ -946,19 +1323,38 @@ export class ZipPlugin {
               )
             }
 
+            if (contents.unreachable.length) {
+              stats?.compilation.warnings.push(
+                new Error(
+                  compilationMessages.zipSourceUnreachable(contents.unreachable)
+                )
+              )
+            }
+
+            if (contents.unmatchedIncludes.length) {
+              stats?.compilation.warnings.push(
+                new Error(
+                  compilationMessages.zipSourceIncludeUnmatched(
+                    contents.unmatchedIncludes
+                  )
+                )
+              )
+            }
+
             if (isDebug()) {
               debugLine(messages.packagingSourceFiles(sourcePath))
             }
 
-            writeZipFile(
-              sourcePath,
-              files.map((file) => ({
-                name: file,
-                absPath: path.join(packageJsonDir, file)
-              }))
-            )
+            writeZipFile(sourcePath, entries)
 
-            created.push({kind: 'source', path: sourcePath})
+            created.push({
+              kind: 'source',
+              path: sourcePath,
+              files: entries.map((entry) => entry.name),
+              root: contents.root,
+              projectInRoot: contents.projectInRoot,
+              outsideCount: contents.outsideCount
+            })
           } catch (error) {
             recordZipFailure(stats?.compilation, {
               kind: 'source',
@@ -1015,22 +1411,22 @@ export class ZipPlugin {
               )
             }
 
+            // A store zip carries the extension, not its debugging aids: a
+            // development-mode build leaves maps in dist for the author.
+            const packed = shipped.filter((file) => !file.endsWith('.map'))
+
             writeZipFile(
               distPath,
-              // A store zip carries the extension, not its debugging aids: a
-              // development-mode build leaves maps in dist for the author.
-              shipped
-                .filter((file) => !file.endsWith('.map'))
-                .map((file) => ({
-                  name: file,
-                  absPath: path.join(outPath, file),
-                  content:
-                    edgeKey.dropped && toPosix(file) === 'manifest.json'
-                      ? new TextEncoder().encode(
-                          `${JSON.stringify(edgeKey.manifest, null, 2)}\n`
-                        )
-                      : undefined
-                })),
+              packed.map((file) => ({
+                name: file,
+                absPath: path.join(outPath, file),
+                content:
+                  edgeKey.dropped && toPosix(file) === 'manifest.json'
+                    ? new TextEncoder().encode(
+                        `${JSON.stringify(edgeKey.manifest, null, 2)}\n`
+                      )
+                    : undefined
+              })),
               true
             )
 
@@ -1040,7 +1436,11 @@ export class ZipPlugin {
               )
             }
 
-            created.push({kind: 'dist', path: distPath})
+            created.push({
+              kind: 'dist',
+              path: distPath,
+              files: packed.map(toPosix)
+            })
           } catch (error) {
             recordZipFailure(stats?.compilation, {
               kind: 'dist',
@@ -1062,7 +1462,11 @@ export class ZipPlugin {
           recordZipArtifact(stats?.compilation, {
             kind: artifact.kind,
             path: artifact.path,
-            size
+            size,
+            files: artifact.files,
+            root: artifact.root,
+            projectInRoot: artifact.projectInRoot,
+            outsideCount: artifact.outsideCount
           })
         }
 

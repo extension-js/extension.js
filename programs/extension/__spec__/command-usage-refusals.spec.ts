@@ -458,6 +458,8 @@ const BUILD_KEYS = [
   'polyfill',
   'zip',
   'zipSource',
+  'zipSourceInclude',
+  'zipSourceExclude',
   'zipFilename',
   'zipDir',
   'sourceMaps',

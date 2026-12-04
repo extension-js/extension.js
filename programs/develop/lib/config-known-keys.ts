@@ -118,7 +118,9 @@ const COMMAND_KEYS: Record<keyof CommandBlocks, readonly string[]> = {
     'zip',
     'zipDir',
     'zipFilename',
-    'zipSource'
+    'zipSource',
+    'zipSourceExclude',
+    'zipSourceInclude'
   ]),
   start: keysOf<NonNullable<CommandBlocks['start']> & StartOptions>()([
     'browser',

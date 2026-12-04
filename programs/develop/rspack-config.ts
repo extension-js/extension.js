@@ -231,6 +231,8 @@ export default function webpackConfig(
       zipSource: devOptions.zipSource === true,
       zipFilename: devOptions.zipFilename,
       zipDir: devOptions.zipDir,
+      zipSourceInclude: devOptions.zipSourceInclude,
+      zipSourceExclude: devOptions.zipSourceExclude,
       session,
       command: devOptions.metadataCommand,
       browserLaunchEnabled: session

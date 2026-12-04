@@ -3,6 +3,7 @@ import * as path from 'node:path'
 import type {Compiler} from '@rspack/core'
 import {strFromU8, unzipSync} from 'fflate'
 import {ZipPlugin} from '../../zip'
+import {getZipArtifacts} from '../../zip-artifacts'
 
 export function readZip(zipPath: string): Record<string, string> {
   const unzipped = unzipSync(new Uint8Array(fs.readFileSync(zipPath)))
@@ -15,7 +16,7 @@ export function readZip(zipPath: string): Record<string, string> {
 // The done stats the zip plugin reads: its compilation, where it reports
 // warnings and records the archives it wrote.
 export interface ZipDoneStats {
-  compilation: {warnings: Error[]}
+  compilation: {warnings: Error[]; fileDependencies?: Iterable<string>}
 }
 
 type DoneTap = (stats: ZipDoneStats) => Promise<unknown>
@@ -72,8 +73,12 @@ export async function zipProject(
     zipSource?: boolean
     zipDir?: string
     zipFilename?: string
+    zipSourceInclude?: string[]
+    zipSourceExclude?: string[]
   },
-  manifestPath = path.join(root, 'manifest.json')
+  manifestPath = path.join(root, 'manifest.json'),
+  // The files the build read, as the compilation lists them.
+  fileDependencies: string[] = []
 ) {
   const {compiler, emitDone} = makeCompiler(root, outPath)
   new ZipPlugin({
@@ -82,10 +87,18 @@ export async function zipProject(
     manifestPath
   }).apply(compiler)
 
-  const stats = await emitDone()
+  const stats = await emitDone({compilation: {warnings: [], fileDependencies}})
   const warnings: string[] = stats.compilation.warnings.map((w: Error) =>
     String(w.message)
   )
 
-  return {warnings}
+  const artifacts = getZipArtifacts(stats.compilation).map((artifact) => ({
+    kind: artifact.kind,
+    files: artifact.files,
+    root: artifact.root,
+    projectInRoot: artifact.projectInRoot,
+    outsideCount: artifact.outsideCount
+  }))
+
+  return {warnings, artifacts}
 }

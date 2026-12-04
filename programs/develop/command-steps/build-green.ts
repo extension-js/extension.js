@@ -51,6 +51,8 @@ import type {createBuildReceipt} from './build-receipt'
 // Projects whose toolchain sentence this process already printed.
 const toolchainLinePrinted = new Set<string>()
 
+const SOURCE_FILE_LIST_LIMIT = 20
+
 // Specs build the same project more than once in one process.
 export function resetBuildToolchainLine(): void {
   toolchainLinePrinted.clear()
@@ -311,7 +313,16 @@ export async function finishGreenBuild(input: {
         ? distPath + artifact.path.slice(stagingDistPath.length)
         : artifact.path
     ),
-    size: artifact.size
+    size: artifact.size,
+    files_count: artifact.files.length,
+    ...(artifact.kind === 'source' ? {files: artifact.files} : {}),
+    ...(artifact.kind === 'source' && artifact.root
+      ? {
+          root: asAskedPath(artifact.root),
+          project_dir: artifact.projectInRoot || '.',
+          outside_files_count: artifact.outsideCount || 0
+        }
+      : {})
   }))
 
   if (zipArtifacts.length > 0) {
@@ -448,7 +459,28 @@ export async function finishGreenBuild(input: {
 
   for (const artifact of zipArtifacts) {
     const zipDisplay = displayPath(artifact.path)
-    humanLine(messages.zipArtifactReady(zipDisplay, artifact.size))
+    humanLine(
+      messages.zipArtifactReady(zipDisplay, artifact.size, artifact.files_count)
+    )
+
+    if (!artifact.files) continue
+
+    if (artifact.root) {
+      humanLine(
+        messages.zipSourceStartsAbove(
+          displayPath(artifact.root),
+          artifact.project_dir || '.',
+          artifact.outside_files_count || 0
+        )
+      )
+    }
+
+    // A long list buries the lines around it, so it waits for a debug run.
+    if (artifact.files.length <= SOURCE_FILE_LIST_LIMIT || isDebug()) {
+      humanLine(messages.zipSourceFileList(artifact.files))
+    } else {
+      humanLine(messages.zipSourceFileListHint(artifact.files.length))
+    }
   }
 
   return {summary}

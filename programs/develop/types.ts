@@ -391,6 +391,17 @@ export interface PublicBuildOptions {
   zip?: boolean
   zipSource?: boolean
   /**
+   * Globs, read from the project folder, of files the source archive takes
+   * even when `.gitignore` ignores them. A pattern may climb out with `../`.
+   * Env files, keys, `node_modules` and build output stay out regardless.
+   */
+  zipSourceInclude?: string[]
+  /**
+   * Globs, read from the project folder, of files the source archive leaves
+   * out. An exclude wins over an include.
+   */
+  zipSourceExclude?: string[]
+  /**
    * Write a `.map` file beside each script and stylesheet of a production
    * build. The maps stay out of the zip. Defaults to `false`.
    */
@@ -812,6 +823,8 @@ export interface FileConfig {
       | 'zipDir'
       | 'zip'
       | 'zipSource'
+      | 'zipSourceInclude'
+      | 'zipSourceExclude'
       | 'sourceMaps'
       | 'polyfill'
       | 'silent'

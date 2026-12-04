@@ -67,6 +67,8 @@ export type BuildOptions = {
   polyfill?: boolean
   zip?: boolean
   zipSource?: boolean
+  zipSourceInclude?: string
+  zipSourceExclude?: string
   zipFilename?: string
   zipDir?: string
   sourceMaps?: boolean
@@ -160,8 +162,16 @@ export function registerBuildCommand(
       parseOptionalBoolean
     )
     .option(
+      '--zip-source-include <globs>',
+      'comma-separated globs, read from the project folder, of files the source ZIP file takes even when `.gitignore` ignores them. Env files, keys and `node_modules` stay out'
+    )
+    .option(
+      '--zip-source-exclude <globs>',
+      'comma-separated globs, read from the project folder, of files the source ZIP file leaves out'
+    )
+    .option(
       '--zip-filename <string>',
-      'specify the name of the ZIP file, the browser name is appended. Defaults to the extension name and version'
+      'specify the name of the ZIP file, the browser name is appended. Takes the tokens `{name}`, `{version}`, `{versionName}` and `{browser}`. Defaults to the extension name and version'
     )
     .option(
       '--zip-dir <path>',
@@ -445,6 +455,12 @@ export function registerBuildCommand(
               polyfill: buildOptions.polyfill,
               zip: buildOptions.zip,
               zipSource: buildOptions.zipSource,
+              zipSourceInclude: parseExtensionsList(
+                buildOptions.zipSourceInclude
+              ),
+              zipSourceExclude: parseExtensionsList(
+                buildOptions.zipSourceExclude
+              ),
               zipFilename: buildOptions.zipFilename,
               zipDir: buildOptions.zipDir,
               sourceMaps: buildOptions.sourceMaps,
