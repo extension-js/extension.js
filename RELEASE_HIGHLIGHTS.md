@@ -70,7 +70,8 @@
 - A `.svelte` or `.vue` file in a project without `svelte` or `vue` fails the build with "The svelte package isn't installed" and the command to install it, where it failed with "JavaScript parse error: Unexpected token '<'".
 - `--verbosity <silent|error|warn|info|debug>` on every command that prints chooses how much it prints, and `verbosity` in `extension.config.js` sets the default.
 - On Linux with no display, a headed launch ends with `E_NO_DISPLAY` and how to continue, where the browser crashed. `extension dev` keeps its server running.
-- A Snap Firefox or Chromium loads the extension when the CLI runs through `npx`, and a project in `/tmp` or a hidden folder is refused with one message that names the cause.
+- A Snap Firefox or Chromium loads the extension when the CLI runs through `npx`, and a project outside the home folder or in a hidden folder of it is refused with one message that names the cause.
+- Under WSL1, a Chrome or Edge that dies at startup is reported with the cause and the command that moves the distribution to WSL2.
 - Stable Google Chrome launched through `--chromium-binary` opens the welcome page and loads the developer tools companion, like the managed browser.
 - A Safari conversion that fails with "Error opening project" is retried once.
 - `extension docs` saves the Extension.js docs into the project, with an index and a section in `AGENTS.md` that points a coding agent at them. A second run on the same version needs no network.
