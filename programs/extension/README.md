@@ -23,6 +23,8 @@ npm run dev
 
 Works with `npm`, `pnpm`, `yarn`, `bun`, and `deno`.
 
+Using an AI coding agent? [Point it at the docs](https://extension.js.org/docs/ai-access) so it reads the current commands and options.
+
 The CLI itself runs on Node.js 22.12+, Deno 2.5+, and Bun 1.2+.
 
 [Documentation](https://extension.js.org/docs) · [Templates](https://extension.js.org/templates) · [YouTube](https://www.youtube.com/@BrowserExtension) · [Showcase](https://extension.js.org/showcase) · [Blog](https://extension.js.org/blog)
@@ -101,6 +103,8 @@ npx extension@latest dev --gecko-binary "/Applications/Firefox.app/Contents/MacO
 
 </div>
 
+The full guide to browsers, binaries and flags is in the [browsers docs](https://extension.js.org/docs/browsers).
+
 ## Ship to the store
 
 Build a production-ready bundle and zip it for submission to the Chrome Web Store, Edge Add-ons, or Firefox AMO. A Safari build produces a macOS app through Xcode instead of a ZIP file:
@@ -130,6 +134,8 @@ Useful flags:
 - `--out-dir <path>` writes the build to `<path>/<browser>` instead of `dist/<browser>`. A build into the folder a live dev session serves is refused, so this is how a build runs beside a dev session
 - `--polyfill` bundles the cross-browser webextension polyfill, off by default in every command. It is for a Chromium older than 148, or older than 152 when the manifest declares a `devtools_page`
 
+The full guide, with store credentials and review notes, is in the [publishing docs](https://extension.js.org/docs/publishing).
+
 ## Manage browser binaries
 
 Skip the system-install dance. Extension.js can download and manage isolated browser binaries for clean dev sessions:
@@ -144,6 +150,8 @@ npx extension@latest install --browser=all
 # Print where managed browsers live
 npx extension@latest install --where
 ```
+
+Every option is in the [`install` command docs](https://extension.js.org/docs/commands/install).
 
 ## Add to an existing extension
 
@@ -187,7 +195,7 @@ Add Extension.js to a project, or run it once without installing, with the packa
 | :-: | :-- | :-- | :-- |
 | <img alt="npm" src="https://media.extension.land/logos/package-managers/npm.svg" width="64"> | npm | `npm install extension@latest --save-dev` | `npx extension@latest create my-extension` |
 | <img alt="pnpm" src="https://media.extension.land/logos/package-managers/pnpm.svg" width="64"> | pnpm | `pnpm add extension@latest --save-dev` | `pnpm dlx extension@latest create my-extension` |
-| <img alt="Yarn" src="https://media.extension.land/logos/package-managers/yarn.svg" width="64"> | Yarn | `yarn add extension@latest --dev` | `yarn dlx extension@latest create my-extension` |
+| <img alt="Yarn" src="https://media.extension.land/logos/package-managers/yarn.svg" width="64"> | Yarn | `yarn add extension@latest --dev` | `yarn dlx extension@latest create my-extension` (Yarn 2 or later. On Yarn 1, use `npx`) |
 | <img alt="Bun" src="https://media.extension.land/logos/package-managers/bun.svg" width="64"> | Bun | `bun add --dev extension@latest` | `bunx extension@latest create my-extension` |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="https://media.extension.land/logos/package-managers/deno-dark.svg"><img alt="Deno" src="https://media.extension.land/logos/package-managers/deno.svg" width="64"></picture> | Deno | `deno add npm:extension@latest` | `deno run -A npm:extension@latest create my-extension` |
 
