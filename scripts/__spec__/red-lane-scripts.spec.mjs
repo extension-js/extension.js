@@ -19,7 +19,13 @@ const BAD_GATEWAY = 'HTTP 502: 502 Bad Gateway (https://api.github.com/graphql)'
 function runWithStubGh(
   command,
   args,
-  {ref = 'refs/heads/main', failures = 0, failOn = '', failText = BAD_GATEWAY}
+  {
+    ref = 'refs/heads/main',
+    failures = 0,
+    failOn = '',
+    failText = BAD_GATEWAY,
+    env = {}
+  }
 ) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'red-lane-'))
   const calls = path.join(scratch, 'calls.log')
@@ -57,7 +63,8 @@ function runWithStubGh(
         GITHUB_REPOSITORY: 'extension-js/extension.js',
         GITHUB_RUN_ID: '1',
         GITHUB_SHA: 'abc',
-        RUN_ID: '1'
+        RUN_ID: '1',
+        ...env
       }
     })
 
@@ -100,6 +107,24 @@ for (const script of ['report-red-lane.sh', 'close-red-lane.sh']) {
     assert.equal(result.status, 0, result.stderr)
     assert.equal(result.calls, '')
     assert.match(result.stdout, /Not a run of main/)
+  })
+
+  test(`${script} acts from a branch only for a lane that tests the script`, () => {
+    const result = runScript(script, {
+      ref: 'refs/heads/prove-the-report',
+      env: {
+        RED_LANE_ANY_REF: '1',
+        RED_LANE_TITLE: 'Launch lane report test, not a failure'
+      }
+    })
+
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(
+      result.calls,
+      /^issue list .*"Launch lane report test, not a failure" in:title/m
+    )
+
+    assert.doesNotMatch(result.stdout, /Not a run of main/)
   })
 
   test(`${script} acts on a run of main`, () => {

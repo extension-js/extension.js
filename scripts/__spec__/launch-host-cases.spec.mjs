@@ -4,8 +4,10 @@ import path from 'node:path'
 import test from 'node:test'
 import {fileURLToPath} from 'node:url'
 import {
+  browserWindows,
   CASE_SETS,
   CLASSIC_SNAP,
+  classicBrowserSnaps,
   commandArgs,
   describeProcess,
   fromRegistry,
@@ -16,6 +18,8 @@ import {
   projectDir,
   readCodes,
   readWindowsProcesses,
+  readWindowsWindows,
+  readXWindows,
   sessionTie,
   verdictOf
 } from '../launch-host-cases.mjs'
@@ -206,15 +210,42 @@ test('WSL2 holds every rule for Chrome, Edge and Firefox', () => {
   }
 })
 
-test('WSL1 ends Chrome with the upgrade command and lets Firefox reach ready', () => {
-  const chrome = CASE_SETS.wsl1.find(
-    (entry) => entry.browser === 'chrome' && entry.headless
-  )
+test('WSL1 ends Chrome and Edge with the upgrade command and lets Firefox reach ready', () => {
+  for (const browser of ['chrome', 'edge']) {
+    const headless = CASE_SETS.wsl1.find(
+      (entry) => entry.browser === browser && entry.headless
+    )
 
-  assert.ok(chrome)
-  assert.equal(chrome.expect.notReady, true)
-  assert.ok(chrome.expect.says?.includes('wsl --set-version'))
-  assert.ok(chrome.expect.says?.some((text) => text.includes('WSL1')))
+    assert.ok(headless, browser)
+    assert.equal(headless.expect.notReady, true)
+    assert.ok(headless.expect.says?.includes('wsl --set-version'))
+    assert.ok(headless.expect.says?.some((text) => text.includes('WSL1')))
+  }
+
+  for (const browser of ['chrome', 'edge', 'firefox']) {
+    assert.ok(
+      has(
+        'wsl1',
+        (entry) =>
+          entry.browser === browser &&
+          entry.expect.code === 'E_BROWSER_BINARY_INVALID'
+      ),
+      `${browser} pinned as a Windows program`
+    )
+
+    for (const command of ['dev', 'start', 'preview']) {
+      assert.ok(
+        has(
+          'wsl1',
+          (entry) =>
+            entry.browser === browser &&
+            entry.command === command &&
+            entry.expect.code === 'E_NO_DISPLAY'
+        ),
+        `${browser} ${command} with no display`
+      )
+    }
+  }
 
   assert.ok(
     has(
@@ -379,11 +410,12 @@ test('a Snap launches in home, headless and headed, on a mount and through npx',
         (entry) =>
           entry.browser === browser &&
           entry.place === 'mnt' &&
-          entry.knownDefect &&
+          !entry.knownDefect &&
           entry.expect.code === 'E_BROWSER_LAUNCH' &&
-          entry.expect.says?.includes('removable-media')
+          entry.expect.says?.includes('removable-media') &&
+          entry.expect.says?.includes('sudo snap connect')
       ),
-      `${browser} on a mount with the plug disconnected is a recorded defect`
+      `${browser} on a mount with the plug disconnected is refused by name`
     )
   }
 })
@@ -406,6 +438,20 @@ test('a packaged browser and a classic Snap still launch outside home', () => {
         entry.pin?.[1] === `/snap/bin/${CLASSIC_SNAP}`
     )
   )
+})
+
+test('every headed launch must put a drawn browser window on its display', () => {
+  const headed = all.filter((entry) => entry.display && entry.expect.ready)
+
+  assert.equal(headed.length, 11)
+
+  for (const entry of headed) {
+    assert.equal(entry.expect.window, true, entry.id)
+  }
+
+  for (const entry of all.filter((each) => !each.display)) {
+    assert.equal(entry.expect.window, undefined, entry.id)
+  }
 })
 
 test('a case that expects ready has a display or runs headless', () => {
@@ -496,6 +542,151 @@ test('a new browser the host started itself is reported and fails no case', () =
   assert.match(
     describeProcess(processes[6], processes),
     /parent pid 77777, parents \[none still running\]/
+  )
+})
+
+test('the X window tree is read into titles, owners and sizes', () => {
+  const tree = [
+    'xwininfo: Window id: 0x50d (the root window) (has no name)',
+    '  Root window id: 0x50d (the root window) (has no name)',
+    '     4 children:',
+    '     0x200003 "Welcome to Extension.js - Google Chrome": ("google-chrome" "Google-chrome")  1280x800+0+0  +0+0',
+    '     0x400001 (has no name): ()  10x10+10+10  +10+10',
+    '     0x600002 "Mozilla Firefox": ("Navigator" "firefox")  1024x768+-5+12  +0+0',
+    '     0x800001 "Chromium clipboard": ("chromium" "Chromium")  1x1+-100+-100  +-100+-100'
+  ].join('\n')
+  const windows = readXWindows(tree)
+
+  assert.deepEqual(
+    windows.map((each) => [each.id, each.title, each.width, each.height]),
+    [
+      ['0x200003', 'Welcome to Extension.js - Google Chrome', 1280, 800],
+      ['0x600002', 'Mozilla Firefox', 1024, 768],
+      ['0x800001', 'Chromium clipboard', 1, 1]
+    ]
+  )
+
+  assert.equal(windows[0].owner, 'google-chrome Google-chrome')
+
+  // A helper window of one pixel is no window a person sees.
+  assert.deepEqual(
+    browserWindows(windows).map((each) => each.id),
+    ['0x200003', '0x600002']
+  )
+})
+
+test('on Windows only a window WSLg shows counts as the browser on screen', () => {
+  const read = readWindowsWindows(
+    JSON.stringify({
+      windows: [
+        {
+          handle: '1',
+          title: 'Welcome to Extension.js - Google Chrome (Ubuntu-24.04)',
+          owner: 'msrdc',
+          width: 1040,
+          height: 780
+        },
+        {
+          handle: '2',
+          title: 'Mozilla Firefox',
+          owner: 'firefox',
+          width: 900,
+          height: 700
+        },
+        {
+          handle: '3',
+          title: 'Program Manager',
+          owner: 'explorer',
+          width: 9,
+          height: 9
+        }
+      ],
+      capture: {file: 'C:\\launch-lane\\captures\\a.png', colors: 412}
+    })
+  )
+
+  assert.deepEqual(
+    browserWindows(read.windows, 'msrdc').map((each) => each.id),
+    ['1']
+  )
+
+  assert.deepEqual(read.capture, {
+    file: 'C:\\launch-lane\\captures\\a.png',
+    colors: 412
+  })
+
+  assert.equal(
+    readWindowsWindows('{"windows":[],"capture":null}').capture,
+    null
+  )
+})
+
+test('a headed case fails with no window, no capture or a blank capture', () => {
+  const ready = {readyStatus: 'ready', wasReady: true}
+  const window = ['"Welcome - Google Chrome" 1280x800 of google-chrome']
+  const expect = {ready: true, window: true}
+
+  assert.deepEqual(
+    judge(
+      expect,
+      seen({
+        ...ready,
+        browserWindows: window,
+        capture: {file: 'a.png', colors: 900}
+      })
+    ),
+    []
+  )
+
+  assert.match(
+    judge(expect, seen({...ready, browserWindows: null})).join(),
+    /could not be listed/
+  )
+
+  assert.match(
+    judge(
+      expect,
+      seen({...ready, browserWindows: [], otherWindows: ['"xterm" 80x24']})
+    ).join(),
+    /no browser window is on the display \(it shows: "xterm" 80x24\)/
+  )
+
+  assert.match(
+    judge(
+      expect,
+      seen({...ready, browserWindows: window, capture: null})
+    ).join(),
+    /could not be captured/
+  )
+
+  assert.match(
+    judge(
+      expect,
+      seen({
+        ...ready,
+        browserWindows: window,
+        capture: {file: 'a.png', colors: 1}
+      })
+    ).join(),
+    /holds 1 colors, so nothing was drawn/
+  )
+})
+
+test('a classic Snap is a browser by its name or its title, and tools are not', () => {
+  const snap = (name, title = name) => ({name, title, summary: ''})
+
+  assert.deepEqual(
+    classicBrowserSnaps([
+      snap('certbot'),
+      snap('typescript'),
+      snap('node'),
+      snap('eks'),
+      snap('intellij-idea'),
+      snap('firefox-classic'),
+      snap('thorium'),
+      snap('nightwing', 'Nightwing Browser')
+    ]).map((each) => each.name),
+    ['firefox-classic', 'thorium', 'nightwing']
   )
 })
 
@@ -855,6 +1046,12 @@ test('the Snap job installs both browsers, packs a classic Snap and moves the pl
   assert.match(snap, /snap install --dangerous --classic/)
   assert.match(snap, /--set snap --cli \S+ --packs/)
 
+  // The store is asked before the lane packs a classic Snap of its own.
+  assert.ok(
+    snap.indexOf('--classic-snap-search') !== -1 &&
+      snap.indexOf('--classic-snap-search') < snap.indexOf('snap pack classic')
+  )
+
   const connect = snap.indexOf('snap connect firefox:removable-media')
   const disconnect = snap.indexOf('snap disconnect firefox:removable-media')
 
@@ -864,11 +1061,70 @@ test('the Snap job installs both browsers, packs a classic Snap and moves the pl
   assert.ok(disconnect < snap.indexOf('--set snap-mount-disconnected'))
 })
 
+test('every host with a headed case keeps the pictures of its windows', () => {
+  for (const [name, artifact] of [
+    ['wsl', 'launch-lane-windows-wsl2'],
+    ['linux', 'launch-lane-windows-linux'],
+    ['snap', 'launch-lane-windows-snap']
+  ]) {
+    const host = job(lane, name)
+    const upload = host.steps.find(
+      (/** @type {{with?: {name?: string}}} */ step) =>
+        step.with?.name === artifact
+    )
+
+    assert.ok(upload, artifact)
+    assert.equal(upload.if, 'always()')
+    assert.match(runText(host), /--captures \S+captures/, name)
+    assert.match(runText(host), /x11-utils imagemagick/, name)
+  }
+})
+
+test('the report job can be proven from a branch under a title of its own', () => {
+  const prove = job(lane, 'prove')
+  const report = job(lane, 'report')
+  const choice = lane.on.workflow_dispatch.inputs['prove-report']
+
+  assert.deepEqual(choice.options, ['off', 'red', 'green'])
+  assert.equal(choice.default, 'off')
+  assert.match(
+    prove.if,
+    /prove-report == 'red' \|\| inputs\.prove-report == 'green'/
+  )
+
+  // A proof runs no host: nothing is packed, so nothing that needs it runs.
+  assert.match(job(lane, 'build').if, /prove-report != 'red'/)
+  assert.match(report.if, /refs\/heads\/main/)
+  assert.match(report.if, /needs\.prove\.result == 'failure'/)
+
+  const tests = report.steps.filter(
+    (/** @type {{env?: Record<string, string>}} */ step) =>
+      step.env?.RED_LANE_ANY_REF
+  )
+
+  assert.equal(tests.length, 2)
+
+  for (const step of tests) {
+    assert.match(step.if, /^needs\.prove\.result == '(failure|success)'$/)
+    assert.equal(
+      step.env.RED_LANE_TITLE,
+      'Launch lane report test, not a failure'
+    )
+  }
+
+  // No real lane may act from a branch.
+  for (const step of report.steps) {
+    if (!step.env?.RED_LANE_ANY_REF) {
+      assert.doesNotMatch(String(step.if || ''), /prove/, step.name)
+    }
+  }
+})
+
 test('a red run of main lands in the issue tracker, one lane per kind of host', () => {
   const report = job(lane, 'report')
   const text = runText(report)
 
-  assert.deepEqual([...report.needs].sort(), [...HOSTS].sort())
+  assert.deepEqual([...report.needs].sort(), [...HOSTS, 'prove'].sort())
   assert.equal(report.permissions.issues, 'write')
 
   for (const title of [

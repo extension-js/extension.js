@@ -9,7 +9,9 @@ import {
   snapCanRead,
   snapConfinementWith,
   snapIsShutOutOf,
+  snapMountPlugIsOff,
   snapNameOf,
+  snapPathIsOnMount,
   stageCompanionsForSnap
 } from '../../browsers-lib/snap-confinement'
 
@@ -257,7 +259,146 @@ describe('fitting a session to a Snap browser', () => {
     )
   })
 
-  it('does not judge a mount, which the Snap reads once its plug is connected', () => {
+  // The table `snap connections firefox` prints, with the plug on or off.
+  const connections = (slot: string) =>
+    [
+      'Interface        Plug                     Slot               Notes',
+      'home             firefox:home             :home              -',
+      `removable-media  firefox:removable-media  ${slot}  -`
+    ].join('\n')
+  const onMount = {
+    profilePath: '/mnt/data/project/profile',
+    extensionPaths: ['/mnt/data/project/dist/firefox']
+  }
+  const withTable = (listConnections: () => string) =>
+    snapConfinementWith({
+      platform: 'linux',
+      home: () => home,
+      resolveLinks: (target) => target,
+      listConnections
+    })
+
+  it('tells a mount from every other folder', () => {
+    const probes = linux()
+
+    expect(snapPathIsOnMount('/mnt/data/project', probes)).toBe(true)
+    expect(snapPathIsOnMount('/media/dev/disk/project', probes)).toBe(true)
+    expect(snapPathIsOnMount('/run/media/dev/disk', probes)).toBe(true)
+    expect(snapPathIsOnMount('/home/dev/project', probes)).toBe(false)
+    expect(snapPathIsOnMount('/srv/project', probes)).toBe(false)
+  })
+
+  it('reads the plug as off only when the table shows it with no slot', () => {
+    const reads = (listConnections: () => string) =>
+      snapMountPlugIsOff('firefox', {...linux(), listConnections})
+
+    expect(reads(() => connections('-'))).toBe(true)
+    expect(reads(() => connections(':removable-media'))).toBe(false)
+    expect(reads(() => 'Interface  Plug  Slot  Notes')).toBe(false)
+    expect(reads(() => '')).toBe(false)
+    expect(
+      reads(() => {
+        throw new Error('snap: command not found')
+      })
+    ).toBe(false)
+
+    expect(snapMountPlugIsOff('firefox', linux())).toBe(false)
+  })
+
+  it('refuses a project on a mount whose plug is off, and names the plug', () => {
+    let asked = 0
+
+    expect(() =>
+      fitSessionToSnap({
+        browser: 'firefox',
+        snapName: 'firefox',
+        session: onMount,
+        snap: withTable(() => {
+          asked += 1
+
+          return connections('-')
+        }),
+        provision: false
+      })
+    ).toThrowError(
+      expect.objectContaining({
+        code: 'E_BROWSER_LAUNCH',
+        message: expect.stringMatching(
+          /removable-media plug is not connected[\s\S]*NOT READABLE .*\/mnt\/data\/project\/profile[\s\S]*NOT READABLE .*\/mnt\/data\/project\/dist\/firefox[\s\S]*sudo snap connect firefox:removable-media/
+        )
+      })
+    )
+
+    expect(asked).toBe(1)
+  })
+
+  it('launches from a mount when the plug is on or the table cannot be read', () => {
+    for (const listConnections of [
+      () => connections(':removable-media'),
+      () => {
+        throw new Error('timed out')
+      }
+    ]) {
+      expect(
+        fitSessionToSnap({
+          browser: 'firefox',
+          snapName: 'firefox',
+          session: onMount,
+          snap: withTable(listConnections),
+          provision: false
+        })
+      ).toEqual(onMount.extensionPaths)
+    }
+  })
+
+  it('never asks for the table when the session is not on a mount', () => {
+    let asked = 0
+    const inHome = plant(path.join(home, 'elsewhere', 'dist', 'firefox'))
+
+    fitSessionToSnap({
+      browser: 'firefox',
+      snapName: 'firefox',
+      session: {profilePath: profile, extensionPaths: [inHome]},
+      snap: withTable(() => {
+        asked += 1
+
+        return connections('-')
+      }),
+      provision: false
+    })
+
+    expect(asked).toBe(0)
+  })
+
+  it('refuses a Chromium argv on a mount whose plug is off', () => {
+    expect(() =>
+      fitChromiumFlagsToSnap({
+        browser: 'chromium',
+        snapName: 'chromium',
+        flags: [
+          '--user-data-dir=/mnt/data/project/profile',
+          '--load-extension=/mnt/data/project/dist/chromium'
+        ],
+        snap: snapConfinementWith({
+          platform: 'linux',
+          home: () => home,
+          resolveLinks: (target) => target,
+          listConnections: () =>
+            'removable-media  chromium:removable-media  -  -'
+        }),
+        provision: false
+      })
+    ).toThrowError(
+      expect.objectContaining({
+        code: 'E_BROWSER_LAUNCH',
+        message: expect.stringContaining(
+          'sudo snap connect chromium:removable-media'
+        )
+      })
+    )
+  })
+
+  it('leaves a mount to the browser when nothing says its plug is off', () => {
     const elsewhere = '/mnt/data/project/dist/firefox'
 
     expect(

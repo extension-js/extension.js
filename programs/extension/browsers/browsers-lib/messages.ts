@@ -531,6 +531,26 @@ export function snapBrowserCannotRead(
   )
 }
 
+export function snapBrowserMountPlugOff(
+  browser: string,
+  snapName: string,
+  unreadable: string[]
+) {
+  const name = browserDisplayName(String(browser))
+
+  return (
+    `${getLoggingPrefix('error')} ${colors.red(`${name} here is the ${snapName} Snap, and its removable-media plug is not connected, so it can't read a path this session needs.`)}\n` +
+    unreadable
+      .map(
+        (each) => `${colors.gray('NOT READABLE')} ${colors.underline(each)}\n`
+      )
+      .join('') +
+    `A Snap reads /mnt, /media and /run/media only with that plug connected.\n` +
+    `Run ${colors.blue(`sudo snap connect ${snapName}:removable-media`)} and start again.\n` +
+    `Or keep the project and the profile in a regular folder of your home folder.`
+  )
+}
+
 export function extensionOutputIsIncomplete(
   browser: string,
   extensionPath: string,

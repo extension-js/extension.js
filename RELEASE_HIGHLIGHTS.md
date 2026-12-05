@@ -71,6 +71,7 @@
 - `--verbosity <silent|error|warn|info|debug>` on every command that prints chooses how much it prints, and `verbosity` in `extension.config.js` sets the default.
 - On Linux with no display, a headed launch ends with `E_NO_DISPLAY` and how to continue, where the browser crashed. `extension dev` keeps its server running.
 - A Snap Firefox or Chromium loads the extension when the CLI runs through `npx`, and a project outside the home folder or in a hidden folder of it is refused with one message that names the cause.
+- A Snap browser asked to run a project under `/mnt`, `/media` or `/run/media` without its `removable-media` plug is refused with the `sudo snap connect` command that fixes it.
 - Under WSL1, a Chrome or Edge that dies at startup is reported with the cause and the command that moves the distribution to WSL2.
 - Stable Google Chrome launched through `--chromium-binary` opens the welcome page and loads the developer tools companion, like the managed browser.
 - A Safari conversion that fails with "Error opening project" is retried once.
