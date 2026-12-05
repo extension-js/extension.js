@@ -13,12 +13,13 @@
 
 export const TEMPLATE_CORPUS_REPO = 'extension-js/templates'
 
-export const TEMPLATE_CORPUS_REF = 'c361968af29397402685fb6b094f55c6a28e206d'
+export const TEMPLATE_CORPUS_REF = 'dc0fc897c7d7f9da770797360a9a193703e7f766'
 
 export const TEMPLATE_CORPUS_SLUGS: readonly string[] = [
   'action',
   'action-locales',
   'action-preact',
+  'action-react',
   'action-svelte',
   'action-vue',
   'ai-chatgpt',
