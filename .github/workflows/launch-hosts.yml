@@ -1,0 +1,154 @@
+name: CI – Launch Hosts
+
+# Launch rules that only a real host can prove: a session inside WSL and a
+# browser confined by Snap. Advisory: neither CI nor a release waits for it,
+# since it leans on the Snap store and on browser packages from three vendors.
+on:
+  schedule:
+    - cron: '30 4 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'programs/extension/browsers/**'
+      - 'scripts/launch-host-cases.mjs'
+      - '.github/workflows/launch-hosts.yml'
+
+permissions:
+  contents: read
+
+# A new push to a pull request supersedes its run, a run of main always reports.
+concurrency:
+  group: launch-hosts-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  wsl:
+    name: WSL2
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Set up the distribution
+        uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 2
+          use-cache: 'false'
+
+      - name: Install the base tools and a regular user
+        shell: wsl-bash -u root {0}
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq git curl ca-certificates procps >/dev/null
+          id dev >/dev/null 2>&1 || useradd -m -s /bin/bash dev
+          NODE_TGZ=$(curl -fsSL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep 'linux-x64.tar.gz' | awk '{print $2}')
+          curl -fsSL "https://nodejs.org/dist/latest-v22.x/$NODE_TGZ" | tar -xz -C /usr/local --strip-components=1
+          npm install -g pnpm@10.28.0 >/dev/null
+          node --version
+          pnpm --version
+
+      # The distribution builds the commit itself: a Windows checkout would be
+      # read through /mnt/c, the path this lane exists to keep out of a launch.
+      - name: Build the CLI from this commit
+        shell: wsl-bash -u dev {0}
+        run: |
+          set -euo pipefail
+          export PATH=/usr/local/bin:$PATH
+          mkdir -p /home/dev/repo
+          cd /home/dev/repo
+          git init -q
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          pnpm install --frozen-lockfile
+          pnpm compile
+
+      - name: No Linux browser in the distribution
+        shell: wsl-bash -u dev {0}
+        run: |
+          set -euo pipefail
+          export PATH=/usr/local/bin:$PATH
+          cd /home/dev/repo
+          node scripts/launch-host-cases.mjs --set wsl-bare --cli programs/extension/bin/extension.cjs
+
+      - name: Install a Linux Chrome and Firefox
+        shell: wsl-bash -u root {0}
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          apt-get install -y -qq /tmp/chrome.deb >/dev/null
+          install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc
+          echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" > /etc/apt/sources.list.d/mozilla.list
+          printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' > /etc/apt/preferences.d/mozilla
+          apt-get update -qq
+          apt-get install -y -qq firefox >/dev/null
+          google-chrome --version
+          firefox --version
+
+      - name: Linux browsers with no display, then headless
+        shell: wsl-bash -u dev {0}
+        run: |
+          set -euo pipefail
+          export PATH=/usr/local/bin:$PATH
+          cd /home/dev/repo
+          node scripts/launch-host-cases.mjs --set wsl --cli programs/extension/bin/extension.cjs
+
+  snap:
+    name: Snap browsers
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: '22'
+      - name: Compile
+        run: pnpm compile
+      - name: Install the Snap browsers
+        run: |
+          sudo snap install firefox
+          sudo snap install chromium
+          snap list firefox chromium
+          ls -la /usr/bin/firefox
+          sudo mkdir -p /opt/launch-hosts
+          sudo chown "$USER" /opt/launch-hosts
+      - name: Snap browsers in home, outside it and in a dot folder
+        run: node scripts/launch-host-cases.mjs --set snap --cli programs/extension/bin/extension.cjs
+
+  # A run of main puts a red host in the issue tracker and closes it when green.
+  report:
+    needs: [wsl, snap]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # report-red-lane.sh opens or comments on the red lane issue
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RED_LANE_REPRO: |
+        Dispatch "CI – Launch Hosts" on main, or on a WSL2 or Ubuntu machine:
+        pnpm compile
+        node scripts/launch-host-cases.mjs --set <wsl-bare|wsl|snap> --cli programs/extension/bin/extension.cjs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Report a red WSL lane
+        if: needs.wsl.result == 'failure'
+        run: bash scripts/report-red-lane.sh "Launch under WSL"
+      - name: Close the red WSL lane
+        if: needs.wsl.result == 'success'
+        run: bash scripts/close-red-lane.sh "Launch under WSL"
+      - name: Report a red Snap lane
+        if: needs.snap.result == 'failure'
+        run: bash scripts/report-red-lane.sh "Launch with Snap browsers"
+      - name: Close the red Snap lane
+        if: needs.snap.result == 'success'
+        run: bash scripts/close-red-lane.sh "Launch with Snap browsers"
