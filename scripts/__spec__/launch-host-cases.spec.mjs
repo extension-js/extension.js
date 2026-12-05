@@ -5,10 +5,19 @@ import test from 'node:test'
 import {fileURLToPath} from 'node:url'
 import {
   CASE_SETS,
+  CLASSIC_SNAP,
+  commandArgs,
+  describeProcess,
+  fromRegistry,
   judge,
+  launcherOf,
+  newWindowsBrowsers,
+  PLACES,
   projectDir,
   readCodes,
-  windowsBrowserPids
+  readWindowsProcesses,
+  sessionTie,
+  verdictOf
 } from '../launch-host-cases.mjs'
 import {job, readWorkflow, runText} from '../lib/workflow-yaml.mjs'
 
@@ -19,6 +28,7 @@ const script = path.resolve(
 )
 const lane = readWorkflow('launch-hosts.yml')
 const all = Object.values(CASE_SETS).flat()
+const HOSTS = ['wsl', 'wsl1', 'linux', 'snap']
 
 /** @returns {import('../launch-host-cases.mjs').Seen} */
 function seen(over = {}) {
@@ -26,103 +36,329 @@ function seen(over = {}) {
     exitCode: null,
     codes: [],
     readyStatus: undefined,
+    wasReady: false,
     listening: true,
     output: '',
     newWindowsBrowsers: [],
+    strayWindowsBrowsers: [],
     commands: [],
     binaryPath: undefined,
+    registryPackages: null,
+    hostMisses: [],
     ...over
   }
 }
 
-test('every case has its own name and expects something', () => {
-  const ids = all.map((entry) => entry.id)
+/**
+ * @param {string} name
+ * @param {(entry: import('../launch-host-cases.mjs').Case) => unknown} match
+ */
+function has(name, match) {
+  return CASE_SETS[name].some((entry) => Boolean(match(entry)))
+}
 
-  assert.equal(new Set(ids).size, ids.length)
+/** @returns {import('../launch-host-cases.mjs').Case} */
+function entryOf(over = {}) {
+  return {id: 'a', command: 'dev', browser: 'chrome', expect: {}, ...over}
+}
 
-  for (const entry of all) {
-    assert.ok(Object.keys(entry.expect).length > 0, entry.id)
+const processes = [
+  {pid: 4, parent: 0, name: 'System', command: ''},
+  {pid: 900, parent: 4, name: 'svchost.exe', command: 'svchost.exe -k netsvcs'},
+  {pid: 1200, parent: 900, name: 'wsl.exe', command: 'wsl.exe -d Ubuntu'},
+  {
+    pid: 4716,
+    parent: 900,
+    name: 'msedge.exe',
+    command: 'msedge.exe --no-startup-window --win-session-start'
+  },
+  {
+    pid: 5000,
+    parent: 1200,
+    name: 'chrome.exe',
+    command: 'chrome.exe --headless=new about:blank'
+  },
+  {
+    pid: 5001,
+    parent: 5000,
+    name: 'chrome.exe',
+    command: 'chrome.exe --type=renderer'
+  },
+  {
+    pid: 6000,
+    parent: 77777,
+    name: 'firefox.exe',
+    command: 'firefox.exe -profile \\\\wsl.localhost\\Ubuntu\\home\\dev\\p'
+  },
+  {pid: 7000, parent: 900, name: 'msedgewebview2.exe', command: 'webview'}
+]
+
+test('every case of a set has its own name and expects something', () => {
+  for (const [name, cases] of Object.entries(CASE_SETS)) {
+    const ids = cases.map((entry) => entry.id)
+
+    assert.equal(new Set(ids).size, ids.length, name)
+
+    for (const entry of cases) {
+      assert.ok(Object.keys(entry.expect).length > 0, entry.id)
+    }
   }
 })
 
-test('the sets cover the rules the launch code holds for WSL and Snap', () => {
-  const codes = (name) =>
-    CASE_SETS[name].map((entry) => entry.expect.code).filter(Boolean)
-
-  assert.ok(codes('wsl-bare').includes('E_BROWSER_NOT_FOUND'))
-  assert.ok(codes('wsl-bare').includes('E_BROWSER_BINARY_INVALID'))
-  assert.ok(codes('wsl').includes('E_NO_DISPLAY'))
-  assert.ok(codes('snap').includes('E_BROWSER_LAUNCH'))
-
-  for (const browser of ['chrome', 'firefox']) {
+test('WSL2 holds every rule for Chrome, Edge and Firefox', () => {
+  for (const browser of ['chrome', 'edge', 'firefox']) {
     assert.ok(
-      CASE_SETS.wsl.some(
-        (entry) => entry.browser === browser && entry.expect.ready
+      has(
+        'wsl-bare',
+        (entry) =>
+          entry.browser === browser &&
+          entry.expect.code === 'E_BROWSER_NOT_FOUND' &&
+          entry.expect.serving
       ),
-      `${browser} must reach ready under WSL`
+      `${browser} with no Linux browser`
+    )
+
+    assert.ok(
+      has(
+        'wsl-bare',
+        (entry) =>
+          entry.browser === browser &&
+          entry.pin?.[1].endsWith('.exe') &&
+          entry.expect.code === 'E_BROWSER_BINARY_INVALID' &&
+          entry.expect.exit === 1
+      ),
+      `${browser} pinned to a Windows binary`
+    )
+
+    for (const command of ['dev', 'start', 'preview']) {
+      assert.ok(
+        has(
+          'wsl',
+          (entry) =>
+            entry.browser === browser &&
+            entry.command === command &&
+            entry.expect.code === 'E_NO_DISPLAY' &&
+            (command === 'dev' ? entry.expect.serving : entry.expect.exit === 1)
+        ),
+        `${browser} ${command} with no display`
+      )
+    }
+
+    assert.ok(
+      has(
+        'wsl',
+        (entry) =>
+          entry.browser === browser && entry.headless && entry.expect.ready
+      ),
+      `${browser} headless`
+    )
+
+    for (const display of ['xvfb', 'wslg']) {
+      assert.ok(
+        has(
+          'wsl',
+          (entry) =>
+            entry.browser === browser &&
+            entry.display === display &&
+            !entry.headless &&
+            entry.expect.ready
+        ),
+        `${browser} headed on ${display}`
+      )
+    }
+  }
+})
+
+test('WSL1 ends Chrome with the upgrade command and lets Firefox reach ready', () => {
+  const chrome = CASE_SETS.wsl1.find(
+    (entry) => entry.browser === 'chrome' && entry.headless
+  )
+
+  assert.ok(chrome)
+  assert.equal(chrome.expect.notReady, true)
+  assert.ok(chrome.expect.says?.includes('wsl --set-version'))
+  assert.ok(chrome.expect.says?.some((text) => text.includes('WSL1')))
+
+  assert.ok(
+    has(
+      'wsl1',
+      (entry) =>
+        entry.browser === 'firefox' && entry.headless && entry.expect.ready
+    )
+  )
+
+  assert.ok(
+    has('wsl1', (entry) => entry.expect.code === 'E_BROWSER_BINARY_INVALID')
+  )
+
+  for (const command of ['dev', 'start', 'preview']) {
+    assert.ok(
+      has(
+        'wsl1',
+        (entry) =>
+          entry.command === command && entry.expect.code === 'E_NO_DISPLAY'
+      ),
+      command
+    )
+  }
+})
+
+test('no WSL case lets the session start a Windows browser, and only a pinned path may be named', () => {
+  for (const name of ['wsl-bare', 'wsl', 'wsl1']) {
+    for (const entry of CASE_SETS[name]) {
+      assert.equal(entry.expect.noWindowsBrowser, true, entry.id)
+
+      const pinsWindowsPath = Boolean(entry.pin?.[1].startsWith('/mnt/c'))
+
+      assert.equal(
+        Boolean(entry.expect.noWindowsPath),
+        !pinsWindowsPath,
+        entry.id
+      )
+    }
+  }
+})
+
+test('plain Linux refuses the Chromium family with no display and launches it with one', () => {
+  for (const command of ['dev', 'start', 'preview']) {
+    assert.ok(
+      has(
+        'linux',
+        (entry) =>
+          entry.browser === 'chrome' &&
+          entry.command === command &&
+          entry.expect.code === 'E_NO_DISPLAY' &&
+          (command === 'dev' ? entry.expect.serving : entry.expect.exit === 1)
+      ),
+      command
     )
   }
 
   assert.ok(
-    CASE_SETS.wsl.some(
-      (entry) => entry.command === 'start' && entry.expect.exit === 1
+    has(
+      'linux',
+      (entry) =>
+        entry.display === 'xvfb' && !entry.headless && entry.expect.ready
     )
   )
+})
 
-  for (const place of ['outside', 'dot']) {
+test('the refusal for no display is still printed at --verbosity warn', () => {
+  for (const name of ['wsl', 'linux']) {
+    assert.ok(
+      has(
+        name,
+        (entry) =>
+          entry.args?.join(' ').includes('--verbosity warn') &&
+          entry.expect.code === 'E_NO_DISPLAY' &&
+          entry.expect.says?.length
+      ),
+      name
+    )
+  }
+})
+
+test('a confined Snap is refused before spawn everywhere it cannot read', () => {
+  for (const place of ['outside', 'dot', 'tmp', 'srv']) {
     for (const browser of ['firefox', 'chromium']) {
       assert.ok(
-        CASE_SETS.snap.some(
+        has(
+          'snap',
           (entry) =>
             entry.place === place &&
             entry.browser === browser &&
+            entry.expect.code === 'E_BROWSER_LAUNCH' &&
             entry.expect.notSpawned
         ),
         `a Snap ${browser} in a ${place} folder must be refused before spawn`
       )
     }
   }
+})
 
+test('a Snap launches in home, headless and headed, on a mount and through npx', () => {
+  for (const browser of ['firefox', 'chromium']) {
+    const ready = (
+      /** @type {(entry: import('../launch-host-cases.mjs').Case) => unknown} */ match
+    ) =>
+      has(
+        'snap',
+        (entry) =>
+          entry.browser === browser && entry.expect.ready && match(entry)
+      )
+
+    assert.ok(
+      ready((entry) => !entry.place && entry.headless),
+      browser
+    )
+
+    assert.ok(ready((entry) => entry.display === 'xvfb' && !entry.headless))
+    assert.ok(
+      ready((entry) => entry.launcher === 'npx' && entry.expect.fromPacks),
+      `${browser} through npx`
+    )
+
+    assert.ok(
+      has(
+        'snap-mount-connected',
+        (entry) =>
+          entry.browser === browser &&
+          entry.place === 'mnt' &&
+          entry.expect.ready
+      )
+    )
+
+    assert.ok(
+      has(
+        'snap-mount-disconnected',
+        (entry) => entry.browser === browser && entry.place === 'mnt'
+      )
+    )
+  }
+})
+
+test('a packaged browser and a classic Snap still launch outside home', () => {
   assert.ok(
-    CASE_SETS.snap.some(
+    has(
+      'snap',
       (entry) =>
         entry.place === 'outside' && entry.expect.ready && entry.expect.notFrom
-    ),
-    'a browser that is not a Snap must still launch outside home'
+    )
+  )
+
+  assert.ok(
+    has(
+      'snap',
+      (entry) =>
+        entry.place === 'outside' &&
+        entry.expect.ready &&
+        entry.pin?.[1] === `/snap/bin/${CLASSIC_SNAP}`
+    )
   )
 })
 
-test('no WSL case lets a Windows browser start, and only a pinned path may be named', () => {
-  for (const entry of [...CASE_SETS['wsl-bare'], ...CASE_SETS.wsl]) {
-    assert.equal(entry.expect.noWindowsBrowser, true, entry.id)
-
-    const pinsWindowsPath = Boolean(entry.pin?.[1].startsWith('/mnt/c'))
-
-    assert.equal(
-      Boolean(entry.expect.noWindowsPath),
-      !pinsWindowsPath,
-      entry.id
-    )
-  }
-})
-
-test('a case that expects ready runs headless, since no case has a display', () => {
+test('a case that expects ready has a display or runs headless', () => {
   for (const entry of all) {
-    if (entry.expect.ready) assert.equal(entry.headless, true, entry.id)
+    if (entry.expect.ready) {
+      assert.ok(entry.headless || entry.display, entry.id)
+    }
   }
 })
 
-test('a project lands in home, in a dot folder of home, or outside it', () => {
-  const roots = {home: '/home/dev', outside: '/opt/launch-hosts'}
-  const at = (place) =>
-    projectDir(
-      {id: 'a', command: 'dev', browser: 'x', place, expect: {}},
-      roots
-    )
+test('a project lands in home, in a dot folder of home, or in a named place', () => {
+  const at = (/** @type {string | undefined} */ place) =>
+    projectDir(entryOf({place}), '/home/dev')
 
   assert.equal(at(undefined), path.join('/home/dev', 'launch-hosts', 'a'))
   assert.equal(at('dot'), path.join('/home/dev', '.launch-hosts', 'a'))
-  assert.equal(at('outside'), path.join('/opt/launch-hosts', 'a'))
+
+  for (const place of ['outside', 'tmp', 'srv', 'mnt']) {
+    assert.equal(at(place), path.join(String(PLACES[place]), 'a'))
+  }
+
+  assert.ok(String(PLACES.tmp).startsWith('/tmp/'))
+  assert.ok(String(PLACES.srv).startsWith('/srv/'))
+  assert.ok(String(PLACES.mnt).startsWith('/mnt/'))
 })
 
 test('codes are read from every text, once each', () => {
@@ -136,17 +372,71 @@ test('codes are read from every text, once each', () => {
   )
 })
 
-test('only browsers are read from the Windows process list', () => {
-  const csv = [
-    '"System Idle Process","0","Services","0","8 K"',
-    '"chrome.exe","4312","Console","1","120,000 K"',
-    '"MsEdge.exe","980","Console","1","90,000 K"',
-    '"msedgewebview2.exe","77","Console","1","9,000 K"',
-    '"firefox.exe","51","Console","1","9,000 K"',
-    ''
-  ].join('\r\n')
+test('the Windows process list is read from one row or many', () => {
+  assert.deepEqual(
+    readWindowsProcesses(
+      '{"ProcessId":7,"ParentProcessId":4,"Name":"chrome.exe","CommandLine":null}'
+    ),
+    [{pid: 7, parent: 4, name: 'chrome.exe', command: ''}]
+  )
 
-  assert.deepEqual(windowsBrowserPids(csv), ['4312', '980', '51'])
+  assert.equal(
+    readWindowsProcesses(
+      '[{"ProcessId":7,"ParentProcessId":4,"Name":"a.exe","CommandLine":"a"},{"ProcessId":8,"ParentProcessId":7,"Name":"b.exe","CommandLine":"b"}]'
+    ).length,
+    2
+  )
+})
+
+test('a browser is tied to the session by a WSL parent or by its command line', () => {
+  const byPid = (/** @type {number} */ pid) =>
+    /** @type {import('../launch-host-cases.mjs').WindowsProcess} */ (
+      processes.find((process) => process.pid === pid)
+    )
+
+  assert.equal(sessionTie(byPid(4716), processes), null)
+  assert.match(String(sessionTie(byPid(5000), processes)), /wsl\.exe pid 1200/)
+  assert.match(String(sessionTie(byPid(5001), processes)), /wsl\.exe pid 1200/)
+  assert.match(String(sessionTie(byPid(6000), processes)), /wsl\.localhost/)
+})
+
+test('a new browser the host started itself is reported and fails no case', () => {
+  const before = processes.filter((process) => process.pid < 4000)
+  const found = newWindowsBrowsers(before, processes)
+
+  assert.deepEqual(found.tiedPids, [5000, 5001, 6000])
+  assert.equal(found.stray.length, 1)
+  assert.match(
+    found.stray[0],
+    /msedge\.exe pid 4716, command line \[msedge\.exe --no-startup-window --win-session-start\], parent pid 900, parents \[svchost\.exe pid 900 < System pid 4\]/
+  )
+
+  assert.match(found.tied[0], /tied to the session because it descends from/)
+  assert.deepEqual(newWindowsBrowsers(processes, processes).tied, [])
+  assert.match(
+    describeProcess(processes[6], processes),
+    /parent pid 77777, parents \[none still running\]/
+  )
+})
+
+test('a lockfile that took a package from a registry names it', () => {
+  const lock = (/** @type {string} */ resolved) =>
+    JSON.stringify({
+      packages: {
+        'node_modules/extension': {resolved: 'file:../packs/extension.tgz'},
+        'node_modules/extension-create': {resolved: 'file:../packs/c.tgz'},
+        'node_modules/extension-develop': {resolved},
+        'node_modules/extension-install': {resolved: 'file:../packs/i.tgz'}
+      }
+    })
+
+  assert.deepEqual(fromRegistry(lock('file:../packs/d.tgz')), [])
+  assert.deepEqual(
+    fromRegistry(lock('https://registry.npmjs.org/extension-develop/-/x.tgz')),
+    ['extension-develop']
+  )
+
+  assert.equal(fromRegistry('not json').length, 4)
 })
 
 test('a ready session passes, and one that is not ready says what it read', () => {
@@ -198,10 +488,38 @@ test('a refusal needs its code and, where asked, its exit code', () => {
   )
 })
 
-test('a Windows browser, a Windows path or a spawned Snap fails the case', () => {
+test('a session that was ready, or left a line unsaid, fails the case that forbids it', () => {
+  assert.deepEqual(judge({notReady: true}, seen()), [])
+  assert.equal(judge({notReady: true}, seen({wasReady: true})).length, 1)
+  assert.deepEqual(
+    judge(
+      {says: ['wsl --set-version']},
+      seen({output: 'run wsl --set-version Ubuntu 2'})
+    ),
+    []
+  )
+
   assert.match(
-    judge({noWindowsBrowser: true}, seen({newWindowsBrowsers: ['4312']}))[0],
-    /pid 4312/
+    judge({says: ['wsl --set-version']}, seen({output: 'nothing'}))[0],
+    /wsl --set-version/
+  )
+})
+
+test('a Windows browser of the session, a Windows path or a spawned Snap fails the case', () => {
+  assert.match(
+    judge(
+      {noWindowsBrowser: true},
+      seen({newWindowsBrowsers: ['chrome.exe pid 4312, command line [x]']})
+    )[0],
+    /the session started a Windows browser: chrome\.exe pid 4312/
+  )
+
+  assert.deepEqual(
+    judge(
+      {noWindowsBrowser: true},
+      seen({strayWindowsBrowsers: ['msedge.exe pid 4716']})
+    ),
+    []
   )
 
   assert.match(
@@ -247,13 +565,102 @@ test('a case about a packaged browser fails when the binary is a Snap or absent'
   assert.match(judge(expect, seen())[0], /does not exist/)
 })
 
+test('an npx case fails when npx took a package from a registry or left no lockfile', () => {
+  const expect = {fromPacks: true}
+
+  assert.deepEqual(judge(expect, seen({registryPackages: []})), [])
+  assert.match(
+    judge(expect, seen({registryPackages: ['extension-develop']}))[0],
+    /extension-develop/
+  )
+
+  assert.equal(judge(expect, seen({registryPackages: null})).length, 1)
+})
+
+test('what the host lacks is a miss of its own', () => {
+  assert.deepEqual(judge({}, seen({hostMisses: ['no WSLg display']})), [
+    'no WSLg display'
+  ])
+})
+
+test('a known defect is recorded while it shows and fails once it is gone', () => {
+  const marked = entryOf({knownDefect: 'hangs with no message'})
+
+  assert.equal(verdictOf(entryOf(), []).verdict, 'pass')
+  assert.equal(verdictOf(entryOf(), ['a miss']).verdict, 'FAIL')
+
+  const open = verdictOf(marked, ['a miss'])
+
+  assert.equal(open.verdict, 'known')
+  assert.match(open.notes[0], /Known open defect: hangs with no message/)
+
+  const gone = verdictOf(marked, [])
+
+  assert.equal(gone.verdict, 'FAIL')
+  assert.match(gone.notes[0], /remove its mark/)
+})
+
+test('a case runs the installed CLI, or npx with every tarball named', () => {
+  const run = {cli: '/cli/extension.cjs', packs: ['/p/a.tgz', '/p/b.tgz']}
+
+  assert.deepEqual(launcherOf(entryOf(), run), {
+    file: process.execPath,
+    lead: ['/cli/extension.cjs']
+  })
+
+  assert.deepEqual(launcherOf(entryOf({launcher: 'npx'}), run), {
+    file: 'npx',
+    lead: [
+      '--yes',
+      '--package',
+      '/p/a.tgz',
+      '--package',
+      '/p/b.tgz',
+      'extension'
+    ]
+  })
+})
+
+test('only dev takes a port, and a pin and extra flags follow the browser', () => {
+  assert.deepEqual(
+    commandArgs(
+      entryOf({
+        pin: ['--chromium-binary', '/x'],
+        args: ['--verbosity', 'warn']
+      }),
+      8601
+    ),
+    [
+      'dev',
+      '--browser',
+      'chrome',
+      '--chromium-binary',
+      '/x',
+      '--verbosity',
+      'warn',
+      '--port',
+      '8601'
+    ]
+  )
+
+  assert.deepEqual(commandArgs(entryOf({command: 'preview'}), 8601), [
+    'preview',
+    '--browser',
+    'chrome'
+  ])
+})
+
 test('an unknown set or a missing CLI ends with a usage error', () => {
   const unknown = spawnSync(process.execPath, [script, '--set', 'nope'], {
     encoding: 'utf8'
   })
 
   assert.equal(unknown.status, 2)
-  assert.match(unknown.stderr, /--set got "nope"\. Use wsl-bare, wsl, snap\./)
+  assert.ok(
+    unknown.stderr.includes(
+      `--set got "nope". Use ${Object.keys(CASE_SETS).join(', ')}.`
+    )
+  )
 
   const noCli = spawnSync(
     process.execPath,
@@ -279,44 +686,119 @@ test('the lane runs nightly, on request, and for a change to the browser code', 
   assert.equal(lane.on.push, undefined)
 })
 
-test('both hosts run every set against the CLI built from the checkout', () => {
-  const wsl = runText(job(lane, 'wsl'))
-  const snap = runText(job(lane, 'snap'))
+test('every host tests the tarballs this commit packs, never a release', () => {
+  const build = runText(job(lane, 'build'))
 
-  assert.equal(job(lane, 'wsl')['runs-on'], 'windows-latest')
-  assert.equal(job(lane, 'snap')['runs-on'], 'ubuntu-latest')
+  assert.match(build, /pnpm compile/)
+  assert.match(build, /pack --pack-destination/)
+  assert.match(build, /cp scripts\/launch-host-cases\.mjs/)
 
-  for (const text of [wsl, snap]) {
-    assert.match(text, /pnpm compile/)
-    assert.match(text, /--cli \S*programs\/extension\/bin\/extension\.cjs/)
-    assert.doesNotMatch(text, /npx|npm install extension/)
+  for (const name of HOSTS) {
+    const host = job(lane, name)
+    const text = runText(host)
+
+    assert.deepEqual([host.needs].flat(), ['build'], name)
+    assert.match(text, /gh run download \S+ --repo \S+ -n launch-lane/, name)
+    assert.match(text, /npm install --no-audit --no-fund \S+packs\/\*\.tgz/)
+    assert.match(
+      text,
+      /--cli \S+\/cli\/node_modules\/extension\/bin\/extension\.cjs/
+    )
+
+    assert.doesNotMatch(text, /npm install (-g )?extension|npx extension/, name)
   }
-
-  const wslSets = [...wsl.matchAll(/--set (\S+)/g)].map((match) => match[1])
-
-  // The bare set must run before the step that installs the Linux browsers.
-  assert.deepEqual(wslSets, ['wsl-bare', 'wsl'])
-  assert.ok(wsl.indexOf('--set wsl-bare') < wsl.indexOf('google-chrome-stable'))
-  assert.ok(wsl.indexOf('google-chrome-stable') < wsl.indexOf('--set wsl '))
-  assert.deepEqual(
-    [...snap.matchAll(/--set (\S+)/g)].map((match) => match[1]),
-    ['snap']
-  )
-
-  assert.match(snap, /snap install firefox/)
-  assert.match(snap, /snap install chromium/)
 })
 
-test('a red run of main lands in the issue tracker, one lane per host', () => {
+test('each host runs its sets, and every set runs on some host', () => {
+  const setsOf = (/** @type {string} */ name) =>
+    [...runText(job(lane, name)).matchAll(/--set (\S+)/g)].map(
+      (match) => match[1]
+    )
+
+  assert.deepEqual(setsOf('wsl'), ['wsl-bare', 'wsl'])
+  assert.deepEqual(setsOf('wsl1'), ['wsl1'])
+  assert.deepEqual(setsOf('linux'), ['linux'])
+  assert.deepEqual(setsOf('snap'), [
+    'snap',
+    'snap-mount-connected',
+    'snap-mount-disconnected'
+  ])
+
+  assert.deepEqual(HOSTS.flatMap(setsOf).sort(), Object.keys(CASE_SETS).sort())
+})
+
+test('the WSL jobs run on Windows, one on each WSL version, each tried twice', () => {
+  for (const [name, version] of [
+    ['wsl', 2],
+    ['wsl1', 1]
+  ]) {
+    const host = job(lane, String(name))
+    const setups = host.steps.filter((/** @type {{uses?: string}} */ step) =>
+      step.uses?.startsWith('Vampire/setup-wsl@')
+    )
+
+    assert.equal(host['runs-on'], 'windows-latest')
+    assert.equal(setups.length, 2)
+    assert.equal(setups[0]['continue-on-error'], true)
+    assert.match(setups[1].if, /outcome == 'failure'/)
+
+    for (const setup of setups) {
+      assert.equal(setup.with['wsl-version'], version)
+    }
+
+    // A lane that cannot see a Windows browser proves nothing about one.
+    assert.match(runText(host), /--control-windows-browser/)
+    assert.ok(
+      runText(host).indexOf('--control-windows-browser') <
+        runText(host).indexOf('--set ')
+    )
+  }
+})
+
+test('the bare WSL set runs before any Linux browser is installed', () => {
+  const wsl = runText(job(lane, 'wsl'))
+
+  assert.ok(wsl.indexOf('--set wsl-bare') < wsl.indexOf('google-chrome-stable'))
+  assert.ok(wsl.indexOf('google-chrome-stable') < wsl.indexOf('--set wsl '))
+  assert.match(wsl, /microsoft-edge-stable/)
+  assert.match(wsl, /packages\.mozilla\.org/)
+})
+
+test('the Snap job installs both browsers, packs a classic Snap and moves the plug', () => {
+  const snap = runText(job(lane, 'snap'))
+
+  assert.equal(job(lane, 'snap')['runs-on'], 'ubuntu-latest')
+  assert.match(snap, /snap install firefox/)
+  assert.match(snap, /snap install chromium/)
+  assert.ok(snap.includes(`name: ${CLASSIC_SNAP}`))
+  assert.match(snap, /confinement: classic/)
+  assert.match(snap, /snap install --dangerous --classic/)
+  assert.match(snap, /--set snap --cli \S+ --packs/)
+
+  const connect = snap.indexOf('snap connect firefox:removable-media')
+  const disconnect = snap.indexOf('snap disconnect firefox:removable-media')
+
+  assert.ok(connect !== -1 && disconnect !== -1)
+  assert.ok(connect < snap.indexOf('--set snap-mount-connected'))
+  assert.ok(snap.indexOf('--set snap-mount-connected') < disconnect)
+  assert.ok(disconnect < snap.indexOf('--set snap-mount-disconnected'))
+})
+
+test('a red run of main lands in the issue tracker, one lane per kind of host', () => {
   const report = job(lane, 'report')
   const text = runText(report)
 
-  assert.deepEqual(report.needs, ['wsl', 'snap'])
+  assert.deepEqual([...report.needs].sort(), [...HOSTS].sort())
   assert.equal(report.permissions.issues, 'write')
-  assert.match(text, /report-red-lane\.sh "Launch under WSL"/)
-  assert.match(text, /close-red-lane\.sh "Launch under WSL"/)
-  assert.match(text, /report-red-lane\.sh "Launch with Snap browsers"/)
-  assert.match(text, /close-red-lane\.sh "Launch with Snap browsers"/)
+
+  for (const title of [
+    'Launch under WSL',
+    'Launch on Linux',
+    'Launch with Snap browsers'
+  ]) {
+    assert.ok(text.includes(`report-red-lane.sh "${title}"`), title)
+    assert.ok(text.includes(`close-red-lane.sh "${title}"`), title)
+  }
 })
 
 test('the lane is advisory: CI and the release do not wait for it', () => {
