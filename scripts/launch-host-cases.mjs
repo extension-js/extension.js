@@ -73,6 +73,7 @@ export const PLACES = {
  * @property {boolean} [headless]
  * @property {'xvfb' | 'wslg'} [display] no display unless one is named
  * @property {'npx'} [launcher] run through npx from the packed tarballs
+ * @property {string[]} [needs] files the host must have for the case to count
  * @property {number} [waitSeconds] how long a session may take to show itself
  * @property {string} [knownDefect] an open defect this case records until fixed
  * @property {Expectation} expect
@@ -80,6 +81,8 @@ export const PLACES = {
 
 const wslRefusal = {noWindowsBrowser: true, noWindowsPath: true}
 const WSL_FAMILY = ['chrome', 'edge', 'firefox']
+const LINUX_FAMILY = ['chrome', 'edge']
+const PACKAGED_FIREFOX = ['--gecko-binary', '/usr/bin/firefox']
 const NO_DISPLAY_TEXT = 'this session has no display'
 
 /**
@@ -281,30 +284,71 @@ export const CASE_SETS = {
       expect: {ready: true, serving: true, ...wslRefusal}
     }
   ],
-  // A Linux host with a packaged Chrome and Firefox and no Snap in play.
+  // A Linux host with the branded Chrome and no Chrome for Testing. Outside
+  // WSL the branded Chrome is not taken, and the CLI names the install.
+  'linux-bare': [
+    {
+      id: 'branded-chrome-dev',
+      command: 'dev',
+      browser: 'chrome',
+      headless: true,
+      needs: ['/usr/bin/google-chrome'],
+      expect: {
+        code: 'E_BROWSER_NOT_FOUND',
+        serving: true,
+        says: ['extension install chrome']
+      }
+    },
+    {
+      id: 'branded-chrome-start',
+      command: 'start',
+      browser: 'chrome',
+      headless: true,
+      needs: ['/usr/bin/google-chrome'],
+      expect: {
+        code: 'E_BROWSER_NOT_FOUND',
+        exit: 1,
+        says: ['extension install chrome']
+      }
+    }
+  ],
+  // The same host with Chrome for Testing installed by the CLI, a packaged
+  // Edge and a packaged Firefox, and no Snap in play.
   linux: [
-    ...noDisplayCases('chrome', {}),
+    ...LINUX_FAMILY.flatMap((browser) => noDisplayCases(browser, {})),
     quietRefusalCase('chrome', {}),
     {
       id: 'no-display-dev-firefox',
       command: 'dev',
       browser: 'firefox',
-      pin: ['--gecko-binary', '/usr/bin/firefox'],
+      pin: PACKAGED_FIREFOX,
       expect: {code: 'E_NO_DISPLAY', serving: true, notFrom: '/snap/'}
     },
+    ...LINUX_FAMILY.flatMap(
+      /** @returns {Case[]} */ (browser) => [
+        {
+          id: `headless-${browser}`,
+          command: 'dev',
+          browser,
+          headless: true,
+          expect: {ready: true, serving: true}
+        },
+        {
+          id: `xvfb-${browser}`,
+          command: 'dev',
+          browser,
+          display: 'xvfb',
+          expect: {ready: true, serving: true}
+        }
+      ]
+    ),
     {
-      id: 'headless-chrome',
+      id: 'xvfb-firefox',
       command: 'dev',
-      browser: 'chrome',
-      headless: true,
-      expect: {ready: true, serving: true}
-    },
-    {
-      id: 'xvfb-chrome',
-      command: 'dev',
-      browser: 'chrome',
+      browser: 'firefox',
+      pin: PACKAGED_FIREFOX,
       display: 'xvfb',
-      expect: {ready: true, serving: true}
+      expect: {ready: true, serving: true, notFrom: '/snap/'}
     }
   ],
   // A Linux host with the Snap Firefox and Chromium.
@@ -321,7 +365,7 @@ export const CASE_SETS = {
       id: 'packaged-outside-firefox',
       command: 'dev',
       browser: 'firefox',
-      pin: ['--gecko-binary', '/usr/bin/firefox'],
+      pin: PACKAGED_FIREFOX,
       place: 'outside',
       headless: true,
       expect: {ready: true, serving: true, notFrom: '/snap/'}
@@ -350,10 +394,15 @@ export const CASE_SETS = {
     headless: true
   }),
   // The same with the plug disconnected: the Snap cannot read the project.
+  // The Snap starts, cannot write its profile under /mnt and exits. The CLI
+  // then blames the pinned binary and never names the plug.
   'snap-mount-disconnected': snapRefusals('mnt').map((entry) => ({
     ...entry,
     id: entry.id.replace('snap-mnt', 'snap-mnt-disconnected'),
-    waitSeconds: 60
+    waitSeconds: 30,
+    knownDefect:
+      'with the removable-media plug disconnected the Snap is started, exits, and the CLI says the pinned binary "may not be a browser", with no error code and no word about the plug',
+    expect: {...entry.expect, says: ['removable-media']}
   }))
 }
 
@@ -389,6 +438,7 @@ export function readCodes(texts) {
  * @property {number} parent
  * @property {string} name the image name, such as msedge.exe
  * @property {string} command the command line, empty when Windows hides it
+ * @property {number} started when it was created, in milliseconds, 0 if unknown
  */
 
 // The Windows processes in the JSON that Get-CimInstance Win32_Process gives.
@@ -403,7 +453,8 @@ export function readWindowsProcesses(json) {
     pid: Number(row.ProcessId),
     parent: Number(row.ParentProcessId),
     name: String(row.Name || ''),
-    command: String(row.CommandLine || '')
+    command: String(row.CommandLine || ''),
+    started: Number(/\d+/.exec(String(row.CreationDate || ''))?.[0] || 0)
   }))
 }
 
@@ -420,6 +471,9 @@ function ancestors(process, all) {
     const parent = all.find((other) => other.pid === current.parent)
 
     if (!parent || parent === process || chain.includes(parent)) break
+    // Windows hands the id of a parent that ended to a later process, and
+    // that one is no parent: it started after its supposed child.
+    if (parent.started > current.started && current.started > 0) break
 
     chain.push(parent)
     current = parent
@@ -776,7 +830,7 @@ function windowsProcesses() {
           '-NoProfile',
           '-NonInteractive',
           '-Command',
-          '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress'
+          '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine,CreationDate | ConvertTo-Json -Compress'
         ],
         {
           cwd: '/mnt/c',
@@ -876,6 +930,10 @@ async function runCase(entry, run) {
     delete env.WAYLAND_DISPLAY
   }
 
+  for (const file of entry.needs || []) {
+    if (!fs.existsSync(file)) hostMisses.push(`this host has no ${file}`)
+  }
+
   if (entry.display === 'xvfb') env.DISPLAY = ':99'
   if (entry.headless) env.EXTENSION_HEADLESS = '1'
 
@@ -915,6 +973,7 @@ async function runCase(entry, run) {
   const deadline = Date.now() + (entry.waitSeconds || 180) * 1000
   let files = sessionFiles(dir)
   let wasReady = false
+  let settled = 0
 
   while (Date.now() < deadline && exitCode === null) {
     files = sessionFiles(dir)
@@ -929,6 +988,11 @@ async function runCase(entry, run) {
       (entry.expect.says || []).every((text) => output.includes(text))
 
     if (shown && entry.expect.exit === undefined) break
+
+    // A session that wrote "error" has said all it will, so a case that
+    // waits for something else is read now and not at the deadline.
+    if (files.ready?.status === 'error') settled += 1
+    if (settled > 10) break
 
     await sleep(1000)
   }

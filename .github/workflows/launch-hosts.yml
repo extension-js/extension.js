@@ -234,7 +234,7 @@ jobs:
           node /home/dev/launch-lane/launch-host-cases.mjs --set wsl1 --cli /home/dev/cli/node_modules/extension/bin/extension.cjs
 
   linux:
-    name: Linux with a packaged Chrome and Firefox
+    name: Linux with packaged browsers
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -256,13 +256,30 @@ jobs:
           npm init -y >/dev/null
           npm install --no-audit --no-fund "$HOME"/launch-lane/packs/*.tgz
           node node_modules/extension/bin/extension.cjs --version
-      - name: Install Chrome and Xvfb
+      - name: Install the branded Chrome, Edge and Xvfb
         run: |
           curl -fsSL --retry 5 -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          sudo install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL --retry 5 https://packages.microsoft.com/keys/microsoft.asc | sudo tee /etc/apt/keyrings/microsoft.asc >/dev/null
+          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.asc] https://packages.microsoft.com/repos/edge stable main" | sudo tee /etc/apt/sources.list.d/launch-lane-edge.list >/dev/null
           sudo apt-get -o Acquire::Retries=5 update -qq
-          sudo apt-get -o Acquire::Retries=5 install -y -qq /tmp/chrome.deb xvfb >/dev/null
+          sudo apt-get -o Acquire::Retries=5 install -y -qq /tmp/chrome.deb microsoft-edge-stable xvfb >/dev/null
           google-chrome --version
+          microsoft-edge --version
           ls -la /usr/bin/firefox
+      - name: The branded Chrome alone is not taken
+        run: node "$HOME/launch-lane/launch-host-cases.mjs" --set linux-bare --cli "$HOME/cli/node_modules/extension/bin/extension.cjs"
+      # The download is the one a user is told to run, tried three times.
+      - name: Install Chrome for Testing with the CLI
+        run: |
+          for attempt in 1 2 3; do
+            echo "Attempt $attempt"
+            if node "$HOME/cli/node_modules/extension/bin/extension.cjs" install chrome; then
+              exit 0
+            fi
+            sleep 20
+          done
+          exit 1
       - name: No display, headless and on Xvfb
         run: node "$HOME/launch-lane/launch-host-cases.mjs" --set linux --cli "$HOME/cli/node_modules/extension/bin/extension.cjs"
 
@@ -353,7 +370,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       RED_LANE_REPRO: |
         Dispatch "CI – Launch Hosts" on main. On a WSL or Ubuntu machine, with the CLI installed in a folder:
-        node scripts/launch-host-cases.mjs --set <wsl-bare|wsl|wsl1|linux|snap> --cli <folder>/node_modules/extension/bin/extension.cjs
+        node scripts/launch-host-cases.mjs --set <wsl-bare|wsl|wsl1|linux-bare|linux|snap> --cli <folder>/node_modules/extension/bin/extension.cjs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

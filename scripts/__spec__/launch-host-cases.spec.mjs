@@ -63,34 +63,71 @@ function entryOf(over = {}) {
 }
 
 const processes = [
-  {pid: 4, parent: 0, name: 'System', command: ''},
-  {pid: 900, parent: 4, name: 'svchost.exe', command: 'svchost.exe -k netsvcs'},
-  {pid: 1200, parent: 900, name: 'wsl.exe', command: 'wsl.exe -d Ubuntu'},
+  {pid: 4, parent: 0, name: 'System', command: '', started: 10},
+  {
+    pid: 900,
+    parent: 4,
+    name: 'svchost.exe',
+    command: 'svchost.exe -k netsvcs',
+    started: 20
+  },
+  {
+    pid: 1200,
+    parent: 900,
+    name: 'wsl.exe',
+    command: 'wsl.exe -d Ubuntu',
+    started: 30
+  },
   {
     pid: 4716,
     parent: 900,
     name: 'msedge.exe',
-    command: 'msedge.exe --no-startup-window --win-session-start'
+    command: 'msedge.exe --no-startup-window --win-session-start',
+    started: 40
   },
   {
     pid: 5000,
     parent: 1200,
     name: 'chrome.exe',
-    command: 'chrome.exe --headless=new about:blank'
+    command: 'chrome.exe --headless=new about:blank',
+    started: 50
   },
   {
     pid: 5001,
     parent: 5000,
     name: 'chrome.exe',
-    command: 'chrome.exe --type=renderer'
+    command: 'chrome.exe --type=renderer',
+    started: 51
   },
   {
     pid: 6000,
     parent: 77777,
     name: 'firefox.exe',
-    command: 'firefox.exe -profile \\\\wsl.localhost\\Ubuntu\\home\\dev\\p'
+    command: 'firefox.exe -profile \\\\wsl.localhost\\Ubuntu\\home\\dev\\p',
+    started: 60
   },
-  {pid: 7000, parent: 900, name: 'msedgewebview2.exe', command: 'webview'}
+  {
+    pid: 7000,
+    parent: 900,
+    name: 'msedgewebview2.exe',
+    command: 'webview',
+    started: 70
+  },
+  // Its parent ended, and Windows gave that id to a WSL process started later.
+  {
+    pid: 8000,
+    parent: 8500,
+    name: 'firefox.exe',
+    command: 'firefox.exe --backgroundtask defaultagent',
+    started: 80
+  },
+  {
+    pid: 8500,
+    parent: 900,
+    name: 'wslhost.exe',
+    command: 'wslhost.exe',
+    started: 90
+  }
 ]
 
 test('every case of a set has its own name and expects something', () => {
@@ -220,26 +257,54 @@ test('no WSL case lets the session start a Windows browser, and only a pinned pa
 })
 
 test('plain Linux refuses the Chromium family with no display and launches it with one', () => {
-  for (const command of ['dev', 'start', 'preview']) {
+  for (const browser of ['chrome', 'edge']) {
+    for (const command of ['dev', 'start', 'preview']) {
+      assert.ok(
+        has(
+          'linux',
+          (entry) =>
+            entry.browser === browser &&
+            entry.command === command &&
+            entry.expect.code === 'E_NO_DISPLAY' &&
+            (command === 'dev' ? entry.expect.serving : entry.expect.exit === 1)
+        ),
+        `${browser} ${command}`
+      )
+    }
+  }
+
+  for (const browser of ['chrome', 'edge', 'firefox']) {
     assert.ok(
       has(
         'linux',
         (entry) =>
-          entry.browser === 'chrome' &&
-          entry.command === command &&
-          entry.expect.code === 'E_NO_DISPLAY' &&
-          (command === 'dev' ? entry.expect.serving : entry.expect.exit === 1)
+          entry.browser === browser &&
+          entry.display === 'xvfb' &&
+          !entry.headless &&
+          entry.expect.ready
       ),
-      command
+      `${browser} headed on xvfb`
     )
   }
+})
+
+test('the branded Chrome alone is not taken on plain Linux, and the install is named', () => {
+  for (const entry of CASE_SETS['linux-bare']) {
+    assert.equal(entry.expect.code, 'E_BROWSER_NOT_FOUND', entry.id)
+    assert.deepEqual(entry.needs, ['/usr/bin/google-chrome'], entry.id)
+    assert.ok(entry.expect.says?.includes('extension install chrome'))
+  }
+
+  const linux = runText(job(lane, 'linux'))
 
   assert.ok(
-    has(
-      'linux',
-      (entry) =>
-        entry.display === 'xvfb' && !entry.headless && entry.expect.ready
-    )
+    linux.indexOf('--set linux-bare') <
+      linux.indexOf('extension.cjs" install chrome')
+  )
+
+  assert.ok(
+    linux.indexOf('extension.cjs" install chrome') <
+      linux.indexOf('--set linux ')
   )
 })
 
@@ -311,8 +376,14 @@ test('a Snap launches in home, headless and headed, on a mount and through npx',
     assert.ok(
       has(
         'snap-mount-disconnected',
-        (entry) => entry.browser === browser && entry.place === 'mnt'
-      )
+        (entry) =>
+          entry.browser === browser &&
+          entry.place === 'mnt' &&
+          entry.knownDefect &&
+          entry.expect.code === 'E_BROWSER_LAUNCH' &&
+          entry.expect.says?.includes('removable-media')
+      ),
+      `${browser} on a mount with the plug disconnected is a recorded defect`
     )
   }
 })
@@ -375,9 +446,17 @@ test('codes are read from every text, once each', () => {
 test('the Windows process list is read from one row or many', () => {
   assert.deepEqual(
     readWindowsProcesses(
-      '{"ProcessId":7,"ParentProcessId":4,"Name":"chrome.exe","CommandLine":null}'
+      '{"ProcessId":7,"ParentProcessId":4,"Name":"chrome.exe","CommandLine":null,"CreationDate":"\\/Date(1796472000123)\\/"}'
     ),
-    [{pid: 7, parent: 4, name: 'chrome.exe', command: ''}]
+    [
+      {
+        pid: 7,
+        parent: 4,
+        name: 'chrome.exe',
+        command: '',
+        started: 1796472000123
+      }
+    ]
   )
 
   assert.equal(
@@ -398,6 +477,7 @@ test('a browser is tied to the session by a WSL parent or by its command line', 
   assert.match(String(sessionTie(byPid(5000), processes)), /wsl\.exe pid 1200/)
   assert.match(String(sessionTie(byPid(5001), processes)), /wsl\.exe pid 1200/)
   assert.match(String(sessionTie(byPid(6000), processes)), /wsl\.localhost/)
+  assert.equal(sessionTie(byPid(8000), processes), null)
 })
 
 test('a new browser the host started itself is reported and fails no case', () => {
@@ -405,7 +485,7 @@ test('a new browser the host started itself is reported and fails no case', () =
   const found = newWindowsBrowsers(before, processes)
 
   assert.deepEqual(found.tiedPids, [5000, 5001, 6000])
-  assert.equal(found.stray.length, 1)
+  assert.equal(found.stray.length, 2)
   assert.match(
     found.stray[0],
     /msedge\.exe pid 4716, command line \[msedge\.exe --no-startup-window --win-session-start\], parent pid 900, parents \[svchost\.exe pid 900 < System pid 4\]/
@@ -717,7 +797,7 @@ test('each host runs its sets, and every set runs on some host', () => {
 
   assert.deepEqual(setsOf('wsl'), ['wsl-bare', 'wsl'])
   assert.deepEqual(setsOf('wsl1'), ['wsl1'])
-  assert.deepEqual(setsOf('linux'), ['linux'])
+  assert.deepEqual(setsOf('linux'), ['linux-bare', 'linux'])
   assert.deepEqual(setsOf('snap'), [
     'snap',
     'snap-mount-connected',
