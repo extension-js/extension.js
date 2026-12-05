@@ -6,6 +6,7 @@
 // ╚═════╝ ╚═╝  ╚═╝ ╚═════╝  ╚══╝╚══╝ ╚══════╝╚══════╝╚═╝  ╚═╝╚══════╝
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
+import {execFileSync} from 'node:child_process'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -20,6 +21,8 @@ export interface SnapProbes {
   resolveLinks: (target: string) => string
   // The Snap's own description, where it says how it is confined.
   describeSnap?: (name: string) => string
+  // The table `snap connections <name>` prints, which needs no root.
+  listConnections?: (name: string) => string
 }
 
 export const snapProbes: SnapProbes = {
@@ -27,7 +30,13 @@ export const snapProbes: SnapProbes = {
   home: () => os.homedir(),
   resolveLinks: (target) => (fs.realpathSync.native || fs.realpathSync)(target),
   describeSnap: (name) =>
-    fs.readFileSync(`/snap/${name}/current/meta/snap.yaml`, 'utf8')
+    fs.readFileSync(`/snap/${name}/current/meta/snap.yaml`, 'utf8'),
+  listConnections: (name) =>
+    execFileSync('snap', ['connections', name], {
+      encoding: 'utf8',
+      timeout: 3000,
+      stdio: ['ignore', 'pipe', 'ignore']
+    })
 }
 
 // A classic Snap runs unconfined and reads what any program reads.
@@ -79,9 +88,35 @@ export function snapCanRead(
   return place.inside && !place.firstFolder.startsWith('.')
 }
 
-// Mounts a Snap reads once its removable-media plug is connected, which the
-// session can't tell, so a path there is left to the browser.
+// Mounts a Snap reads only with its removable-media plug connected.
 const MOUNT_ROOTS = ['/mnt', '/media', '/run/media']
+const MOUNT_PLUG = 'removable-media'
+
+export function snapPathIsOnMount(
+  target: string,
+  probes: SnapProbes = snapProbes
+): boolean {
+  return MOUNT_ROOTS.some((root) => placeUnder(root, target, probes).inside)
+}
+
+// Only a plug the table shows with no slot is closed. A table that can't be
+// read, or that has no such plug, leaves the launch to the browser.
+export function snapMountPlugIsOff(
+  name: string,
+  probes: SnapProbes = snapProbes
+): boolean {
+  try {
+    const table = probes.listConnections?.(name) ?? ''
+    const row = table
+      .split('\n')
+      .map((line) => line.trim().split(/\s+/))
+      .find((cells) => cells[1] === `${name}:${MOUNT_PLUG}`)
+
+    return row?.[2] === '-'
+  } catch {
+    return false
+  }
+}
 
 // The Snap sees its own root, not the machine's, so it is shut out of a dot
 // folder of the home folder and of every folder outside it but the mounts.
@@ -93,7 +128,7 @@ export function snapIsShutOutOf(
 
   if (place.inside) return place.firstFolder.startsWith('.')
 
-  return !MOUNT_ROOTS.some((root) => placeUnder(root, target, probes).inside)
+  return !snapPathIsOnMount(target, probes)
 }
 
 const BUNDLED_COMPANION_DIRS = ['extension-js-devtools', 'extension-js-theme']
@@ -109,7 +144,12 @@ export interface SnapConfinement {
   nameOf: (binaryPath: string | null | undefined) => string | null
   canRead: (target: string) => boolean
   isShutOutOf: (target: string) => boolean
+  isOnMount: (target: string) => boolean
+  mountPlugIsOff: (name: string) => boolean
 }
+
+type SnapFit = Pick<SnapConfinement, 'canRead' | 'isShutOutOf'> &
+  Partial<Pick<SnapConfinement, 'isOnMount' | 'mountPlugIsOff'>>
 
 export function snapConfinementWith(
   probes: SnapProbes = snapProbes
@@ -117,7 +157,9 @@ export function snapConfinementWith(
   return {
     nameOf: (binaryPath) => snapNameOf(binaryPath, probes),
     canRead: (target) => snapCanRead(target, probes),
-    isShutOutOf: (target) => snapIsShutOutOf(target, probes)
+    isShutOutOf: (target) => snapIsShutOutOf(target, probes),
+    isOnMount: (target) => snapPathIsOnMount(target, probes),
+    mountPlugIsOff: (name) => snapMountPlugIsOff(name, probes)
   }
 }
 
@@ -191,10 +233,24 @@ export function fitSessionToSnap(input: {
   browser: string
   snapName: string
   session: SnapSessionPaths
-  snap: Pick<SnapConfinement, 'canRead' | 'isShutOutOf'>
+  snap: SnapFit
   provision?: boolean
 }): string[] {
   const {session, snap} = input
+  const onMount = [
+    ...new Set([session.profilePath, ...session.extensionPaths])
+  ].filter((each): each is string => Boolean(each && snap.isOnMount?.(each)))
+
+  // Asked only for a session on a mount, and before anything is copied.
+  if (onMount.length > 0 && snap.mountPlugIsOff?.(input.snapName)) {
+    throw Object.assign(
+      new Error(
+        messages.snapBrowserMountPlugOff(input.browser, input.snapName, onMount)
+      ),
+      {code: CODES.E_BROWSER_LAUNCH}
+    )
+  }
+
   const extensionPaths = stageCompanionsForSnap(
     session,
     snap,
@@ -230,7 +286,7 @@ export function fitChromiumFlagsToSnap(input: {
   browser: string
   snapName: string
   flags: string[]
-  snap: Pick<SnapConfinement, 'canRead' | 'isShutOutOf'>
+  snap: SnapFit
   provision?: boolean
 }): string[] {
   const flagValue = (name: string) =>

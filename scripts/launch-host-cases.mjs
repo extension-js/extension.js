@@ -393,16 +393,16 @@ export const CASE_SETS = {
     place: 'mnt',
     headless: true
   }),
-  // The same with the plug disconnected: the Snap cannot read the project.
-  // The Snap starts, cannot write its profile under /mnt and exits. The CLI
-  // then blames the pinned binary and never names the plug.
+  // The same with the plug disconnected: the Snap cannot read the project,
+  // so the launch is refused before it starts and the message names the plug.
   'snap-mount-disconnected': snapRefusals('mnt').map((entry) => ({
     ...entry,
     id: entry.id.replace('snap-mnt', 'snap-mnt-disconnected'),
     waitSeconds: 30,
-    knownDefect:
-      'with the removable-media plug disconnected the Snap is started, exits, and the CLI says the pinned binary "may not be a browser", with no error code and no word about the plug',
-    expect: {...entry.expect, says: ['removable-media']}
+    expect: {
+      ...entry.expect,
+      says: ['removable-media', 'sudo snap connect']
+    }
   }))
 }
 

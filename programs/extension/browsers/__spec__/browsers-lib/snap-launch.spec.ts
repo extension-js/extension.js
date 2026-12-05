@@ -37,7 +37,9 @@ const snapShutOutOf = (name: string, ...closed: string[]): SnapConfinement => {
   return {
     nameOf: () => name,
     canRead: (target) => !isShutOutOf(target),
-    isShutOutOf
+    isShutOutOf,
+    isOnMount: () => false,
+    mountPlugIsOff: () => false
   }
 }
 

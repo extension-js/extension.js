@@ -379,11 +379,12 @@ test('a Snap launches in home, headless and headed, on a mount and through npx',
         (entry) =>
           entry.browser === browser &&
           entry.place === 'mnt' &&
-          entry.knownDefect &&
+          !entry.knownDefect &&
           entry.expect.code === 'E_BROWSER_LAUNCH' &&
-          entry.expect.says?.includes('removable-media')
+          entry.expect.says?.includes('removable-media') &&
+          entry.expect.says?.includes('sudo snap connect')
       ),
-      `${browser} on a mount with the plug disconnected is a recorded defect`
+      `${browser} on a mount with the plug disconnected is refused by name`
     )
   }
 })

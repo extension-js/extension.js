@@ -315,7 +315,9 @@ function fakeMachine(over: Partial<LaunchMachine> = {}): LaunchMachine {
 const NOT_A_SNAP: SnapConfinement = {
   nameOf: () => null,
   canRead: () => true,
-  isShutOutOf: () => false
+  isShutOutOf: () => false,
+  isOnMount: () => false,
+  mountPlugIsOff: () => false
 }
 
 // A temp root no installed browser lives under, with every variable that
