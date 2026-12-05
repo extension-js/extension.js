@@ -615,7 +615,7 @@ export function readXWindows(tree) {
 // The visible Windows windows in the JSON the window script prints.
 /**
  * @param {string} json
- * @returns {{windows: ScreenWindow[], capture: {file: string, colors: number} | null}}
+ * @returns {{windows: ScreenWindow[], capture: {file: string, colors: number, how?: string} | null}}
  */
 export function readWindowsWindows(json) {
   const read = JSON.parse(json)
@@ -630,7 +630,11 @@ export function readWindowsWindows(json) {
       height: Number(row.height) || 0
     })),
     capture: read.capture
-      ? {file: String(read.capture.file), colors: Number(read.capture.colors)}
+      ? {
+          file: String(read.capture.file),
+          colors: Number(read.capture.colors),
+          ...(read.capture.how ? {how: String(read.capture.how)} : {})
+        }
       : null
   }
 }
@@ -711,7 +715,7 @@ export function fromRegistry(lockText) {
  * @property {string[]} hostMisses what the host lacks for the case to mean anything
  * @property {string[] | null} [browserWindows] the browser windows on the display, null when it could not be listed
  * @property {string[]} [otherWindows] every other window the display listed
- * @property {{file: string, colors: number} | null} [capture] the picture of the window, and how many colors it holds
+ * @property {{file: string, colors: number, how?: string} | null} [capture] the picture of the window, and how many colors it holds
  */
 
 // Every way a reading falls short of what the case expects, in words.
@@ -1067,6 +1071,7 @@ public static class LaneWindows {
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
   public static List<LaneWindow> All() {
     var found = new List<LaneWindow>();
@@ -1081,6 +1086,11 @@ public static class LaneWindows {
     }, IntPtr.Zero);
     return found;
   }
+  static int Colors(Bitmap bitmap) {
+    var colors = new HashSet<int>();
+    for (int y = 0; y < bitmap.Height; y += 8) for (int x = 0; x < bitmap.Width; x += 8) colors.Add(bitmap.GetPixel(x, y).ToArgb());
+    return colors.Count;
+  }
   public static int Capture(long handle, int w, int h, string file) {
     using (var bitmap = new Bitmap(w, h)) {
       using (var g = Graphics.FromImage(bitmap)) {
@@ -1090,9 +1100,17 @@ public static class LaneWindows {
         if (!ok) return -1;
       }
       bitmap.Save(file, System.Drawing.Imaging.ImageFormat.Png);
-      var colors = new HashSet<int>();
-      for (int y = 0; y < h; y += 8) for (int x = 0; x < w; x += 8) colors.Add(bitmap.GetPixel(x, y).ToArgb());
-      return colors.Count;
+      return Colors(bitmap);
+    }
+  }
+  public static int CaptureScreen(long handle, string file) {
+    SetForegroundWindow(new IntPtr(handle));
+    System.Threading.Thread.Sleep(700);
+    RECT r; GetWindowRect(new IntPtr(handle), out r);
+    using (var bitmap = new Bitmap(r.R - r.L, r.B - r.T)) {
+      using (var g = Graphics.FromImage(bitmap)) g.CopyFromScreen(r.L, r.T, 0, 0, bitmap.Size);
+      bitmap.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+      return Colors(bitmap);
     }
   }
 }
@@ -1105,7 +1123,14 @@ if ($Capture) {
   $target = $windows | Where-Object { $_.owner -eq $Owner -and $_.title -match $Title -and $_.width -ge 200 -and $_.height -ge 200 } | Select-Object -First 1
   if ($target) {
     $colors = [LaneWindows]::Capture([long]$target.handle, $target.width, $target.height, $Capture)
-    $result.capture = @{ file = $Capture; colors = $colors }
+    $how = 'window'
+    if ($colors -lt 16) {
+      try {
+        $onScreen = [LaneWindows]::CaptureScreen([long]$target.handle, $Capture)
+        if ($onScreen -gt $colors) { $colors = $onScreen; $how = 'screen' }
+      } catch { $how = "window, the screen could not be read: $($_.Exception.Message)" }
+    }
+    $result.capture = @{ file = $Capture; colors = $colors; how = $how }
   }
 }
 $result | ConvertTo-Json -Depth 4 -Compress
@@ -1232,7 +1257,7 @@ function captureX(display, window, file) {
  */
 async function readBrowserWindow(entry, wslgDisplay, captures) {
   const file = path.join(captures, `${entry.id}.png`)
-  /** @type {{browserWindows: string[] | null, otherWindows: string[], capture: {file: string, colors: number} | null}} */
+  /** @type {{browserWindows: string[] | null, otherWindows: string[], capture: {file: string, colors: number, how?: string} | null}} */
   const read = {browserWindows: null, otherWindows: [], capture: null}
   // A window is mapped before its first paint, so a flat picture is read again.
   const drew = () => (read.capture?.colors || 0) >= CAPTURE_MIN_COLORS
@@ -1679,7 +1704,7 @@ async function main() {
 
     if (seen.capture) {
       console.log(
-        `  window: ${(seen.browserWindows || [])[0]}, capture ${path.basename(seen.capture.file)} holds ${seen.capture.colors} colors`
+        `  window: ${(seen.browserWindows || [])[0]}, capture ${path.basename(seen.capture.file)} holds ${seen.capture.colors} colors${seen.capture.how ? ` (read from the ${seen.capture.how})` : ''}`
       )
     }
 
