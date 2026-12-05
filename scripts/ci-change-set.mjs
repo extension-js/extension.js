@@ -21,6 +21,7 @@ export const INERT_SCRIPTS = [
   'scripts/deps-canary-overrides.mjs',
   'scripts/generate-release-notes.mjs',
   'scripts/gh-retry.sh',
+  'scripts/launch-host-cases.mjs',
   'scripts/lib/workflow-yaml.mjs',
   'scripts/move-changelog.mjs',
   'scripts/nightly-dev-smoke.mjs',

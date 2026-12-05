@@ -1,0 +1,395 @@
+name: CI – Launch Hosts
+
+# Launch rules that only a real host can prove: a session inside WSL, a browser
+# confined by Snap, a Linux session with and without a display. Advisory:
+# neither CI nor a release waits for it, since it leans on the Snap store and
+# on browser packages from three vendors.
+on:
+  schedule:
+    - cron: '30 4 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'programs/extension/browsers/**'
+      - 'scripts/launch-host-cases.mjs'
+      - '.github/workflows/launch-hosts.yml'
+
+permissions:
+  contents: read
+
+# A new push to a pull request supersedes its run, a run of main always reports.
+concurrency:
+  group: launch-hosts-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Every host installs the tarballs this commit packs, the way a user gets
+  # the CLI, so no host builds and all of them test the same bytes.
+  build:
+    name: Pack the CLI
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: '22'
+      - name: Compile
+        run: pnpm compile
+      - name: Pack the four packages and the cases
+        run: |
+          mkdir -p launch-lane/packs
+          for program in create develop install extension; do
+            pnpm --dir "programs/$program" pack --pack-destination "$PWD/launch-lane/packs"
+          done
+          cp scripts/launch-host-cases.mjs launch-lane/
+          ls -la launch-lane launch-lane/packs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launch-lane
+          path: launch-lane
+          retention-days: 3
+
+  wsl:
+    name: WSL2
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # Downloads the packed CLI of this run
+      actions: read
+    steps:
+      - name: Fetch the packed CLI
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download $env:GITHUB_RUN_ID --repo $env:GITHUB_REPOSITORY -n launch-lane -D C:\launch-lane
+
+      # The distribution download fails now and then, so it gets a second try.
+      - name: Set up the distribution
+        id: distribution
+        continue-on-error: true
+        uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 2
+          use-cache: 'false'
+      - name: Set up the distribution, second try
+        if: steps.distribution.outcome == 'failure'
+        uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 2
+          use-cache: 'false'
+
+      - name: Install the base tools and a regular user
+        shell: wsl-bash -u root {0}
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get -o Acquire::Retries=5 update -qq
+          apt-get -o Acquire::Retries=5 install -y -qq curl ca-certificates procps xvfb >/dev/null
+          id dev >/dev/null 2>&1 || useradd -m -s /bin/bash dev
+          NODE_TGZ=$(curl -fsSL --retry 5 https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep 'linux-x64.tar.gz' | awk '{print $2}')
+          curl -fsSL --retry 5 "https://nodejs.org/dist/latest-v22.x/$NODE_TGZ" | tar -xz -C /usr/local --strip-components=1
+          node --version
+          cp -r /mnt/c/launch-lane /home/dev/launch-lane
+          chown -R dev /home/dev/launch-lane
+
+      - name: Install the packed CLI
+        shell: wsl-bash -u dev {0}
+        run: |
+          set -euo pipefail
+          export PATH=/usr/local/bin:$PATH
+          mkdir -p /home/dev/cli
+          cd /home/dev/cli
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund /home/dev/launch-lane/packs/*.tgz
+          node node_modules/extension/bin/extension.cjs --version
+
+      # The cases below fail when the session starts a Windows browser, so the
+      # lane first shows that it would see one.
+      - name: A Windows browser started from the distribution is seen
+        shell: wsl-bash -u dev {0}
+        run: |
+          set -euo pipefail
+          export PATH=/usr/local/bin:$PATH
+          node /home/dev/launch-lane/launch-host-cases.mjs --control-windows-browser
+
+      - name: No Linux browser in the distribution
+        shell: wsl-bash -u dev {0}
+        run: |
+          set -euo pipefail
+          export PATH=/usr/local/bin:$PATH
+          node /home/dev/launch-lane/launch-host-cases.mjs --set wsl-bare --cli /home/dev/cli/node_modules/extension/bin/extension.cjs
+
+      - name: Install a Linux Chrome, Edge and Firefox
+        shell: wsl-bash -u root {0}
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          curl -fsSL --retry 5 -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          apt-get -o Acquire::Retries=5 install -y -qq /tmp/chrome.deb >/dev/null
+          install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL --retry 5 https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc
+          echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" > /etc/apt/sources.list.d/mozilla.list
+          printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' > /etc/apt/preferences.d/mozilla
+          curl -fsSL --retry 5 https://packages.microsoft.com/keys/microsoft.asc -o /etc/apt/keyrings/microsoft.asc
+          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.asc] https://packages.microsoft.com/repos/edge stable main" > /etc/apt/sources.list.d/microsoft-edge.list
+          apt-get -o Acquire::Retries=5 update -qq
+          apt-get -o Acquire::Retries=5 install -y -qq firefox microsoft-edge-stable >/dev/null
+          google-chrome --version
+          microsoft-edge --version
+          firefox --version
+
+      - name: Linux browsers with no display, headless, on Xvfb and on WSLg
+        shell: wsl-bash -u dev {0}
+        run: |
+          set -euo pipefail
+          export PATH=/usr/local/bin:$PATH
+          echo "WSLg: DISPLAY=[${DISPLAY-unset}] WAYLAND_DISPLAY=[${WAYLAND_DISPLAY-unset}] $(ls -d /mnt/wslg 2>&1)"
+          node /home/dev/launch-lane/launch-host-cases.mjs --set wsl --cli /home/dev/cli/node_modules/extension/bin/extension.cjs
+
+  wsl1:
+    name: WSL1
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # Downloads the packed CLI of this run
+      actions: read
+    steps:
+      - name: Fetch the packed CLI
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download $env:GITHUB_RUN_ID --repo $env:GITHUB_REPOSITORY -n launch-lane -D C:\launch-lane
+
+      - name: Set up the distribution
+        id: distribution
+        continue-on-error: true
+        uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 1
+          use-cache: 'false'
+      - name: Set up the distribution, second try
+        if: steps.distribution.outcome == 'failure'
+        uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 1
+          use-cache: 'false'
+
+      - name: Install the base tools, a regular user, Chrome and Firefox
+        shell: wsl-bash -u root {0}
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get -o Acquire::Retries=5 update -qq
+          apt-get -o Acquire::Retries=5 install -y -qq curl ca-certificates procps >/dev/null
+          id dev >/dev/null 2>&1 || useradd -m -s /bin/bash dev
+          NODE_TGZ=$(curl -fsSL --retry 5 https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep 'linux-x64.tar.gz' | awk '{print $2}')
+          curl -fsSL --retry 5 "https://nodejs.org/dist/latest-v22.x/$NODE_TGZ" | tar -xz -C /usr/local --strip-components=1
+          node --version
+          uname -r
+          curl -fsSL --retry 5 -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          apt-get -o Acquire::Retries=5 install -y -qq /tmp/chrome.deb >/dev/null
+          install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL --retry 5 https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc
+          echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" > /etc/apt/sources.list.d/mozilla.list
+          printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' > /etc/apt/preferences.d/mozilla
+          apt-get -o Acquire::Retries=5 update -qq
+          apt-get -o Acquire::Retries=5 install -y -qq firefox >/dev/null
+          cp -r /mnt/c/launch-lane /home/dev/launch-lane
+          chown -R dev /home/dev/launch-lane
+
+      - name: Install the packed CLI
+        shell: wsl-bash -u dev {0}
+        run: |
+          set -euo pipefail
+          export PATH=/usr/local/bin:$PATH
+          mkdir -p /home/dev/cli
+          cd /home/dev/cli
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund /home/dev/launch-lane/packs/*.tgz
+          node node_modules/extension/bin/extension.cjs --version
+
+      - name: A Windows browser started from the distribution is seen
+        shell: wsl-bash -u dev {0}
+        run: |
+          set -euo pipefail
+          export PATH=/usr/local/bin:$PATH
+          node /home/dev/launch-lane/launch-host-cases.mjs --control-windows-browser
+
+      - name: Refusals, no display, and what each browser does headless
+        shell: wsl-bash -u dev {0}
+        run: |
+          set -euo pipefail
+          export PATH=/usr/local/bin:$PATH
+          node /home/dev/launch-lane/launch-host-cases.mjs --set wsl1 --cli /home/dev/cli/node_modules/extension/bin/extension.cjs
+
+  linux:
+    name: Linux with packaged browsers
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Downloads the packed CLI of this run
+      actions: read
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Fetch and install the packed CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n launch-lane -D "$HOME/launch-lane"
+          mkdir -p "$HOME/cli"
+          cd "$HOME/cli"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund "$HOME"/launch-lane/packs/*.tgz
+          node node_modules/extension/bin/extension.cjs --version
+      - name: Install the branded Chrome, Edge and Xvfb
+        run: |
+          curl -fsSL --retry 5 -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          sudo install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL --retry 5 https://packages.microsoft.com/keys/microsoft.asc | sudo tee /etc/apt/keyrings/microsoft.asc >/dev/null
+          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.asc] https://packages.microsoft.com/repos/edge stable main" | sudo tee /etc/apt/sources.list.d/launch-lane-edge.list >/dev/null
+          sudo apt-get -o Acquire::Retries=5 update -qq
+          sudo apt-get -o Acquire::Retries=5 install -y -qq /tmp/chrome.deb microsoft-edge-stable xvfb >/dev/null
+          google-chrome --version
+          microsoft-edge --version
+          ls -la /usr/bin/firefox
+      - name: The branded Chrome alone is not taken
+        run: node "$HOME/launch-lane/launch-host-cases.mjs" --set linux-bare --cli "$HOME/cli/node_modules/extension/bin/extension.cjs"
+      # The download is the one a user is told to run, tried three times.
+      - name: Install Chrome for Testing with the CLI
+        run: |
+          for attempt in 1 2 3; do
+            echo "Attempt $attempt"
+            if node "$HOME/cli/node_modules/extension/bin/extension.cjs" install chrome; then
+              exit 0
+            fi
+            sleep 20
+          done
+          exit 1
+      - name: No display, headless and on Xvfb
+        run: node "$HOME/launch-lane/launch-host-cases.mjs" --set linux --cli "$HOME/cli/node_modules/extension/bin/extension.cjs"
+
+  snap:
+    name: Snap browsers
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # Downloads the packed CLI of this run
+      actions: read
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Fetch and install the packed CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n launch-lane -D "$HOME/launch-lane"
+          mkdir -p "$HOME/cli"
+          cd "$HOME/cli"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund "$HOME"/launch-lane/packs/*.tgz
+          node node_modules/extension/bin/extension.cjs --version
+      - name: Install the Snap browsers and Xvfb
+        run: |
+          sudo snap install firefox
+          sudo snap install chromium
+          snap list firefox chromium
+          sudo apt-get -o Acquire::Retries=5 update -qq
+          sudo apt-get -o Acquire::Retries=5 install -y -qq xvfb >/dev/null
+          ls -la /usr/bin/firefox
+          for place in /opt /srv /mnt; do
+            sudo mkdir -p "$place/launch-hosts"
+            sudo chown "$USER" "$place/launch-hosts"
+          done
+      # No browser ships as a classic Snap, so the lane packs one: the packaged
+      # Firefox behind a Snap that runs unconfined.
+      - name: Pack and install a classic Snap around the packaged Firefox
+        run: |
+          mkdir -p classic/meta classic/bin
+          printf '%s\n' \
+            'name: launch-lane-firefox' \
+            "version: '1'" \
+            'summary: The packaged Firefox under classic confinement' \
+            'description: A local Snap the launch lane installs to test a classic Snap.' \
+            'confinement: classic' \
+            'base: core22' \
+            'apps:' \
+            '  launch-lane-firefox:' \
+            '    command: bin/firefox' > classic/meta/snap.yaml
+          printf '#!/bin/sh\nexec /usr/bin/firefox "$@"\n' > classic/bin/firefox
+          chmod +x classic/bin/firefox
+          snap pack classic
+          sudo snap install --dangerous --classic ./launch-lane-firefox_1_*.snap
+          grep confinement /snap/launch-lane-firefox/current/meta/snap.yaml
+          /snap/bin/launch-lane-firefox --version
+      - name: Snap browsers in home, in the folders they cannot read, and through npx
+        run: node "$HOME/launch-lane/launch-host-cases.mjs" --set snap --cli "$HOME/cli/node_modules/extension/bin/extension.cjs" --packs "$HOME/launch-lane/packs"
+      - name: A project on a mount, with the removable-media plug connected
+        run: |
+          sudo snap connect firefox:removable-media
+          sudo snap connect chromium:removable-media
+          snap connections firefox | grep removable-media
+          snap connections chromium | grep removable-media
+          node "$HOME/launch-lane/launch-host-cases.mjs" --set snap-mount-connected --cli "$HOME/cli/node_modules/extension/bin/extension.cjs"
+      - name: The same project with the plug disconnected
+        run: |
+          sudo snap disconnect firefox:removable-media
+          sudo snap disconnect chromium:removable-media
+          snap connections firefox | grep removable-media || true
+          snap connections chromium | grep removable-media || true
+          node "$HOME/launch-lane/launch-host-cases.mjs" --set snap-mount-disconnected --cli "$HOME/cli/node_modules/extension/bin/extension.cjs"
+
+  # A run of main puts a red host in the issue tracker and closes it when green.
+  report:
+    needs: [wsl, wsl1, linux, snap]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # report-red-lane.sh opens or comments on the red lane issue
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RED_LANE_REPRO: |
+        Dispatch "CI – Launch Hosts" on main. On a WSL or Ubuntu machine, with the CLI installed in a folder:
+        node scripts/launch-host-cases.mjs --set <wsl-bare|wsl|wsl1|linux-bare|linux|snap> --cli <folder>/node_modules/extension/bin/extension.cjs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Report a red WSL lane
+        if: needs.wsl.result == 'failure' || needs.wsl1.result == 'failure'
+        run: bash scripts/report-red-lane.sh "Launch under WSL"
+      - name: Close the red WSL lane
+        if: needs.wsl.result == 'success' && needs.wsl1.result == 'success'
+        run: bash scripts/close-red-lane.sh "Launch under WSL"
+      - name: Report a red Linux lane
+        if: needs.linux.result == 'failure'
+        run: bash scripts/report-red-lane.sh "Launch on Linux"
+      - name: Close the red Linux lane
+        if: needs.linux.result == 'success'
+        run: bash scripts/close-red-lane.sh "Launch on Linux"
+      - name: Report a red Snap lane
+        if: needs.snap.result == 'failure'
+        run: bash scripts/report-red-lane.sh "Launch with Snap browsers"
+      - name: Close the red Snap lane
+        if: needs.snap.result == 'success'
+        run: bash scripts/close-red-lane.sh "Launch with Snap browsers"
