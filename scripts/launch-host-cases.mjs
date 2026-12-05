@@ -34,6 +34,31 @@ const SNAP_CHROMIUM = ['--chromium-binary', '/snap/bin/chromium']
 // A local Snap the lane packs itself: classic confinement around the
 // packaged Firefox, since no browser ships as a classic Snap.
 export const CLASSIC_SNAP = 'launch-lane-firefox'
+// A window counts as the browser's when its title names a browser or the
+// welcome page, and as on screen when it is at least this wide and tall.
+const BROWSER_TITLE =
+  /chrome|chromium|edge|firefox|mozilla|extension\.js|welcome/i
+const WINDOW_MIN = 200
+// A capture of a drawn window holds many colors, a blank one holds one.
+const CAPTURE_MIN_COLORS = 16
+// WSLg shows each Linux window through this Windows program.
+const WSLG_OWNER = 'msrdc'
+const XVFB_DISPLAY = ':99'
+// What the Snap store is asked for, to find a browser under classic
+// confinement: the lane packs its own only while the store has none.
+const STORE_TERMS = [
+  'browser',
+  'web browser',
+  'firefox',
+  'chromium',
+  'chrome',
+  'brave',
+  'opera',
+  'vivaldi',
+  'edge'
+]
+const BROWSER_SNAP_NAME =
+  /(^|-)(firefox|chromium|chrome|brave|opera|vivaldi|edge|msedge|librewolf|waterfox|floorp|falkon|epiphany|midori|palemoon|icecat|thorium|zen|browser)(-|$)/
 
 // Where a case keeps its project. A confined Snap reads `home` alone, and
 // `mnt` once its removable-media plug is connected.
@@ -60,6 +85,7 @@ export const PLACES = {
  * @property {string} [notSpawned] no process whose command holds this text
  * @property {string} [notFrom] the binary must not resolve under this folder
  * @property {boolean} [fromPacks] npx installed every package from its tarball
+ * @property {boolean} [window] a browser window is on the display, and its capture is not blank
  */
 
 /**
@@ -245,14 +271,14 @@ export const CASE_SETS = {
           command: 'dev',
           browser,
           display: 'xvfb',
-          expect: {ready: true, serving: true, ...wslRefusal}
+          expect: {ready: true, serving: true, window: true, ...wslRefusal}
         },
         {
           id: `wslg-${browser}`,
           command: 'dev',
           browser,
           display: 'wslg',
-          expect: {ready: true, serving: true, ...wslRefusal}
+          expect: {ready: true, serving: true, window: true, ...wslRefusal}
         }
       ]
     )
@@ -260,22 +286,22 @@ export const CASE_SETS = {
   // WSL1 with a Linux Chrome and Firefox installed. Chromium traps at startup
   // there, which is not ours to fix, so the case holds the CLI to naming it.
   wsl1: [
-    pinnedExeCase('chrome'),
-    pinnedExeCase('firefox'),
-    ...noDisplayCases('chrome', wslRefusal),
-    ...noDisplayCases('firefox', wslRefusal),
-    {
-      id: 'wsl1-headless-chrome',
-      command: 'dev',
-      browser: 'chrome',
-      headless: true,
-      waitSeconds: 90,
-      expect: {
-        notReady: true,
-        says: ["can't run under WSL1", 'wsl --set-version'],
-        ...wslRefusal
-      }
-    },
+    ...WSL_FAMILY.map(pinnedExeCase),
+    ...WSL_FAMILY.flatMap((browser) => noDisplayCases(browser, wslRefusal)),
+    ...LINUX_FAMILY.map(
+      /** @returns {Case} */ (browser) => ({
+        id: `wsl1-headless-${browser}`,
+        command: 'dev',
+        browser,
+        headless: true,
+        waitSeconds: 90,
+        expect: {
+          notReady: true,
+          says: ["can't run under WSL1", 'wsl --set-version'],
+          ...wslRefusal
+        }
+      })
+    ),
     {
       id: 'wsl1-headless-firefox',
       command: 'dev',
@@ -338,7 +364,7 @@ export const CASE_SETS = {
           command: 'dev',
           browser,
           display: 'xvfb',
-          expect: {ready: true, serving: true}
+          expect: {ready: true, serving: true, window: true}
         }
       ]
     ),
@@ -348,13 +374,16 @@ export const CASE_SETS = {
       browser: 'firefox',
       pin: PACKAGED_FIREFOX,
       display: 'xvfb',
-      expect: {ready: true, serving: true, notFrom: '/snap/'}
+      expect: {ready: true, serving: true, window: true, notFrom: '/snap/'}
     }
   ],
   // A Linux host with the Snap Firefox and Chromium.
   snap: [
     ...snapReady('snap-home', {headless: true}),
-    ...snapReady('snap-home-xvfb', {display: 'xvfb'}),
+    ...snapReady('snap-home-xvfb', {
+      display: 'xvfb',
+      expect: {ready: true, serving: true, window: true}
+    }),
     ...snapRefusals('outside'),
     ...snapRefusals('dot'),
     ...snapRefusals('tmp'),
@@ -546,6 +575,106 @@ export function newWindowsBrowsers(before, after) {
   return {tied, stray, tiedPids}
 }
 
+/**
+ * @typedef {object} ScreenWindow
+ * @property {string} id the window id on its display
+ * @property {string} title
+ * @property {string} owner the program that owns it, where the display says
+ * @property {number} width
+ * @property {number} height
+ */
+
+// The windows in the tree `xwininfo -root -tree` prints.
+/**
+ * @param {string} tree
+ * @returns {ScreenWindow[]}
+ */
+export function readXWindows(tree) {
+  /** @type {ScreenWindow[]} */
+  const found = []
+
+  for (const line of tree.split('\n')) {
+    const match = /^\s+(0x[0-9a-f]+) "(.*)": \((.*?)\)\s+(\d+)x(\d+)[+-]/.exec(
+      line
+    )
+
+    if (!match) continue
+
+    found.push({
+      id: match[1],
+      title: match[2],
+      owner: match[3].replace(/"/g, ''),
+      width: Number(match[4]),
+      height: Number(match[5])
+    })
+  }
+
+  return found
+}
+
+// The visible Windows windows in the JSON the window script prints.
+/**
+ * @param {string} json
+ * @returns {{windows: ScreenWindow[], capture: {file: string, colors: number} | null}}
+ */
+export function readWindowsWindows(json) {
+  const read = JSON.parse(json)
+  const rows = Array.isArray(read.windows) ? read.windows : []
+
+  return {
+    windows: rows.map((/** @type {any} */ row) => ({
+      id: String(row.handle),
+      title: String(row.title || ''),
+      owner: String(row.owner || ''),
+      width: Number(row.width) || 0,
+      height: Number(row.height) || 0
+    })),
+    capture: read.capture
+      ? {file: String(read.capture.file), colors: Number(read.capture.colors)}
+      : null
+  }
+}
+
+// The windows that are a browser on screen: titled like one, and of a size
+// a person would see. On Windows only the ones WSLg itself shows count.
+/**
+ * @param {ScreenWindow[]} windows
+ * @param {string} [owner]
+ */
+export function browserWindows(windows, owner) {
+  return windows.filter(
+    (each) =>
+      BROWSER_TITLE.test(each.title) &&
+      each.width >= WINDOW_MIN &&
+      each.height >= WINDOW_MIN &&
+      (!owner || each.owner.toLowerCase() === owner)
+  )
+}
+
+/** @param {ScreenWindow} each */
+function describeWindow(each) {
+  return `"${each.title}" ${each.width}x${each.height} of ${each.owner || 'an unnamed program'}`
+}
+
+/**
+ * @typedef {object} StoreSnap
+ * @property {string} name
+ * @property {string} title
+ * @property {string} summary
+ */
+
+// The classic Snaps of a store answer that are a web browser by their name.
+/**
+ * @param {StoreSnap[]} snaps
+ */
+export function classicBrowserSnaps(snaps) {
+  return snaps.filter(
+    (each) =>
+      BROWSER_SNAP_NAME.test(each.name.toLowerCase()) ||
+      /\bbrowser\b/i.test(each.title)
+  )
+}
+
 // The CLI packages a lockfile took from a registry and not from a tarball,
 // or every package when the lockfile cannot be read.
 /** @param {string} lockText */
@@ -580,6 +709,9 @@ export function fromRegistry(lockText) {
  * @property {string | undefined} binaryPath the pinned binary, resolved
  * @property {string[] | null} registryPackages null when npx left no lockfile
  * @property {string[]} hostMisses what the host lacks for the case to mean anything
+ * @property {string[] | null} [browserWindows] the browser windows on the display, null when it could not be listed
+ * @property {string[]} [otherWindows] every other window the display listed
+ * @property {{file: string, colors: number} | null} [capture] the picture of the window, and how many colors it holds
  */
 
 // Every way a reading falls short of what the case expects, in words.
@@ -662,6 +794,22 @@ export function judge(expect, seen) {
     } else if (seen.binaryPath.includes(expect.notFrom)) {
       misses.push(
         `the pinned binary resolves to ${seen.binaryPath}, under ${expect.notFrom}`
+      )
+    }
+  }
+
+  if (expect.window) {
+    if (!seen.browserWindows) {
+      misses.push('the windows of the display could not be listed')
+    } else if (seen.browserWindows.length === 0) {
+      misses.push(
+        `no browser window is on the display (it shows: ${(seen.otherWindows || []).slice(0, 12).join(', ') || 'no window'})`
+      )
+    } else if (!seen.capture) {
+      misses.push('the browser window could not be captured')
+    } else if (seen.capture.colors < CAPTURE_MIN_COLORS) {
+      misses.push(
+        `the capture of the browser window holds ${seen.capture.colors} colors, so nothing was drawn`
       )
     }
   }
@@ -898,9 +1046,254 @@ function npxRegistryPackages(home) {
   return null
 }
 
+// Lists the visible Windows windows and, asked to, saves a picture of the one
+// WSLg shows for the browser. PrintWindow reads the window, not the screen.
+const WINDOW_SCRIPT = `param([string]$Capture = '', [string]$Owner = '', [string]$Title = '.')
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Runtime.InteropServices;
+public class LaneWindow { public long Handle; public string Title; public string Class; public uint Pid; public int W; public int H; }
+public static class LaneWindows {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+  public static List<LaneWindow> All() {
+    var found = new List<LaneWindow>();
+    EnumWindows(delegate(IntPtr h, IntPtr l) {
+      if (!IsWindowVisible(h)) return true;
+      var title = new StringBuilder(512); GetWindowText(h, title, 512);
+      var cls = new StringBuilder(256); GetClassName(h, cls, 256);
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      RECT r; GetWindowRect(h, out r);
+      found.Add(new LaneWindow { Handle = h.ToInt64(), Title = title.ToString(), Class = cls.ToString(), Pid = pid, W = r.R - r.L, H = r.B - r.T });
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  public static int Capture(long handle, int w, int h, string file) {
+    using (var bitmap = new Bitmap(w, h)) {
+      using (var g = Graphics.FromImage(bitmap)) {
+        IntPtr dc = g.GetHdc();
+        bool ok = PrintWindow(new IntPtr(handle), dc, 2);
+        g.ReleaseHdc(dc);
+        if (!ok) return -1;
+      }
+      bitmap.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+      var colors = new HashSet<int>();
+      for (int y = 0; y < h; y += 8) for (int x = 0; x < w; x += 8) colors.Add(bitmap.GetPixel(x, y).ToArgb());
+      return colors.Count;
+    }
+  }
+}
+'@
+$names = @{}
+Get-Process | ForEach-Object { $names[[string]$_.Id] = $_.ProcessName }
+$windows = @([LaneWindows]::All() | ForEach-Object { [pscustomobject]@{ handle = [string]$_.Handle; title = $_.Title; class = $_.Class; pid = $_.Pid; owner = [string]$names[[string]$_.Pid]; width = $_.W; height = $_.H } })
+$result = @{ windows = $windows; capture = $null }
+if ($Capture) {
+  $target = $windows | Where-Object { $_.owner -eq $Owner -and $_.title -match $Title -and $_.width -ge 200 -and $_.height -ge 200 } | Select-Object -First 1
+  if ($target) {
+    $colors = [LaneWindows]::Capture([long]$target.handle, $target.width, $target.height, $Capture)
+    $result.capture = @{ file = $Capture; colors = $colors }
+  }
+}
+$result | ConvertTo-Json -Depth 4 -Compress
+`
+
+// The windows WSLg shows on the Windows side, with a picture of the browser's
+// when a file is named. Null when Windows could not be asked.
+/** @param {string} [captureFile] a Linux path under /mnt/c */
+function windowsWindows(captureFile) {
+  if (!fs.existsSync(POWERSHELL)) return null
+
+  try {
+    const script = '/mnt/c/launch-lane/lane-windows.ps1'
+
+    fs.mkdirSync(path.dirname(script), {recursive: true})
+    fs.writeFileSync(script, WINDOW_SCRIPT)
+
+    const windowsPath = (/** @type {string} */ file) =>
+      execFileSync('wslpath', ['-w', file], {encoding: 'utf8'}).trim()
+    const args = [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      windowsPath(script)
+    ]
+
+    if (captureFile) {
+      fs.mkdirSync(path.dirname(captureFile), {recursive: true})
+      args.push(
+        '-Capture',
+        `${windowsPath(path.dirname(captureFile))}\\${path.basename(captureFile)}`,
+        '-Owner',
+        WSLG_OWNER,
+        '-Title',
+        BROWSER_TITLE.source
+      )
+    }
+
+    return readWindowsWindows(
+      execFileSync(POWERSHELL, args, {
+        cwd: '/mnt/c',
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
+        timeout: 60_000,
+        stdio: ['ignore', 'pipe', 'ignore']
+      })
+    )
+  } catch {
+    return null
+  }
+}
+
+// The windows of an X display, mapped ones only. Null when it has no answer.
+/** @param {string} display */
+function xWindows(display) {
+  const env = {...process.env, DISPLAY: display}
+
+  try {
+    return readXWindows(
+      execFileSync('xwininfo', ['-root', '-tree'], {
+        env,
+        encoding: 'utf8',
+        timeout: 15_000,
+        stdio: ['ignore', 'pipe', 'ignore']
+      })
+    ).filter((each) => {
+      try {
+        return execFileSync('xwininfo', ['-id', each.id, '-stats'], {
+          env,
+          encoding: 'utf8',
+          timeout: 15_000,
+          stdio: ['ignore', 'pipe', 'ignore']
+        }).includes('IsViewable')
+      } catch {
+        return false
+      }
+    })
+  } catch {
+    return null
+  }
+}
+
+// A picture of one window of an X display, or of all of it, and its colors.
+/**
+ * @param {string} display
+ * @param {string} window an id, or "root"
+ * @param {string} file
+ */
+function captureX(display, window, file) {
+  const env = {...process.env, DISPLAY: display}
+
+  try {
+    fs.mkdirSync(path.dirname(file), {recursive: true})
+    execFileSync('import', ['-window', window, file], {
+      env,
+      timeout: 30_000,
+      stdio: 'ignore'
+    })
+
+    return {
+      file,
+      colors: Number(
+        execFileSync('identify', ['-format', '%k', file], {
+          encoding: 'utf8',
+          timeout: 30_000
+        })
+      )
+    }
+  } catch {
+    return null
+  }
+}
+
+// The browser window of a display case, looked for until it shows, and a
+// picture of it. Xvfb holds this session alone, so its whole display is the
+// window. WSLg is read on the Windows side, where a person would see it, and
+// through its X display when Windows shows no such window.
 /**
  * @param {Case} entry
- * @param {{cli: string, packs: string[], port: number, home: string}} run
+ * @param {string | undefined} wslgDisplay
+ * @param {string} captures the folder pictures are saved in
+ */
+async function readBrowserWindow(entry, wslgDisplay, captures) {
+  const file = path.join(captures, `${entry.id}.png`)
+  /** @type {{browserWindows: string[] | null, otherWindows: string[], capture: {file: string, colors: number} | null}} */
+  const read = {browserWindows: null, otherWindows: [], capture: null}
+
+  for (let waited = 0; waited < 10; waited++) {
+    if (entry.display === 'xvfb') {
+      const all = xWindows(XVFB_DISPLAY)
+
+      if (all) {
+        const browsers = browserWindows(all)
+
+        read.browserWindows = browsers.map(describeWindow)
+        read.otherWindows = all.map(describeWindow)
+
+        if (browsers.length > 0) {
+          read.capture = captureX(XVFB_DISPLAY, 'root', file)
+
+          return read
+        }
+      }
+    } else {
+      const onWindows = windowsWindows(file)
+      const onX = wslgDisplay ? xWindows(wslgDisplay) : null
+
+      if (onWindows || onX) {
+        const shown = browserWindows(onWindows?.windows || [], WSLG_OWNER)
+        const drawn = browserWindows(onX || [])
+
+        read.otherWindows = [
+          ...(onWindows?.windows || []).map(
+            (each) => `Windows: ${describeWindow(each)}`
+          ),
+          ...(onX || []).map((each) => `X: ${describeWindow(each)}`)
+        ]
+
+        read.browserWindows = [
+          ...shown.map((each) => `Windows: ${describeWindow(each)}`),
+          ...drawn.map((each) => `X: ${describeWindow(each)}`)
+        ]
+
+        if (shown.length > 0 && onWindows?.capture) {
+          read.capture = onWindows.capture
+
+          return read
+        }
+
+        if (drawn.length > 0 && wslgDisplay) {
+          read.capture = captureX(wslgDisplay, drawn[0].id, file)
+
+          if (read.capture) return read
+        }
+      }
+    }
+
+    await sleep(3000)
+  }
+
+  return read
+}
+
+/**
+ * @param {Case} entry
+ * @param {{cli: string, packs: string[], port: number, home: string, captures: string}} run
  */
 async function runCase(entry, run) {
   const dir = projectDir(entry, run.home)
@@ -934,7 +1327,9 @@ async function runCase(entry, run) {
     if (!fs.existsSync(file)) hostMisses.push(`this host has no ${file}`)
   }
 
-  if (entry.display === 'xvfb') env.DISPLAY = ':99'
+  const wslgDisplay = entry.display === 'wslg' ? env.DISPLAY : undefined
+
+  if (entry.display === 'xvfb') env.DISPLAY = XVFB_DISPLAY
   if (entry.headless) env.EXTENSION_HEADLESS = '1'
 
   const {file, lead} = launcherOf(entry, run)
@@ -1003,6 +1398,10 @@ async function runCase(entry, run) {
   files = sessionFiles(dir)
   wasReady ||= files.ready?.status === 'ready'
 
+  const onScreen =
+    entry.expect.window && wasReady && exitCode === null
+      ? await readBrowserWindow(entry, wslgDisplay, run.captures)
+      : null
   const after = windowsProcesses()
   const windows = before && after ? newWindowsBrowsers(before, after) : null
   /** @type {Seen} */
@@ -1019,7 +1418,10 @@ async function runCase(entry, run) {
     binaryPath: undefined,
     registryPackages:
       entry.launcher === 'npx' ? npxRegistryPackages(run.home) : null,
-    hostMisses
+    hostMisses,
+    browserWindows: onScreen ? onScreen.browserWindows : null,
+    otherWindows: onScreen ? onScreen.otherWindows : [],
+    capture: onScreen ? onScreen.capture : null
   }
 
   if (entry.pin) {
@@ -1121,11 +1523,74 @@ async function controlWindowsBrowser() {
   process.exit(0)
 }
 
+// The lane packs its own classic Snap because the store has no browser
+// under classic confinement. This asks the store on every run, prints what it
+// answered, and fails the day one exists, so the lane moves to the real one.
+async function searchClassicBrowserSnaps() {
+  /** @type {Map<string, StoreSnap>} */
+  const classic = new Map()
+
+  for (const term of STORE_TERMS) {
+    const url = `https://api.snapcraft.io/v2/snaps/find?q=${encodeURIComponent(term)}&confinement=classic&fields=title,summary`
+
+    try {
+      const answer = await fetch(url, {
+        headers: {'Snap-Device-Series': '16'},
+        signal: AbortSignal.timeout(20_000)
+      })
+      const body = /** @type {{results?: any[]}} */ (await answer.json())
+      const results = body.results
+
+      if (!Array.isArray(results)) throw new Error(`HTTP ${answer.status}`)
+
+      console.log(
+        `store: "${term}" under classic confinement: ${results.length} Snaps`
+      )
+
+      for (const each of results) {
+        classic.set(each.name, {
+          name: String(each.name),
+          title: String(each.snap?.title || ''),
+          summary: String(each.snap?.summary || '')
+        })
+      }
+    } catch (error) {
+      console.log(
+        `::warning title=Snap store not read::"${term}" could not be searched (${error instanceof Error ? error.message : error}), so this run does not show that no classic Snap browser exists.`
+      )
+    }
+  }
+
+  for (const each of classic.values()) {
+    console.log(`  classic: ${each.name} | ${each.title} | ${each.summary}`)
+  }
+
+  const browsers = classicBrowserSnaps([...classic.values()])
+
+  if (browsers.length > 0) {
+    console.log(
+      `FAIL the store has a browser under classic confinement: ${browsers.map((each) => each.name).join(', ')}. Test the classic case with it and drop the local ${CLASSIC_SNAP}.`
+    )
+
+    process.exit(1)
+  }
+
+  console.log(
+    `pass none of the ${classic.size} classic Snaps the store named is a web browser, so the local ${CLASSIC_SNAP} stands in.`
+  )
+
+  process.exit(0)
+}
+
 async function main() {
   const flag = (/** @type {string} */ name) => {
     const at = process.argv.indexOf(name)
 
     return at === -1 ? undefined : process.argv[at + 1]
+  }
+
+  if (process.argv.includes('--classic-snap-search')) {
+    await searchClassicBrowserSnaps()
   }
 
   if (process.argv.includes('--control-windows-browser')) {
@@ -1168,13 +1633,16 @@ async function main() {
     usage('--packs must name the folder of the four packed tarballs.')
   }
 
+  const captures = path.resolve(
+    flag('--captures') || path.join(os.tmpdir(), 'launch-lane-captures')
+  )
   /** @type {import('node:child_process').ChildProcess | undefined} */
   let xvfb
 
   if (cases.some((entry) => entry.display === 'xvfb')) {
     xvfb = spawn(
       'Xvfb',
-      [':99', '-screen', '0', '1280x800x24', '-nolisten', 'tcp'],
+      [XVFB_DISPLAY, '-screen', '0', '1280x800x24', '-nolisten', 'tcp'],
       {stdio: 'ignore'}
     )
 
@@ -1195,7 +1663,8 @@ async function main() {
       cli,
       packs,
       port,
-      home: os.homedir()
+      home: os.homedir(),
+      captures
     })
     const seconds = Math.round((Date.now() - started) / 1000)
     const {verdict, notes} = verdictOf(entry, misses)
@@ -1207,6 +1676,12 @@ async function main() {
     rows.push(
       `| ${entry.id} | ${verdict} | ${seconds} s | ${notes.join('. ')} |`
     )
+
+    if (seen.capture) {
+      console.log(
+        `  window: ${(seen.browserWindows || [])[0]}, capture ${path.basename(seen.capture.file)} holds ${seen.capture.colors} colors`
+      )
+    }
 
     for (const text of seen.strayWindowsBrowsers) {
       console.log(`  note: Windows started a browser of its own: ${text}`)

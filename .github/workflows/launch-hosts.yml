@@ -8,6 +8,17 @@ on:
   schedule:
     - cron: '30 4 * * *'
   workflow_dispatch:
+    inputs:
+      # Runs no host. A stand-in job fails or passes on purpose, and the report
+      # job files and closes an issue under a test title of its own.
+      prove-report:
+        description: 'Prove the report job: red opens a test issue, green closes it'
+        type: choice
+        default: 'off'
+        options:
+          - 'off'
+          - red
+          - green
   pull_request:
     paths:
       - 'programs/extension/browsers/**'
@@ -27,6 +38,7 @@ jobs:
   # the CLI, so no host builds and all of them test the same bytes.
   build:
     name: Pack the CLI
+    if: ${{ inputs.prove-report != 'red' && inputs.prove-report != 'green' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -91,7 +103,7 @@ jobs:
           set -euo pipefail
           export DEBIAN_FRONTEND=noninteractive
           apt-get -o Acquire::Retries=5 update -qq
-          apt-get -o Acquire::Retries=5 install -y -qq curl ca-certificates procps xvfb >/dev/null
+          apt-get -o Acquire::Retries=5 install -y -qq curl ca-certificates procps xvfb x11-utils imagemagick >/dev/null
           id dev >/dev/null 2>&1 || useradd -m -s /bin/bash dev
           NODE_TGZ=$(curl -fsSL --retry 5 https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep 'linux-x64.tar.gz' | awk '{print $2}')
           curl -fsSL --retry 5 "https://nodejs.org/dist/latest-v22.x/$NODE_TGZ" | tar -xz -C /usr/local --strip-components=1
@@ -151,7 +163,17 @@ jobs:
           set -euo pipefail
           export PATH=/usr/local/bin:$PATH
           echo "WSLg: DISPLAY=[${DISPLAY-unset}] WAYLAND_DISPLAY=[${WAYLAND_DISPLAY-unset}] $(ls -d /mnt/wslg 2>&1)"
-          node /home/dev/launch-lane/launch-host-cases.mjs --set wsl --cli /home/dev/cli/node_modules/extension/bin/extension.cjs
+          node /home/dev/launch-lane/launch-host-cases.mjs --set wsl --cli /home/dev/cli/node_modules/extension/bin/extension.cjs --captures /mnt/c/launch-lane/captures
+      # One picture per window the lane found: Xvfb's display, and the window
+      # WSLg put on the Windows side.
+      - name: Keep the pictures of the browser windows
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launch-lane-windows-wsl2
+          path: C:\launch-lane\captures
+          if-no-files-found: warn
+          retention-days: 7
 
   wsl1:
     name: WSL1
@@ -185,7 +207,7 @@ jobs:
           wsl-version: 1
           use-cache: 'false'
 
-      - name: Install the base tools, a regular user, Chrome and Firefox
+      - name: Install the base tools, a regular user, Chrome, Edge and Firefox
         shell: wsl-bash -u root {0}
         run: |
           set -euo pipefail
@@ -203,8 +225,10 @@ jobs:
           curl -fsSL --retry 5 https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc
           echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" > /etc/apt/sources.list.d/mozilla.list
           printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' > /etc/apt/preferences.d/mozilla
+          curl -fsSL --retry 5 https://packages.microsoft.com/keys/microsoft.asc -o /etc/apt/keyrings/microsoft.asc
+          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.asc] https://packages.microsoft.com/repos/edge stable main" > /etc/apt/sources.list.d/microsoft-edge.list
           apt-get -o Acquire::Retries=5 update -qq
-          apt-get -o Acquire::Retries=5 install -y -qq firefox >/dev/null
+          apt-get -o Acquire::Retries=5 install -y -qq firefox microsoft-edge-stable >/dev/null
           cp -r /mnt/c/launch-lane /home/dev/launch-lane
           chown -R dev /home/dev/launch-lane
 
@@ -263,7 +287,7 @@ jobs:
           curl -fsSL --retry 5 https://packages.microsoft.com/keys/microsoft.asc | sudo tee /etc/apt/keyrings/microsoft.asc >/dev/null
           echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.asc] https://packages.microsoft.com/repos/edge stable main" | sudo tee /etc/apt/sources.list.d/launch-lane-edge.list >/dev/null
           sudo apt-get -o Acquire::Retries=5 update -qq
-          sudo apt-get -o Acquire::Retries=5 install -y -qq /tmp/chrome.deb microsoft-edge-stable xvfb >/dev/null
+          sudo apt-get -o Acquire::Retries=5 install -y -qq /tmp/chrome.deb microsoft-edge-stable xvfb x11-utils imagemagick >/dev/null
           google-chrome --version
           microsoft-edge --version
           ls -la /usr/bin/firefox
@@ -281,7 +305,15 @@ jobs:
           done
           exit 1
       - name: No display, headless and on Xvfb
-        run: node "$HOME/launch-lane/launch-host-cases.mjs" --set linux --cli "$HOME/cli/node_modules/extension/bin/extension.cjs"
+        run: node "$HOME/launch-lane/launch-host-cases.mjs" --set linux --cli "$HOME/cli/node_modules/extension/bin/extension.cjs" --captures "$HOME/launch-lane/captures"
+      - name: Keep the pictures of the browser windows
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launch-lane-windows-linux
+          path: ~/launch-lane/captures
+          if-no-files-found: warn
+          retention-days: 7
 
   snap:
     name: Snap browsers
@@ -312,14 +344,18 @@ jobs:
           sudo snap install chromium
           snap list firefox chromium
           sudo apt-get -o Acquire::Retries=5 update -qq
-          sudo apt-get -o Acquire::Retries=5 install -y -qq xvfb >/dev/null
+          sudo apt-get -o Acquire::Retries=5 install -y -qq xvfb x11-utils imagemagick >/dev/null
           ls -la /usr/bin/firefox
           for place in /opt /srv /mnt; do
             sudo mkdir -p "$place/launch-hosts"
             sudo chown "$USER" "$place/launch-hosts"
           done
-      # No browser ships as a classic Snap, so the lane packs one: the packaged
-      # Firefox behind a Snap that runs unconfined.
+      # No browser ships as a classic Snap. The store is asked on every run,
+      # and the step fails the day it names one.
+      - name: Ask the store for a browser under classic confinement
+        run: node "$HOME/launch-lane/launch-host-cases.mjs" --classic-snap-search
+      # Until then the lane packs one: the packaged Firefox behind a Snap that
+      # runs unconfined.
       - name: Pack and install a classic Snap around the packaged Firefox
         run: |
           mkdir -p classic/meta classic/bin
@@ -340,7 +376,15 @@ jobs:
           grep confinement /snap/launch-lane-firefox/current/meta/snap.yaml
           /snap/bin/launch-lane-firefox --version
       - name: Snap browsers in home, in the folders they cannot read, and through npx
-        run: node "$HOME/launch-lane/launch-host-cases.mjs" --set snap --cli "$HOME/cli/node_modules/extension/bin/extension.cjs" --packs "$HOME/launch-lane/packs"
+        run: node "$HOME/launch-lane/launch-host-cases.mjs" --set snap --cli "$HOME/cli/node_modules/extension/bin/extension.cjs" --packs "$HOME/launch-lane/packs" --captures "$HOME/launch-lane/captures"
+      - name: Keep the pictures of the browser windows
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launch-lane-windows-snap
+          path: ~/launch-lane/captures
+          if-no-files-found: warn
+          retention-days: 7
       - name: A project on a mount, with the removable-media plug connected
         run: |
           sudo snap connect firefox:removable-media
@@ -356,10 +400,24 @@ jobs:
           snap connections chromium | grep removable-media || true
           node "$HOME/launch-lane/launch-host-cases.mjs" --set snap-mount-disconnected --cli "$HOME/cli/node_modules/extension/bin/extension.cjs"
 
+  # Stands in for a host when the report job itself is under test.
+  prove:
+    name: Report test
+    if: ${{ inputs.prove-report == 'red' || inputs.prove-report == 'green' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fail or pass on purpose
+        env:
+          VERDICT: ${{ inputs.prove-report }}
+        run: |
+          echo "This job is $VERDICT on purpose, no host ran."
+          test "$VERDICT" = green
+
   # A run of main puts a red host in the issue tracker and closes it when green.
   report:
-    needs: [wsl, wsl1, linux, snap]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    needs: [wsl, wsl1, linux, snap, prove]
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.prove.result == 'failure' || needs.prove.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -375,6 +433,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The same scripts under a title no real lane uses, from any branch.
+      - name: Report the red test lane
+        if: needs.prove.result == 'failure'
+        env:
+          RED_LANE_TITLE: 'Launch lane report test, not a failure'
+          RED_LANE_ANY_REF: '1'
+        run: bash scripts/report-red-lane.sh "Launch lane report test"
+      - name: Close the red test lane
+        if: needs.prove.result == 'success'
+        env:
+          RED_LANE_TITLE: 'Launch lane report test, not a failure'
+          RED_LANE_ANY_REF: '1'
+        run: bash scripts/close-red-lane.sh "Launch lane report test"
       - name: Report a red WSL lane
         if: needs.wsl.result == 'failure' || needs.wsl1.result == 'failure'
         run: bash scripts/report-red-lane.sh "Launch under WSL"

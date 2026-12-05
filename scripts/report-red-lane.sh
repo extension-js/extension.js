@@ -9,7 +9,8 @@ LANE="${1:?lane name required}"
 
 # A dispatch on a branch runs the same lanes, and its result says nothing
 # about main. Only a run of main may open, comment on or close the issue.
-if [[ "${GITHUB_REF:-}" != "refs/heads/main" ]]; then
+# A lane that tests this script itself says so, under a title of its own.
+if [[ "${GITHUB_REF:-}" != "refs/heads/main" && "${RED_LANE_ANY_REF:-}" != "1" ]]; then
   echo "Not a run of main (${GITHUB_REF:-no ref}), the red lane issue is left alone"
   exit 0
 fi
