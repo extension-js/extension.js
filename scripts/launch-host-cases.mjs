@@ -1234,6 +1234,8 @@ async function readBrowserWindow(entry, wslgDisplay, captures) {
   const file = path.join(captures, `${entry.id}.png`)
   /** @type {{browserWindows: string[] | null, otherWindows: string[], capture: {file: string, colors: number} | null}} */
   const read = {browserWindows: null, otherWindows: [], capture: null}
+  // A window is mapped before its first paint, so a flat picture is read again.
+  const drew = () => (read.capture?.colors || 0) >= CAPTURE_MIN_COLORS
 
   for (let waited = 0; waited < 10; waited++) {
     if (entry.display === 'xvfb') {
@@ -1248,7 +1250,7 @@ async function readBrowserWindow(entry, wslgDisplay, captures) {
         if (browsers.length > 0) {
           read.capture = captureX(XVFB_DISPLAY, 'root', file)
 
-          return read
+          if (drew()) return read
         }
       }
     } else {
@@ -1274,13 +1276,11 @@ async function readBrowserWindow(entry, wslgDisplay, captures) {
         if (shown.length > 0 && onWindows?.capture) {
           read.capture = onWindows.capture
 
-          return read
-        }
-
-        if (drawn.length > 0 && wslgDisplay) {
+          if (drew()) return read
+        } else if (drawn.length > 0 && wslgDisplay) {
           read.capture = captureX(wslgDisplay, drawn[0].id, file)
 
-          if (read.capture) return read
+          if (drew()) return read
         }
       }
     }
