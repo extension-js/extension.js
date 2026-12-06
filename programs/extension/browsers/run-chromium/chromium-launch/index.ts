@@ -55,10 +55,7 @@ import {
   planManifestV2Launch
 } from '../../browsers-lib/manifest-refusal'
 import * as messages from '../../browsers-lib/messages'
-import {
-  isRefusedOfficialChrome,
-  looksOfficialChromeBinaryPath
-} from '../../browsers-lib/official-chrome'
+import {isRefusedOfficialChrome} from '../../browsers-lib/official-chrome'
 import * as binariesResolver from '../../browsers-lib/output-binaries-resolver'
 import {
   envPinnedBinary,
@@ -281,25 +278,18 @@ function hostsNoDevRuntime(extensionOutputPath: string): boolean {
   }
 }
 
-// A browser that ignores --load-extension gets its companions over CDP, which
-// only a dev session does, and a fork takes no theme there.
+// A fork that ignores --load-extension gets its companions over CDP, and
+// takes no theme there.
 function companionsTheBrowserLoads(launch: {
   browser: string
-  binaryPath: string
   extensionPaths: string[]
-  devSession: boolean
 }): string[] {
   const project = launch.extensionPaths[launch.extensionPaths.length - 1]
   const companions = launch.extensionPaths.slice(0, -1)
-  const overCdpOnly = loadsExtensionsOverCdpOnly(launch.browser)
 
-  if (!overCdpOnly && !looksOfficialChromeBinaryPath(launch.binaryPath)) {
-    return companions
-  }
-
-  return launch.devSession
-    ? companionPathsForCdpLoad(companions, project, {keepTheme: !overCdpOnly})
-    : []
+  return loadsExtensionsOverCdpOnly(launch.browser)
+    ? companionPathsForCdpLoad(companions, project)
+    : companions
 }
 
 export class ChromiumLaunchPlugin {
@@ -1428,9 +1418,7 @@ export class ChromiumLaunchPlugin {
           String(browser),
           companionsTheBrowserLoads({
             browser: String(browser),
-            binaryPath: String(browserBinaryLocation || ''),
-            extensionPaths: extensionsToLoad,
-            devSession: enableCdp
+            extensionPaths: extensionsToLoad
           })
         )
       },

@@ -16,6 +16,7 @@ const removeEarlierCopiesSpy = vi.fn(
   async (_options?: {devOutput?: boolean}): Promise<string[]> => []
 )
 const ensureLoadedSpy = vi.fn()
+const loadCompanionsSpy = vi.fn()
 const connectSpy = vi.fn(async () => {})
 const openStartingUrlSpy = vi.fn(
   async (_url: string, _options?: {beforeNavigate?: () => void}) => 'navigated'
@@ -35,6 +36,7 @@ vi.mock('../../run-chromium/cdp/cdp-extension-controller', () => {
     verifyGuestLoaded = verifyGuestLoadedSpy
     removeEarlierCopies = removeEarlierCopiesSpy
     ensureLoaded = ensureLoadedSpy
+    loadCompanions = loadCompanionsSpy
     getInfoBestEffort = vi.fn(async () => null)
     openTab = vi.fn(async () => {})
     openStartingUrl = openStartingUrlSpy
@@ -160,6 +162,7 @@ describe('verifyGuestLoadAfterLaunch (run-only load evidence)', () => {
     verifyGuestLoadedSpy.mockReset()
     removeEarlierCopiesSpy.mockClear()
     ensureLoadedSpy.mockReset()
+    loadCompanionsSpy.mockReset()
     connectSpy.mockClear()
     openStartingUrlSpy.mockClear()
     evaluateInBackgroundSpy.mockReset()
@@ -203,6 +206,58 @@ describe('verifyGuestLoadAfterLaunch (run-only load evidence)', () => {
     )
 
     expect(removed).toBeLessThan(openStartingUrlSpy.mock.invocationCallOrder[0])
+  })
+
+  // Branded Chrome and Yandex ignore --load-extension, companions included.
+  it('loads the companions over the wire before the first page', async () => {
+    const {root, outPath, readyPath} = makeStartSession()
+    const helper = path.join(root, 'helper')
+    const broken = path.join(root, 'broken')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    fs.writeFileSync(
+      readyPath,
+      JSON.stringify({
+        ...readReady(readyPath),
+        managedExtensions: [{path: helper}, {path: broken}]
+      })
+    )
+
+    verifyGuestLoadedSpy.mockResolvedValue({status: 'loaded', extensionId: 'x'})
+    loadCompanionsSpy.mockResolvedValue([
+      {path: helper, outcome: {status: 'loaded', extensionId: 'h'}},
+      {path: broken, outcome: {status: 'refused', reason: 'no manifest'}}
+    ])
+
+    await verifyGuestLoadAfterLaunch(
+      {options: {mode: 'production', output: {path: outPath}}},
+      {
+        browser: 'yandex',
+        startingUrl: 'https://example.com'
+      } as ChromiumPluginRuntime,
+      [`--load-extension=${[helper, broken, outPath].join(',')}`],
+      undefined
+    )
+
+    expect(loadCompanionsSpy).toHaveBeenCalledExactlyOnceWith([helper, broken])
+    expect(loadCompanionsSpy.mock.invocationCallOrder[0]).toBeLessThan(
+      openStartingUrlSpy.mock.invocationCallOrder[0]
+    )
+
+    expect(readReady(readyPath).managedExtensions).toEqual([{path: helper}])
+
+    const warned = warn.mock.calls.flat().join('\n')
+    expect(warned).toContain(broken)
+    expect(warned).not.toContain(helper)
+    warn.mockRestore()
+  })
+
+  it('leaves the companions to a browser that reads the launch flag', async () => {
+    const {outPath} = makeStartSession()
+    verifyGuestLoadedSpy.mockResolvedValue({status: 'loaded', extensionId: 'x'})
+
+    await runCheck(outPath, {browser: 'chrome'})
+
+    expect(loadCompanionsSpy).not.toHaveBeenCalled()
   })
 
   it('reads a refused manifest off the start contract with the cdp port', async () => {

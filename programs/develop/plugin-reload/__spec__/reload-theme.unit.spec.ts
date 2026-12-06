@@ -5,6 +5,11 @@ import type {Compilation} from '@rspack/core'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {quietBroker} from '../../__spec__/helpers/quiet-broker'
 import type {ReloadInstruction} from '../classify-reload'
+import {
+  dispatchRestartReload,
+  fullReloadsDeliveredTo,
+  noteManifestPath
+} from '../reload-dispatch'
 import {createReloadSession} from '../reload-session'
 import type {LoadThemeAgain} from '../reload-theme'
 
@@ -120,5 +125,113 @@ describe('a saved theme edit', () => {
 
     expect(load).not.toHaveBeenCalled()
     expect(broker.broadcastReload).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the theme line after a failed build recovers', () => {
+  // The list then also holds what the build wrote, under output names.
+  it('names the saved files and no output file', async () => {
+    const project = path.join(output, 'project')
+    fs.mkdirSync(path.join(project, 'images'), {recursive: true})
+    fs.writeFileSync(path.join(project, 'images', 'ntp.png'), '')
+    fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(THEME))
+
+    const session = createReloadSession({
+      browser: 'chrome',
+      loadThemeAgain: async () => ({status: 'loaded'})
+    })
+    session.connect(quietBroker())
+
+    await session.deliver(
+      {
+        type: 'full',
+        changedAssets: ['images/ntp.png', 'theme/images/images/ntp.png']
+      },
+      {
+        options: {context: project, output: {path: output}}
+      } as unknown as Compilation
+    )
+
+    expect(printed.join('\n')).toContain('with the new images/ntp.png.')
+  })
+})
+
+// The dev server restarts for the new script entries, and the browser that
+// holds a theme has no worker to take the reload that follows.
+describe('a project that changes between theme and extension', () => {
+  const EXTENSION = {
+    manifest_version: 3,
+    name: 'Extension',
+    version: '1.0.0',
+    background: {service_worker: 'background.js'}
+  }
+
+  function devSession() {
+    const load = vi.fn(async () => ({status: 'loaded' as const}))
+    const broker = quietBroker({broadcastReload: vi.fn(() => 0)})
+    const session = createReloadSession({
+      browser: 'chrome',
+      loadThemeAgain: load
+    })
+    session.connect(broker)
+
+    const source = path.join(output, 'source.json')
+    const compiler = {}
+    noteManifestPath(compiler, source)
+    const compilation = {
+      compiler,
+      getAsset: () => undefined,
+      options: {context: output, output: {path: output}}
+    } as unknown as Compilation
+    const write = (file: string, manifest: object) =>
+      fs.writeFileSync(path.join(output, file), JSON.stringify(manifest))
+
+    return {
+      load,
+      broker,
+      launch: (manifest: object) => {
+        write('source.json', manifest)
+        write('manifest.json', manifest)
+        session.loaded(compilation)
+      },
+      save: (manifest: object) => write('source.json', manifest),
+      emit: (manifest: object) => write('manifest.json', manifest),
+      deliver: () => session.deliver(EDIT, compilation),
+      restarted: () =>
+        dispatchRestartReload({broker}, fullReloadsDeliveredTo(broker))
+    }
+  }
+
+  it('loads the extension after the restart, and not the old theme before it', async () => {
+    const dev = devSession()
+    dev.launch(THEME)
+
+    dev.save(EXTENSION)
+    expect(await dev.deliver()).toBe(false)
+    expect(dev.load).not.toHaveBeenCalled()
+    expect(printed).toEqual([])
+
+    dev.emit(EXTENSION)
+    expect(await dev.restarted()).toBe(true)
+    expect(dev.load).toHaveBeenCalledTimes(1)
+    expect(dev.broker.broadcastReload).not.toHaveBeenCalled()
+    expect(printed.join('\n')).toContain('in place of the theme')
+
+    await dev.deliver()
+    expect(dev.load).toHaveBeenCalledTimes(1)
+    expect(dev.broker.broadcastReload).toHaveBeenCalledTimes(1)
+  })
+
+  it('applies the theme once and sends nothing over the bridge', async () => {
+    const dev = devSession()
+    dev.launch(EXTENSION)
+
+    dev.save(THEME)
+    dev.emit(THEME)
+    expect(await dev.deliver()).toBe(true)
+    await dev.restarted()
+
+    expect(dev.load).toHaveBeenCalledTimes(1)
+    expect(dev.broker.broadcastReload).not.toHaveBeenCalled()
   })
 })

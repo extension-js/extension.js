@@ -15,14 +15,17 @@ import {
   reloadSurvivingPackage
 } from './reload-after-package'
 import {
+  countFullReload,
   createChangedSourcesTracker,
   dispatchReload,
+  notedManifestPath,
   type ReloadBroker
 } from './reload-dispatch'
 import {
   dispatchThemeReload,
-  isThemeBuild,
-  type LoadThemeAgain
+  type LoadThemeAgain,
+  noteLoadedFolder,
+  themeReloadFor
 } from './reload-theme'
 import {
   readBootRegistrations,
@@ -129,16 +132,29 @@ export function createReloadSession(
     }
 
     // The emulated browser page takes a theme reload over the bridge.
-    if (
-      instruction &&
-      !isEmulatorBrowser(options.browser) &&
-      isThemeBuild(compilation)
-    ) {
-      return await dispatchThemeReload(
-        instruction,
-        broker,
-        options.loadThemeAgain
-      )
+    if (instruction && compilation && !isEmulatorBrowser(options.browser)) {
+      const outputPath = String(compilation.options.output.path || '')
+      const route = themeReloadFor(broker, outputPath, {
+        manifestPath: notedManifestPath(compilation.compiler),
+        browser: options.browser
+      })
+
+      if (route === 'wait') return false
+
+      if (route === 'load') {
+        const loaded = await dispatchThemeReload(instruction, broker, {
+          outputPath,
+          contextDir: String(compilation.options.context || ''),
+          loadThemeAgain: options.loadThemeAgain
+        })
+
+        if (loaded) {
+          countFullReload(broker)
+          loadedScripts?.noteLoaded(compilation)
+        }
+
+        return loaded
+      }
     }
 
     const delivered = await dispatchReload(instruction, {
@@ -190,6 +206,13 @@ export function createReloadSession(
 
     loaded(compilation) {
       loadedScripts?.noteLoaded(compilation)
+
+      if (broker) {
+        noteLoadedFolder(broker, {
+          outputPath: String(compilation.options?.output?.path || ''),
+          loadThemeAgain: options.loadThemeAgain
+        })
+      }
     },
 
     deliver(instruction, compilation) {

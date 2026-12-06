@@ -77,21 +77,33 @@ export function appliedTheme(files: string) {
   return `${prefix('info')} Applied the theme with the new ${files}.`
 }
 
-// A session with no browser of its own has nobody to load the theme again.
-export function themeNeedsReloadByHand(files: string) {
-  return `${prefix('info')} ${files} compiled. Reload the theme from the extensions page of your browser to see it.`
+// The project became an extension in a browser that held it as a theme.
+export function loadedInPlaceOfTheme() {
+  return `${prefix('info')} Loaded the extension in place of the theme.`
 }
 
-export function themeRefused(files: string, reason?: string) {
+// A session with no browser of its own has nobody to load the theme again.
+export function themeNeedsReloadByHand(
+  files: string,
+  what: 'theme' | 'extension'
+) {
+  return `${prefix('info')} ${files} compiled. Reload the ${what} from the extensions page of your browser to see it.`
+}
+
+export function themeRefused(
+  files: string,
+  what: 'theme' | 'extension',
+  reason?: string
+) {
   const said = String(reason || '').trim()
 
   return (
-    `${prefix('warn')} ${files} compiled but the browser refused the theme, so this edit is not live.\n` +
+    `${prefix('warn')} ${files} compiled but the browser refused the ${what}, so this edit is not live.\n` +
     (said ? `${colors.gray('REASON')} ${said}\n` : '') +
     'Fix it and save again.'
   )
 }
 
-export function themeNotApplied(files: string) {
-  return `${prefix('warn')} ${files} compiled but the browser did not load the theme again, so this edit may not be live. Save again, or restart the dev session if the browser is closed.`
+export function themeNotApplied(files: string, what: 'theme' | 'extension') {
+  return `${prefix('warn')} ${files} compiled but the browser did not load the ${what} again, so this edit may not be live. Save again, or restart the dev session if the browser is closed.`
 }

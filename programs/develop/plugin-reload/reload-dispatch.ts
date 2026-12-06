@@ -27,6 +27,7 @@ import {
 import type {ReloadInstruction} from './classify-reload'
 import * as reloadMessages from './messages'
 import {projectRelative} from './project-relative'
+import {dispatchThemeRestart} from './reload-theme'
 
 // Every reload goes through the control-bridge broker, never CDP or RDP. RDP
 // still wakes a suspended Firefox background so a latched reload is delivered.
@@ -247,6 +248,10 @@ export function fullReloadsDeliveredTo(
   return (broker && fullReloadsDelivered.get(broker)) || 0
 }
 
+export function countFullReload(broker: ReloadBroker): void {
+  fullReloadsDelivered.set(broker, fullReloadsDeliveredTo(broker) + 1)
+}
+
 // A restarted session reloads the extension once for its new entry set. The
 // first build of the new compiler may have reloaded it for its manifest.
 export async function dispatchRestartReload(
@@ -255,7 +260,10 @@ export async function dispatchRestartReload(
 ): Promise<boolean> {
   if (fullReloadsDeliveredTo(executor.broker) > fullReloadsBefore) return false
 
-  return dispatchReload({type: 'full', label: 'extension'}, executor)
+  return (
+    (await dispatchThemeRestart(executor.broker)) ??
+    (await dispatchReload({type: 'full', label: 'extension'}, executor))
+  )
 }
 
 // The single place deciding HOW a classified reload executes: the SW producer
@@ -311,7 +319,7 @@ async function dispatchViaBroker(
     broker.noteReloadApplied(reloadKindFor(instruction.type), instruction.label)
 
     if (instruction.type === 'full') {
-      fullReloadsDelivered.set(broker, fullReloadsDeliveredTo(broker) + 1)
+      countFullReload(broker)
     }
 
     if (instruction.label) {
@@ -393,6 +401,10 @@ const manifestPaths = new WeakMap<object, string>()
 
 export function noteManifestPath(compiler: object, manifestPath: string) {
   manifestPaths.set(compiler, manifestPath)
+}
+
+export function notedManifestPath(compiler: object | undefined) {
+  return compiler && manifestPaths.get(compiler)
 }
 
 // The project-relative manifest a full reload is forced for. Without one
