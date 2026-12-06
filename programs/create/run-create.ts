@@ -8,7 +8,10 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import type {InstallRunner} from './lib/install-runner'
+import {
+  type InstallRunner,
+  runInstall as runInstallCommand
+} from './lib/install-runner'
 import {leveledLogger} from './lib/leveled-logger'
 import * as messages from './lib/messages'
 import {CODES, card} from './lib/messaging'
@@ -61,6 +64,18 @@ export interface CreateSeams {
   remove?: RemovePath
 }
 
+// Corepack before 0.33 writes a packageManager field into a project that has
+// none, which would put back the line the caller asked to leave out.
+function withoutCorepackPin(
+  runInstall: InstallRunner = runInstallCommand
+): InstallRunner {
+  return (command, args, options) =>
+    runInstall(command, args, {
+      ...options,
+      env: {COREPACK_ENABLE_AUTO_PIN: '0'}
+    })
+}
+
 export async function runCreate(
   projectNameInput: string | undefined,
   {
@@ -68,6 +83,7 @@ export async function runCreate(
     template,
     install = false,
     git = true,
+    declarePackageManager = true,
     logger: givenLogger = console
   }: CreateOptions,
   seams: CreateSeams = {}
@@ -161,6 +177,7 @@ export async function runCreate(
       preExistingEntries,
       install,
       git,
+      declarePackageManager,
       cliVersion,
       logger,
       seams
@@ -197,6 +214,7 @@ interface ScaffoldInput {
   preExistingEntries?: readonly string[]
   install: boolean
   git: boolean
+  declarePackageManager: boolean
   cliVersion?: string
   logger: CreateLogger
   seams: CreateSeams
@@ -212,6 +230,7 @@ async function scaffoldProject({
   preExistingEntries = [],
   install,
   git,
+  declarePackageManager,
   cliVersion,
   logger,
   seams
@@ -269,6 +288,7 @@ async function scaffoldProject({
         cliVersion,
         packageName: packageName.name,
         packageManager,
+        declarePackageManager,
         probeVersion: seams.probeVersion
       },
       logger
@@ -299,7 +319,9 @@ async function scaffoldProject({
       logger,
       packageManager,
       requestedTemplate,
-      seams.runInstall
+      declarePackageManager
+        ? seams.runInstall
+        : withoutCorepackPin(seams.runInstall)
     )
 
     await installInternalDependencies(

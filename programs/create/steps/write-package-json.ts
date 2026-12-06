@@ -15,6 +15,7 @@ import * as messages from '../lib/messages'
 import {CODES, isDebug} from '../lib/messaging'
 import {
   declarePackageManager,
+  type PackageManagerDeclaration,
   resolveProjectPackageManager,
   type ScaffoldPackageManager,
   type VersionProbe
@@ -92,6 +93,8 @@ interface OverridePackageJsonOptions {
   // The name npm takes, which create derives from the folder name.
   packageName?: string
   packageManager?: ScaffoldPackageManager
+  // False writes no packageManager field of our own, true unless given.
+  declarePackageManager?: boolean
   // How the installed manager is asked its version, cross-spawn unless given.
   probeVersion?: VersionProbe
 }
@@ -195,22 +198,27 @@ export async function overridePackageJson(
 
   const packageManager =
     options.packageManager ?? resolveProjectPackageManager(projectPath)
-  const declaration = await declarePackageManager(
-    projectPath,
-    packageManager,
-    options.probeVersion,
-    (waitedSeconds, limitSeconds) => {
-      if (packageManager === 'deno') return
-
-      logger.log(
-        messages.packageManagerAskedAgain(
+  // Left out on request, so nothing is asked and nothing is warned about. A
+  // pin the template ships is still in its fields and is kept.
+  const declaration: PackageManagerDeclaration =
+    options.declarePackageManager === false
+      ? {}
+      : await declarePackageManager(
+          projectPath,
           packageManager,
-          waitedSeconds,
-          limitSeconds
+          options.probeVersion,
+          (waitedSeconds, limitSeconds) => {
+            if (packageManager === 'deno') return
+
+            logger.log(
+              messages.packageManagerAskedAgain(
+                packageManager,
+                waitedSeconds,
+                limitSeconds
+              )
+            )
+          }
         )
-      )
-    }
-  )
   const packageManagerSpec = declaration.spec
 
   // Pre-approve dependency build scripts so one install just works on pnpm/bun;

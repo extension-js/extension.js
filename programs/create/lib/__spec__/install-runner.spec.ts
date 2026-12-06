@@ -91,6 +91,27 @@ describe('install-runner runInstall', () => {
     expect(calls[0].options.env).toEqual(buildExecEnv(process.env, cwd))
   })
 
+  it('sets the variables a caller gives over the inherited ones', async () => {
+    vi.stubEnv('COREPACK_ENABLE_AUTO_PIN', '1')
+    const {spawn, calls} = fakeSpawn(() => ({exit: 0}))
+
+    try {
+      await runInstall('yarn', ['install'], {
+        cwd: process.cwd(),
+        stdio: 'pipe',
+        env: {COREPACK_ENABLE_AUTO_PIN: '0'},
+        spawn
+      })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+
+    expect(calls[0].options.env).toEqual({
+      ...buildExecEnv(process.env, process.cwd()),
+      COREPACK_ENABLE_AUTO_PIN: '0'
+    })
+  })
+
   it('answers the exit code with what the child wrote to each stream', async () => {
     const {spawn} = fakeSpawn(() => ({
       exit: 1,

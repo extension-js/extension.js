@@ -53,7 +53,11 @@ afterAll(async () => {
 async function createAs(
   name: string,
   userAgent: string,
-  options: {template?: string; install?: boolean} = {}
+  options: {
+    template?: string
+    install?: boolean
+    declarePackageManager?: boolean
+  } = {}
 ) {
   vi.stubEnv('EXTENSION_ENV', 'test')
   vi.stubEnv('EXTENSION_ALLOW_HTTP_TEMPLATE', 'true')
@@ -64,10 +68,13 @@ async function createAs(
 
   const projectPath = path.join(workDir, name)
   const installs: Array<{command: string; args: string[]}> = []
+  const installEnvs: Array<Record<string, string> | undefined> = []
+  const probes: string[] = []
   const lines: string[] = []
 
-  const runInstall: InstallRunner = async (command, args) => {
+  const runInstall: InstallRunner = async (command, args, {env}) => {
     installs.push({command, args})
+    installEnvs.push(env)
 
     return {code: 0, stdout: '', stderr: ''}
   }
@@ -81,12 +88,17 @@ async function createAs(
     {
       template: options.template ?? 'plain',
       install: options.install ?? true,
+      declarePackageManager: options.declarePackageManager,
       cliVersion: '4.1.12',
       logger: {log: record, error: record}
     },
     {
       runInstall,
-      probeVersion: () => ({status: 1, stdout: ''}),
+      probeVersion: (command) => {
+        probes.push(command)
+
+        return {status: 1, stdout: ''}
+      },
       // Every git call answers yes, so the step reads the folder as a
       // repository with history and commits nothing.
       git: {spawn: fakeSpawn(() => ({exit: 0})).spawn}
@@ -96,6 +108,9 @@ async function createAs(
   return {
     result,
     installs,
+    installEnvs,
+    probes,
+    output: lines.join('\n'),
     ready: lines.find((line) => line.includes('is ready.')) ?? '',
     packageJson: JSON.parse(
       readFileSync(path.join(projectPath, 'package.json'), 'utf8')
@@ -172,5 +187,61 @@ describe('a create that cannot learn the manager version', () => {
     expect(created.result.packageManager).toBe('npm')
     expect(created.result).not.toHaveProperty('packageManagerSpec')
     expect(created.packageJson).not.toHaveProperty('packageManager')
+    expect(created.probes).toEqual(['npm'])
+    expect(created.output).toContain('without a packageManager field')
+  })
+})
+
+describe('a create told to declare no package manager', () => {
+  it.each(
+    invokers
+  )('leaves %s out of package.json and still uses it everywhere else', async (manager, userAgent, _version, devCommand) => {
+    const created = await createAs(`undeclared-${manager}`, userAgent, {
+      declarePackageManager: false
+    })
+
+    expect(created.packageJson).not.toHaveProperty('packageManager')
+    expect(created.result).not.toHaveProperty('packageManagerSpec')
+    expect(created.result.packageManager).toBe(manager)
+    expect(created.installs).toEqual([{command: manager, args: ['install']}])
+    expect(created.readme).toContain(`${manager} run dev`)
+    expect(created.ready).toContain(devCommand)
+  })
+
+  it('asks no manager its version and prints no warning about the field', async () => {
+    // With no invoker, a create that declares one has to run the probe.
+    const created = await createAs('undeclared-no-invoker', '', {
+      install: false,
+      declarePackageManager: false
+    })
+
+    expect(created.probes).toEqual([])
+    expect(created.output).not.toContain('packageManager')
+    expect(created.packageJson).not.toHaveProperty('packageManager')
+    expect(created.result).not.toHaveProperty('packageManagerSpec')
+    expect(created.ready).toContain('npm install')
+  })
+
+  it('keeps the pin the template ships', async () => {
+    const created = await createAs(
+      'undeclared-pinned',
+      'npm/11.11.0 node/v22.12.0 darwin arm64',
+      {template: 'pinned', declarePackageManager: false}
+    )
+
+    expect(created.packageJson.packageManager).toBe('pnpm@8.15.0')
+    expect(created.result.packageManagerSpec).toBe('pnpm@8.15.0')
+    expect(created.installs).toEqual([{command: 'pnpm', args: ['install']}])
+  })
+
+  it('keeps Corepack from writing the field during the install', async () => {
+    const userAgent = 'yarn/4.5.0 npm/? node/v22.12.0 darwin arm64'
+    const undeclared = await createAs('undeclared-corepack', userAgent, {
+      declarePackageManager: false
+    })
+    const declared = await createAs('declared-corepack', userAgent)
+
+    expect(undeclared.installEnvs).toEqual([{COREPACK_ENABLE_AUTO_PIN: '0'}])
+    expect(declared.installEnvs).toEqual([undefined])
   })
 })
