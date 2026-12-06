@@ -6,6 +6,8 @@
 // ╚═════╝ ╚═╝  ╚═╝ ╚═════╝  ╚══╝╚══╝ ╚══════╝╚══════╝╚═╝  ╚═╝╚══════╝
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
+import * as fs from 'node:fs'
+import * as path from 'node:path'
 import type {BrowserConfig, PluginInterface} from '../browsers-types'
 
 export const sharedBrowserRuntimeOptionKeys = [
@@ -139,10 +141,36 @@ export function withoutThemeForBinary(
     return extensions
   }
 
-  return extensions.filter(
+  return extensions.filter((extensionPath) => !isBuiltInTheme(extensionPath))
+}
+
+function isBuiltInTheme(extensionPath: string): boolean {
+  return String(extensionPath).split(/[\\/]/).includes('extension-js-theme')
+}
+
+function isThemeFolder(extensionPath: string): boolean {
+  try {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(extensionPath, 'manifest.json'), 'utf-8')
+    )
+
+    return Boolean(manifest?.theme)
+  } catch {
+    return false
+  }
+}
+
+// Chrome can crash when its launch tab closes after two themes were
+// installed, so the built-in one gives way to a theme the project loads.
+export function withoutThemeBesideAnother(extensions: string[]): string[] {
+  const loadsAnotherTheme = extensions.some(
     (extensionPath) =>
-      !String(extensionPath).split(/[\\/]/).includes('extension-js-theme')
+      !isBuiltInTheme(extensionPath) && isThemeFolder(extensionPath)
   )
+
+  if (!loadsAnotherTheme) return extensions
+
+  return extensions.filter((extensionPath) => !isBuiltInTheme(extensionPath))
 }
 
 export function toExtensionLoadList(

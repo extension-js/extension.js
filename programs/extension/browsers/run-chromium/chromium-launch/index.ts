@@ -80,6 +80,7 @@ import {
 import {
   pickSharedBrowserRuntimeOptions,
   toExtensionLoadList,
+  withoutThemeBesideAnother,
   withoutThemeForBinary
 } from '../../browsers-lib/runtime-options'
 import * as utils from '../../browsers-lib/shared-utils'
@@ -1012,9 +1013,11 @@ export class ChromiumLaunchPlugin {
       usedManagedSnapshot
     })
 
-    const extensionsToLoad = withoutThemeForBinary(
-      toExtensionLoadList(this.options.extension),
-      browserBinaryLocation
+    const extensionsToLoad = withoutThemeBesideAnother(
+      withoutThemeForBinary(
+        toExtensionLoadList(this.options.extension),
+        browserBinaryLocation
+      )
     )
 
     // Dotted version of the resolved binary ("Google Chrome 150.0.7871.24"
