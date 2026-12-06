@@ -530,7 +530,6 @@ export function browserConfig(
   const extensionsForLaunch = stageCompanionForSession({
     extensionPaths: extensionsToLoad,
     noOpen: configOptions.noOpen,
-    browser: configOptions.browser,
     stageRoot: userProfilePath || stageRootWithoutProfile(extensionsToLoad),
     provision
   })

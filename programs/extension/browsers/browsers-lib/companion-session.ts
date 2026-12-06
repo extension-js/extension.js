@@ -11,7 +11,6 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import {humanWarn, isDebug} from '../../helpers/messaging'
-import {loadsExtensionsOverCdpOnly} from './browser-family'
 
 // The bundled devtools companion reads this file beside its manifest before it
 // opens any tab. The CLI writes it only into a per-session copy, never into
@@ -59,19 +58,6 @@ export function companionPathsForCdpLoad(
   })
 }
 
-function dropNewTabOverride(extensionPath: string) {
-  const manifestPath = path.join(extensionPath, 'manifest.json')
-  const manifest = readManifest(extensionPath)
-  if (!manifest || !('chrome_url_overrides' in manifest)) return
-
-  delete manifest.chrome_url_overrides
-  fs.writeFileSync(
-    manifestPath,
-    `${JSON.stringify(manifest, null, 2)}\n`,
-    'utf8'
-  )
-}
-
 // Keeps the extension-js-devtools segment so every companion filter in the
 // launchers (output path, banner, addon summary) still recognizes the copy.
 export function stagedCompanionPath(
@@ -85,9 +71,7 @@ export function stagedCompanionPath(
 // extensions page, and under a starting URL its welcome page must open
 // behind the page the person configured. It only learns either from a flag
 // file next to its manifest, so the session gets its own copy of the
-// companion with the file written in. A browser that only takes extensions
-// over CDP gets the same copy with the new tab override dropped, since it
-// refuses a manifest that carries one. The stage root is the profile dir: a
+// companion with the file written in. The stage root is the profile dir: a
 // profile has exactly one browser at a time, so the copy is never shared and
 // an ephemeral profile takes it along.
 // A session on the browser's own profile has no profile folder of its own,
@@ -106,13 +90,11 @@ export function stageCompanionForSession(input: {
   extensionPaths: string[]
   noOpen?: boolean
   startingUrl?: boolean
-  browser?: string
   stageRoot?: string
   provision?: boolean
 }): string[] {
   const {extensionPaths} = input
-  const cdpOnly = loadsExtensionsOverCdpOnly(input.browser || '')
-  const plain = !input.noOpen && !input.startingUrl && !cdpOnly
+  const plain = !input.noOpen && !input.startingUrl
   if (plain || !input.stageRoot) return extensionPaths
 
   const index = extensionPaths.findIndex((p) => isDevtoolsCompanionPath(p))
@@ -135,8 +117,6 @@ export function stageCompanionForSession(input: {
         `${JSON.stringify(flags)}\n`,
         'utf8'
       )
-
-      if (cdpOnly) dropNewTabOverride(staged)
     } catch (error) {
       // Without the copy the companion loads from its shared dist and the CDP
       // close on the dev path stays the fallback, so never fail the launch.
