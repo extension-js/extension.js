@@ -13,7 +13,7 @@
 
 export const TEMPLATE_CORPUS_REPO = 'extension-js/templates'
 
-export const TEMPLATE_CORPUS_REF = 'dc0fc897c7d7f9da770797360a9a193703e7f766'
+export const TEMPLATE_CORPUS_REF = '5dc1ba7050c600a5579c9a89f587cc46e40daabd'
 
 export const TEMPLATE_CORPUS_SLUGS: readonly string[] = [
   'action',
