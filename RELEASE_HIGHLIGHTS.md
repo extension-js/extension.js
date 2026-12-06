@@ -45,15 +45,19 @@
 
 ## Highlights
 
+- **Open the real popup from the terminal**: in Chrome, Edge and other Chromium-based browsers from version 146, `extension open popup` and `extension open action` send a simulated toolbar click that grants `activeTab` on the active tab, headless included. [Docs](https://extension.js.org/docs/debugging/trigger-actions-and-commands)
+- **Reset stored state in a running session**: `extension storage remove --key <key>` deletes the keys you name and `extension storage clear` empties an area, with no need for `--allow-eval`. [Docs](https://extension.js.org/docs/commands/storage)
+- **Keep a production build beside dev**: `extension dev` warns before it replaces a production build in `dist/<browser>`, and `extension dev --out-dir <path>` writes the dev output somewhere else. [Docs](https://extension.js.org/docs/commands/dev)
+- **The AI sidebar templates work in Firefox**: projects made from `ai-chatgpt`, `ai-claude`, `ai-gemini` and `ai-perplexity` show the API key form and read the page, where the sidebar never finished loading.
+
 ## Also
 
 - `extension dev` no longer replaces the new tab page with a blank one in Chromium-based browsers, so a theme's new tab colors show and an extension that overrides the new tab page keeps the welcome page.
 - `build --zip-source` packs the project's lockfile even when its .gitignore lists it, so a store reviewer who runs `npm ci` installs the versions the build used, and it leaves out agent and editor config (`.mcp.json`, `.claude`, `.cursor`, `.vscode`, `.idea`, `*.local.json`) unless `--zip-source-include` names it.
-- `extension open popup` and `extension open action` now work in Chrome, Edge and other Chromium-based browsers from version 146, so an activeTab extension can be shown working without a person's click: they send a simulated toolbar click to the active tab, which opens the real popup (or fires `action.onClicked` when there is none) and grants activeTab on that tab like a real click.
-- `extension storage remove --key <key>` and `extension storage clear` remove keys or empty a storage area in a running session, so it no longer takes `extension eval --allow-eval`. Clear keeps the Extension.js runtime's own keys.
 - A project made with `extension create` no longer declares Firefox data collection for you, since only the owner can say what the extension collects. Its `.gitignore` keeps the lockfile, and `STORE.md` suggests a category each store accepts.
-- `extension dev` warns before it compiles over a production build in `dist/<browser>`, so a folder zipped by hand after a dev run no longer ships a development build unnoticed, and `extension dev --out-dir <path>` keeps the dev output somewhere else.
 
 ## Upgrade notes
 
 - A source zip for a workspace member without a lockfile of its own now starts at the workspace root and carries the root `package.json`, workspace file and lockfile, with the project in its own folder inside.
+- `extension storage get` and `extension storage set` refuse a second `--key` with `E_ARGS`, where it was ignored.
+- On Chromium 146 and later, `extension open action --output json` answers with `via: "trigger_action"` and `gesture: true`, and has no `listeners` count. An extension that declares `activeTab` gets it on that tab, like a real click.
