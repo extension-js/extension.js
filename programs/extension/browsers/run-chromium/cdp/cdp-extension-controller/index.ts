@@ -39,10 +39,11 @@ import {
   declaresBackgroundContext,
   type LoadUnpackedOutcome,
   loadUnpacked,
-  readManifestInfo
+  readManifestInfo,
+  uninstallStaleUnpackedLoads
 } from './ensure'
 import {registerAutoEnableLogging} from './logging'
-import {classifyExtensionOwnership} from './ownership'
+import {classifyExtensionOwnership, rememberDevOutput} from './ownership'
 
 interface ExtensionInfoResult {
   extensionId: string
@@ -654,6 +655,33 @@ export class CDPExtensionController {
     return false
   }
 
+  // A kept profile starts the copy an earlier run left in it, next to the one
+  // this run drives. A dev run also records the folder it wrote.
+  async removeEarlierCopies(
+    options: {devOutput?: boolean} = {}
+  ): Promise<string[]> {
+    if (!this.cdp || !this.profilePath) return []
+
+    try {
+      if (options.devOutput) {
+        rememberDevOutput(this.profilePath, this.outPath, this.browser)
+      }
+    } catch {
+      // A record that cannot be written must not stop the cleanup.
+    }
+
+    try {
+      return await uninstallStaleUnpackedLoads(
+        this.cdp,
+        this.profilePath,
+        this.outPath,
+        this.browser
+      )
+    } catch {
+      return []
+    }
+  }
+
   async ensureLoaded(): Promise<ExtensionInfoResult> {
     if (!this.cdp) {
       throw codedError(CODES.E_CDP_NOT_CONNECTED, 'CDP not connected')
@@ -661,21 +689,6 @@ export class CDPExtensionController {
 
     const exists = fs.existsSync(this.outPath)
     if (!exists) throw new Error(`Output path not found: ${this.outPath}`)
-
-    // Evict any prior unpacked load of THIS project the profile auto-loaded, or
-    // duplicate extension IDs accumulate for one project. Best-effort, once.
-    if (this.profilePath) {
-      try {
-        const {uninstallStaleUnpackedLoads} = await import('./ensure')
-        await uninstallStaleUnpackedLoads(
-          this.cdp,
-          this.profilePath,
-          this.outPath
-        )
-      } catch {
-        // best-effort only, never block launch on cleanup
-      }
-    }
 
     // Extensions.loadUnpacked restarts an extension the browser already holds:
     // the worker starts twice and its session storage is wiped in between. A

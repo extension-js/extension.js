@@ -273,6 +273,8 @@ export async function verifyGuestLoadAfterLaunch(
     debugPortRequested
   )
 
+  await cdpExtensionController.removeEarlierCopies?.()
+
   const loadOutcome =
     (await cdpExtensionController.verifyGuestLoaded?.()) ??
     ({status: 'unknown'} as const)
@@ -386,6 +388,8 @@ export async function setupCdpAfterLaunch(
     chromeRemoteDebugPort,
     debugPortRequested
   )
+
+  await cdpExtensionController.removeEarlierCopies?.({devOutput: true})
 
   // Ask the browser whether the guest actually loaded BEFORE any banner: the
   // banner's id falls back to a path hash, so it prints happily for an

@@ -12,6 +12,9 @@ import {
 } from 'vitest'
 
 const verifyGuestLoadedSpy = vi.fn()
+const removeEarlierCopiesSpy = vi.fn(
+  async (_options?: {devOutput?: boolean}): Promise<string[]> => []
+)
 const ensureLoadedSpy = vi.fn()
 const connectSpy = vi.fn(async () => {})
 const openStartingUrlSpy = vi.fn(
@@ -30,6 +33,7 @@ vi.mock('../../run-chromium/cdp/cdp-extension-controller', () => {
   class CDPExtensionController {
     connect = connectSpy
     verifyGuestLoaded = verifyGuestLoadedSpy
+    removeEarlierCopies = removeEarlierCopiesSpy
     ensureLoaded = ensureLoadedSpy
     getInfoBestEffort = vi.fn(async () => null)
     openTab = vi.fn(async () => {})
@@ -154,6 +158,7 @@ describe('verifyGuestLoadAfterLaunch (run-only load evidence)', () => {
 
   beforeEach(() => {
     verifyGuestLoadedSpy.mockReset()
+    removeEarlierCopiesSpy.mockClear()
     ensureLoadedSpy.mockReset()
     connectSpy.mockClear()
     openStartingUrlSpy.mockClear()
@@ -181,6 +186,24 @@ describe('verifyGuestLoadAfterLaunch (run-only load evidence)', () => {
       runOnlyArgs(outPath),
       undefined
     )
+
+  it('removes the earlier copies before the load check and the first page', async () => {
+    const {outPath} = makeStartSession()
+    verifyGuestLoadedSpy.mockResolvedValue({status: 'loaded', extensionId: 'x'})
+
+    await runCheck(outPath, {
+      browser: 'chrome',
+      startingUrl: 'https://example.com'
+    })
+
+    expect(removeEarlierCopiesSpy).toHaveBeenCalledExactlyOnceWith()
+    const [removed] = removeEarlierCopiesSpy.mock.invocationCallOrder
+    expect(removed).toBeLessThan(
+      verifyGuestLoadedSpy.mock.invocationCallOrder[0]
+    )
+
+    expect(removed).toBeLessThan(openStartingUrlSpy.mock.invocationCallOrder[0])
+  })
 
   it('reads a refused manifest off the start contract with the cdp port', async () => {
     const {outPath, readyPath} = makeStartSession()

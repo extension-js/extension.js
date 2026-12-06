@@ -9,6 +9,9 @@ import {
 } from 'vitest'
 
 const verifyGuestLoadedSpy = vi.fn()
+const removeEarlierCopiesSpy = vi.fn(
+  async (_options?: {devOutput?: boolean}): Promise<string[]> => []
+)
 const ensureLoadedSpy = vi.fn(async () => ({
   extensionId: 'user-ext-id',
   name: 'User Extension',
@@ -19,6 +22,7 @@ vi.mock('../../run-chromium/cdp/cdp-extension-controller', () => {
   class CDPExtensionController {
     connect = vi.fn(async () => {})
     verifyGuestLoaded = verifyGuestLoadedSpy
+    removeEarlierCopies = removeEarlierCopiesSpy
     ensureLoaded = ensureLoadedSpy
     getInfoBestEffort = vi.fn(async () => null)
     openTab = vi.fn(async () => {})
@@ -86,6 +90,7 @@ describe('setupCdpAfterLaunch load-refusal differential', () => {
 
   beforeEach(() => {
     verifyGuestLoadedSpy.mockReset()
+    removeEarlierCopiesSpy.mockClear()
     ensureLoadedSpy.mockClear()
     vi.mocked(banner.printDevBannerOnce).mockClear()
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -97,6 +102,21 @@ describe('setupCdpAfterLaunch load-refusal differential', () => {
     while (tempDirs.length) {
       fs.rmSync(tempDirs.pop() as string, {recursive: true, force: true})
     }
+  })
+
+  it('removes the earlier copies even when the new build is refused', async () => {
+    const {outPath} = makeSession()
+    verifyGuestLoadedSpy.mockResolvedValue({status: 'refused', reason: 'no'})
+
+    await runSetup(outPath, {browser: 'chrome'})
+
+    expect(removeEarlierCopiesSpy).toHaveBeenCalledExactlyOnceWith({
+      devOutput: true
+    })
+
+    expect(removeEarlierCopiesSpy.mock.invocationCallOrder[0]).toBeLessThan(
+      verifyGuestLoadedSpy.mock.invocationCallOrder[0]
+    )
   })
 
   it('reports a refusal instead of a banner, and reddens the contract', async () => {
