@@ -8,6 +8,10 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import {
+  projectOutputs,
+  rememberProjectOutput
+} from '../../../../../develop/lib/project-outputs'
 import {expectedChromiumExtensionId} from '../../../browsers-lib/banner'
 import {
   earlierManagedProfileBaseDir,
@@ -60,28 +64,19 @@ function collectPreferenceFiles(profilePath: string): string[] {
 // starts these by itself on the next launch, and no other unpacked kind.
 const UNPACKED_LOCATION = 4
 
-const DEV_OUTPUTS_FILE = 'dev-outputs.json'
-
-interface ProjectCopies {
-  projectRoot: string
-  // The folders this project's runs load into this browser.
-  standard: string[]
-  devOutputsFile: string
-}
-
-// Undefined for a profile the CLI does not manage, which is never touched.
-function projectCopiesFor(
+// The project's session root, or undefined for a profile the CLI does not
+// manage, which is never touched.
+function managingSessionRoot(
   profilePath: string,
   outPath: string,
   browser: string
-): ProjectCopies | undefined {
+): string | undefined {
   const sessionRoot = sessionRootFor(outPath)
   if (!isSessionArtifactsRoot(sessionRoot)) return undefined
 
-  const managedBase = managedProfileBaseDir(outPath, browser)
   const profile = realPath(profilePath)
   const isManaged = [
-    managedBase,
+    managedProfileBaseDir(outPath, browser),
     earlierManagedProfileBaseDir(outPath, browser)
   ].some(
     (base) =>
@@ -89,35 +84,10 @@ function projectCopiesFor(
       path.dirname(profile) === realPath(base) &&
       (path.basename(profile) === 'dev' || isManagedEphemeralProfile(profile))
   )
-  if (!isManaged) return undefined
 
-  const distRoot = path.dirname(sessionRoot)
-
-  return {
-    projectRoot: path.dirname(distRoot),
-    standard: [
-      path.join(distRoot, browser),
-      path.join(sessionRoot, browser),
-      path.join(sessionRoot, browser, 'controlled')
-    ].map(realPath),
-    devOutputsFile: path.join(managedBase, DEV_OUTPUTS_FILE)
-  }
+  return isManaged ? sessionRoot : undefined
 }
 
-function readDevOutputs(file: string): string[] {
-  try {
-    const recorded = JSON.parse(fs.readFileSync(file, 'utf-8'))
-
-    return Array.isArray(recorded)
-      ? recorded.filter((entry) => typeof entry === 'string' && entry)
-      : []
-  } catch {
-    return []
-  }
-}
-
-// A dev --out-dir folder can be anywhere, so the session that wrote it says so.
-// Kept relative: a copied project must not claim the original's folder.
 export function rememberDevOutput(
   profilePath: string | undefined,
   outPath: string,
@@ -125,19 +95,8 @@ export function rememberDevOutput(
 ): void {
   if (!profilePath) return
 
-  const copies = projectCopiesFor(profilePath, outPath, browser)
-  const output = realPath(outPath)
-  if (!copies || copies.standard.includes(output)) return
-
-  const entry = path.relative(realPath(copies.projectRoot), output)
-  const recorded = readDevOutputs(copies.devOutputsFile)
-  if (recorded.includes(entry)) return
-
-  fs.mkdirSync(path.dirname(copies.devOutputsFile), {recursive: true})
-  fs.writeFileSync(
-    copies.devOutputsFile,
-    `${JSON.stringify([...recorded, entry], null, 2)}\n`
-  )
+  const sessionRoot = managingSessionRoot(profilePath, outPath, browser)
+  if (sessionRoot) rememberProjectOutput(sessionRoot, browser, outPath)
 }
 
 // macOS and Windows keep the extension records in Secure Preferences, Linux
@@ -158,16 +117,10 @@ export function findStaleUnpackedExtensionIds(
 ): string[] {
   if (!profilePath) return []
 
-  const copies = projectCopiesFor(profilePath, outPath, browser)
-  if (!copies) return []
+  const sessionRoot = managingSessionRoot(profilePath, outPath, browser)
+  if (!sessionRoot) return []
 
-  const projectRoot = realPath(copies.projectRoot)
-  const ownFolders = new Set([
-    ...copies.standard,
-    ...readDevOutputs(copies.devOutputsFile).map((entry) =>
-      realPath(path.resolve(projectRoot, entry))
-    )
-  ])
+  const ownFolders = new Set(projectOutputs(sessionRoot, browser))
   ownFolders.delete(realPath(outPath))
 
   // A manifest key gives every copy one id, so the record can still name the
@@ -218,13 +171,13 @@ export function classifyExtensionOwnership(
 ): OwnershipVerdict {
   if (!profilePath || !extensionId) return 'unknown'
 
-  const prefCandidates = collectPreferenceFiles(profilePath)
-
-  if (prefCandidates.length === 0) return 'unknown'
+  // The id this folder's key or path gives it. The profile is flushed seconds
+  // after a launch, and with a key it can still name an earlier folder.
+  if (extensionId === expectedChromiumExtensionId(outPath)) return 'mine'
 
   const normalizedOutPath = normalizePath(outPath)
 
-  for (const prefPath of prefCandidates) {
+  for (const prefPath of collectExtensionRecordFiles(profilePath)) {
     try {
       const prefs = JSON.parse(fs.readFileSync(prefPath, 'utf-8'))
       const settings = prefs?.extensions?.settings

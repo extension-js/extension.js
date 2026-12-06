@@ -792,7 +792,9 @@ export class CDPExtensionController {
 
     try {
       if (!this.extensionId) {
-        this.extensionId = await this.deriveExtensionIdFromTargets(20, 200)
+        this.extensionId = this.unlessAnothers(
+          await this.deriveExtensionIdFromTargets(20, 200)
+        )
       }
 
       if (!this.extensionId) {
@@ -863,6 +865,13 @@ export class CDPExtensionController {
       this.outPath,
       extensionId
     )
+  }
+
+  // With the guest missing, the targets only offer a companion's id.
+  private unlessAnothers(extensionId: string | null): string | null {
+    return extensionId && this.classifyOwnership(extensionId) !== 'not_mine'
+      ? extensionId
+      : null
   }
 
   private async connectFreshClient(): Promise<void> {
@@ -949,7 +958,9 @@ export class CDPExtensionController {
         const ownership = this.classifyOwnership(this.extensionId)
 
         if (ownership === 'not_mine') {
-          this.extensionId = await this.deriveExtensionIdFromTargets(10, 150)
+          this.extensionId = this.unlessAnothers(
+            await this.deriveExtensionIdFromTargets(10, 150)
+          )
         } else if (ownership === 'unknown' && this.profilePath) {
           // Best-effort: the id is not confirmed ours, so re-derive rather than report a
           // possibly-foreign extension's name/version; adopt only if not verifiably another's.

@@ -24,6 +24,7 @@ import {collectChunkDependencyProvenance} from '../lib/chunk-dependency-provenan
 import {codedError} from '../lib/coded-error'
 import {recordCodedWarning, takeCodedWarnings} from '../lib/coded-warnings'
 import {warningCodes} from '../lib/compilation-diagnostics'
+import {isChromiumBasedBrowser} from '../lib/constants'
 import {
   type findDuplicateOutputFiles,
   importedAssetSources
@@ -39,10 +40,12 @@ import {
 } from '../lib/messaging'
 import type {listOutputFiles} from '../lib/output-files'
 import {asAskedPath, displayPath, type NormalizedBrowser} from '../lib/paths'
+import {rememberProjectOutput} from '../lib/project-outputs'
 import {
   buildSummaryPath,
   ensureSessionArtifactsIgnoreFile,
-  ensureSessionStateInProjectGitignore
+  ensureSessionStateInProjectGitignore,
+  sessionArtifactsRootDir
 } from '../lib/session-paths'
 import {stripAnsi} from '../lib/strip-ansi'
 import {
@@ -161,6 +164,18 @@ export async function finishGreenBuild(input: {
 
     if (!liveDevSession) {
       stampReadyDistExtensionId(packageJsonDir, browser, distPath)
+    }
+
+    if (isChromiumBasedBrowser(browser)) {
+      try {
+        rememberProjectOutput(
+          sessionArtifactsRootDir(packageJsonDir),
+          browser,
+          distPath
+        )
+      } catch {
+        // Only a later run's cleanup reads the record.
+      }
     }
   }
 

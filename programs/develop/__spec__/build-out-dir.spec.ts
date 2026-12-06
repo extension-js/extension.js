@@ -3,6 +3,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import {afterAll, describe, expect, it} from 'vitest'
+import {projectOutputs} from '../lib/project-outputs'
 import {readyContractPath} from '../lib/session-paths'
 import {buildProject} from './helpers/build-project'
 import {writeExtensionProject} from './helpers/extension-project'
@@ -108,6 +109,36 @@ describe('extension build --out-dir', () => {
     expect(
       fs.existsSync(path.join(root, 'out', 'chrome', 'manifest.json'))
     ).toBe(true)
+  })
+
+  it('records the folder, so a later run can drop it from a kept profile', async () => {
+    const root = project()
+    const record = (browser: string) =>
+      path.join(
+        root,
+        'dist',
+        'extension-js',
+        'profiles',
+        `${browser}-profile`,
+        'outputs.json'
+      )
+
+    await build(root)
+    await build(root, {browser: 'firefox', outDir: 'build'})
+    expect(fs.existsSync(record('chrome'))).toBe(false)
+    expect(fs.existsSync(record('firefox'))).toBe(false)
+
+    await build(root, {outDir: 'build'})
+    await build(root, {outDir: 'build'})
+
+    const sessionRoot = path.join(root, 'dist', 'extension-js')
+    expect(JSON.parse(fs.readFileSync(record('chrome'), 'utf-8'))).toEqual([
+      path.join('build', 'chrome')
+    ])
+
+    expect(projectOutputs(sessionRoot, 'chrome')).toContain(
+      fs.realpathSync.native(path.join(root, 'build', 'chrome'))
+    )
   })
 
   it('refuses the project root as the out dir', async () => {
