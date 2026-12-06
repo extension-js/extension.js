@@ -12,7 +12,7 @@ import {extensionCreate} from '../../module'
 import {
   cleanupFailedImport,
   importExternalTemplate,
-  putBackOwnerHiddenFiles
+  putBackOwnerFiles
 } from '../import-external-template'
 
 const noopLogger = {log: () => {}, error: () => {}}
@@ -250,9 +250,10 @@ describe('a create that fails partway in an existing folder', () => {
     await fsp.chmod(mcpConfig, 0o444)
 
     try {
-      const notRestored = await putBackOwnerHiddenFiles(project, {
+      const notRestored = await putBackOwnerFiles(project, {
         gitignore: OWNER_GITIGNORE,
-        mcpConfig: Buffer.from(OWNER_MCP_CONFIG)
+        mcpConfig: Buffer.from(OWNER_MCP_CONFIG),
+        agentsFile: null
       })
 
       expect(notRestored).toEqual([])

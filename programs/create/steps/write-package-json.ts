@@ -64,15 +64,21 @@ function extensionJsPackageJsonScripts(extensionBinary: string) {
   }
 }
 
+// Monorepo templates keep manifest under packages/extension/src, so every
+// command run from the root must target that package path explicitly.
+export function extensionPackagePath(template: string): string | undefined {
+  return String(template).toLowerCase().includes('monorepo')
+    ? 'packages/extension'
+    : undefined
+}
+
 export function getTemplateAwareScripts(
   template: string,
   extensionBinary: string
 ): Record<string, string> {
-  // Monorepo templates keep manifest under packages/extension/src.
-  // Root scripts must target that package path explicitly.
-  if (String(template).toLowerCase().includes('monorepo')) {
-    const target = 'packages/extension'
+  const target = extensionPackagePath(template)
 
+  if (target) {
     return {
       dev: `${extensionBinary} dev ${target}`,
       start: `${extensionBinary} start ${target}`,

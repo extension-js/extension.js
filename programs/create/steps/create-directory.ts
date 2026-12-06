@@ -13,25 +13,22 @@ import * as messages from '../lib/messages'
 import {CODES} from '../lib/messaging'
 import * as utils from '../lib/utils'
 
-const allowlist = ['LICENSE', 'node_modules']
+const allowlist = ['LICENSE', 'node_modules', 'AGENTS.md']
 
 export interface CreateDirectoryResult {
   // True when this run created projectPath itself. The conflict check below
-  // tolerates dotfiles (`.git`), LICENSE, and node_modules, so a pre-existing
+  // tolerates dotfiles (`.git`) and the allowlist above, so a pre-existing
   // directory can pass as scaffold-ready while still holding user data that a
   // failure cleanup must never delete.
   directoryCreated: boolean
 }
 
-// Hidden files pass the conflict check so a repository can adopt the
-// scaffold in place, but the ones a template ships are named up front
-// rather than silently written over.
-const HIDDEN_FILES_TEMPLATES_SHIP: Record<
-  string,
-  (projectName: string) => string
-> = {
+// Hidden files and AGENTS.md pass the conflict check so a repository can
+// adopt the scaffold in place, and the ones a create would write are named.
+const OWNER_FILES_KEPT: Record<string, (projectName: string) => string> = {
   '.gitignore': messages.keepingExistingGitignore,
-  '.mcp.json': messages.keepingExistingMcpConfig
+  '.mcp.json': messages.keepingExistingMcpConfig,
+  'AGENTS.md': messages.keepingExistingAgentsFile
 }
 
 export async function createDirectory(
@@ -82,10 +79,8 @@ export async function createDirectory(
       )
     }
 
-    for (const [hidden, keeping] of Object.entries(
-      HIDDEN_FILES_TEMPLATES_SHIP
-    )) {
-      if (currentDir.includes(hidden)) {
+    for (const [name, keeping] of Object.entries(OWNER_FILES_KEPT)) {
+      if (currentDir.includes(name)) {
         logger.log(keeping(projectName))
       }
     }

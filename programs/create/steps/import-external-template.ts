@@ -735,7 +735,7 @@ async function copyTemplateDirectory(
   sourceDir: string,
   projectPath: string,
   logger: {log(...args: unknown[]): void; error(...args: unknown[]): void},
-  ownerFiles: OwnerHiddenFiles
+  ownerFiles: OwnerFiles
 ): Promise<void> {
   const droppedLinks = await utils.copyDirectoryWithSymlinks(
     sourceDir,
@@ -746,7 +746,7 @@ async function copyTemplateDirectory(
     logger.log(messages.droppedTemplateLinks(droppedLinks))
   }
 
-  await restoreOwnerHiddenFiles(projectPath, ownerFiles)
+  await restoreOwnerFiles(projectPath, ownerFiles)
   await removeTemplateScaffoldingFiles(projectPath)
   const dropped = await removeStaleTemplateLockfiles(projectPath)
 
@@ -761,7 +761,7 @@ async function copyBundledTemplate(
   templateName: string,
   projectPath: string,
   logger: {log(...args: unknown[]): void; error(...args: unknown[]): void},
-  ownerFiles: OwnerHiddenFiles = NO_OWNER_FILES
+  ownerFiles: OwnerFiles = NO_OWNER_FILES
 ): Promise<TemplateProvenance | undefined> {
   const localTemplate = bundledTemplateDir(templateName)
   if (!existsSync(localTemplate)) return undefined
@@ -1074,35 +1074,42 @@ async function restoreOwnerGitignore(
   await fs.writeFile(target, merged)
 }
 
-// An owner's .mcp.json is theirs alone: the bytes read before the copy are
-// written back after it, and nothing from the template is merged in.
-async function readOwnerMcpConfig(projectPath: string): Promise<Buffer | null> {
+// An owner's .mcp.json and AGENTS.md are theirs alone: the bytes read before
+// the copy are written back after it, with nothing from the template merged in.
+async function readOwnerFile(
+  projectPath: string,
+  name: string
+): Promise<Buffer | null> {
   try {
-    return await fs.readFile(path.join(projectPath, '.mcp.json'))
+    return await fs.readFile(path.join(projectPath, name))
   } catch {
     return null
   }
 }
 
-export interface OwnerHiddenFiles {
+export interface OwnerFiles {
   gitignore: string | null
   mcpConfig: Buffer | null
+  agentsFile: Buffer | null
 }
 
-const NO_OWNER_FILES: OwnerHiddenFiles = {gitignore: null, mcpConfig: null}
+const NO_OWNER_FILES: OwnerFiles = {
+  gitignore: null,
+  mcpConfig: null,
+  agentsFile: null
+}
 
-async function readOwnerHiddenFiles(
-  projectPath: string
-): Promise<OwnerHiddenFiles> {
+async function readOwnerFiles(projectPath: string): Promise<OwnerFiles> {
   return {
     gitignore: await readOwnerGitignore(projectPath),
-    mcpConfig: await readOwnerMcpConfig(projectPath)
+    mcpConfig: await readOwnerFile(projectPath, '.mcp.json'),
+    agentsFile: await readOwnerFile(projectPath, 'AGENTS.md')
   }
 }
 
-async function restoreOwnerHiddenFiles(
+async function restoreOwnerFiles(
   projectPath: string,
-  ownerFiles: OwnerHiddenFiles
+  ownerFiles: OwnerFiles
 ): Promise<void> {
   await restoreOwnerGitignore(projectPath, ownerFiles.gitignore)
 
@@ -1112,18 +1119,26 @@ async function restoreOwnerHiddenFiles(
       ownerFiles.mcpConfig
     )
   }
+
+  if (ownerFiles.agentsFile !== null) {
+    await fs.writeFile(
+      path.join(projectPath, 'AGENTS.md'),
+      ownerFiles.agentsFile
+    )
+  }
 }
 
-// A copy that failed partway may already have replaced these two by name.
+// A copy that failed partway may already have replaced these by name.
 // The owner's bytes go back exactly as read, with nothing merged in, and the
 // paths that could not be written back are answered.
-export async function putBackOwnerHiddenFiles(
+export async function putBackOwnerFiles(
   projectPath: string,
-  ownerFiles: OwnerHiddenFiles
+  ownerFiles: OwnerFiles
 ): Promise<string[]> {
   const files: Array<[string, string | Buffer | null]> = [
     ['.gitignore', ownerFiles.gitignore],
-    ['.mcp.json', ownerFiles.mcpConfig]
+    ['.mcp.json', ownerFiles.mcpConfig],
+    ['AGENTS.md', ownerFiles.agentsFile]
   ]
   const notRestored: string[] = []
 
@@ -1200,7 +1215,7 @@ export async function importExternalTemplate(
   }
 
   const ownerFiles = dirExistedBeforeImport
-    ? await readOwnerHiddenFiles(projectPath)
+    ? await readOwnerFiles(projectPath)
     : NO_OWNER_FILES
   // The staging folder an archive unpacks into, removed on every way out.
   let tempRoot: string | undefined
@@ -1393,7 +1408,7 @@ export async function importExternalTemplate(
       logger.log(messages.droppedTemplateLinks(droppedLinks))
     }
 
-    await restoreOwnerHiddenFiles(projectPath, ownerFiles)
+    await restoreOwnerFiles(projectPath, ownerFiles)
     await removeTemplateScaffoldingFiles(projectPath)
     const droppedLockfiles = await removeStaleTemplateLockfiles(projectPath)
 
@@ -1523,7 +1538,7 @@ export async function importExternalTemplate(
     )
     const notRestored = ownsProjectDir
       ? []
-      : await putBackOwnerHiddenFiles(projectPath, ownerFiles)
+      : await putBackOwnerFiles(projectPath, ownerFiles)
 
     throw noteIncompleteCleanup(failure, {leftBehind, notRestored})
   } finally {

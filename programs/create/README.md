@@ -58,6 +58,10 @@ Creates a new extension project with the specified configuration.
   - `declarePackageManager` (boolean, optional) - Whether `package.json` gets a `packageManager` field naming the package manager of the machine that runs the create. Defaults to `true`. Set it to `false` when a server creates the project for someone else, since pnpm and Yarn refuse to install a project whose field names another manager. A `packageManager` the template ships is kept either way
   - `cliVersion` (string, optional) - CLI version for package.json
 
+## The AGENTS.md file
+
+Every new project gets a short `AGENTS.md` that tells a coding agent how to run, check and build the extension. One that the template ships or that is already in the folder is kept as it is.
+
 ## Templates
 
 Templates are sourced from the public templates repository. Browse the catalog on the [Extension.js templates page](https://extension.js.org/templates) and reference templates by name (for example, `content`, `content-react`, `content-vue`).

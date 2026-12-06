@@ -115,6 +115,35 @@ describe('a failed create leaves nothing half-personalized on disk', {
     expect(fs.existsSync(projectPath)).toBe(false)
   })
 
+  // A folder named .gitignore stops the step after AGENTS.md is written.
+  it.each([
+    undefined,
+    'my own rules'
+  ])('leaves only the AGENTS.md the owner had (%s) when a later step fails', async (owned) => {
+    const tmpRoot = await makeTempRoot()
+    const template = path.join(tmpRoot, 'template')
+    const projectPath = path.join(tmpRoot, 'proof')
+    await fsp.mkdir(path.join(template, '.gitignore'), {recursive: true})
+    await fsp.writeFile(path.join(template, 'manifest.json'), '{}')
+    await fsp.writeFile(path.join(template, 'AGENTS.md'), 'from template')
+    if (!owned) await fsp.rm(path.join(template, 'AGENTS.md'))
+
+    await fsp.mkdir(projectPath)
+    if (owned) await fsp.writeFile(path.join(projectPath, 'AGENTS.md'), owned)
+
+    await expect(
+      runCreate(projectPath, {template, logger: noopLogger})
+    ).rejects.toThrow("Couldn't write")
+
+    expect(await fsp.readdir(projectPath)).toEqual(owned ? ['AGENTS.md'] : [])
+
+    if (owned) {
+      expect(
+        await fsp.readFile(path.join(projectPath, 'AGENTS.md'), 'utf8')
+      ).toBe(owned)
+    }
+  })
+
   // A real manager that hangs in the project folder, with a child of its
   // own there. Windows keeps a folder a process that is still leaving ran in.
   it('removes the directory after an install that timed out in it', async () => {

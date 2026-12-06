@@ -33,6 +33,8 @@ function git(cwd: string, args: string[]): string {
 }
 
 const OWNER_MCP_CONFIG = '{"mcpServers":{"mine":{"command":"true"}}}'
+const OWNER_AGENTS_FILE = 'my own rules'
+const TEMPLATE_AGENTS_FILE = '# rules the template ships\n'
 const TEMPLATE_MCP_CONFIG = '{"mcpServers":{"shipped":{"command":"true"}}}\n'
 
 async function runCreate(
@@ -142,7 +144,8 @@ beforeAll(async () => {
   const catalog = await serveExamplesCatalog({
     'ships-mcp': {
       ...fixtureExtensionFiles('ships-mcp'),
-      '.mcp.json': TEMPLATE_MCP_CONFIG
+      '.mcp.json': TEMPLATE_MCP_CONFIG,
+      'AGENTS.md': TEMPLATE_AGENTS_FILE
     }
   })
 
@@ -160,6 +163,7 @@ beforeAll(async () => {
 
       if (key !== 'mcpFresh') {
         await fs.writeFile(path.join(dir, '.mcp.json'), OWNER_MCP_CONFIG)
+        await fs.writeFile(path.join(dir, 'AGENTS.md'), OWNER_AGENTS_FILE)
       }
 
       logs.length = 0
@@ -237,6 +241,27 @@ describe('create into a directory that is already a repository', () => {
       expect.soft(R[`${key}Logs`], key).toMatch(/already has a .*\.mcp\.json/)
       expect(existsSync(path.join(R[key], 'src', 'manifest.json'))).toBe(true)
     }
+  })
+
+  it('keeps the AGENTS.md the owner wrote, byte for byte, and says so', async () => {
+    for (const key of ['mcpBundled', 'mcpCatalog']) {
+      const kept = await fs.readFile(path.join(R[key], 'AGENTS.md'), 'utf8')
+      expect.soft(kept, key).toBe(OWNER_AGENTS_FILE)
+      expect.soft(R[`${key}Logs`], key).toMatch(/already has an .*AGENTS\.md/)
+    }
+  })
+
+  it('keeps the AGENTS.md a template ships', async () => {
+    const shipped = await fs.readFile(
+      path.join(R.mcpFresh, 'AGENTS.md'),
+      'utf8'
+    )
+    expect(shipped).toBe(TEMPLATE_AGENTS_FILE)
+  })
+
+  it('commits the AGENTS.md it writes with the rest of the project', () => {
+    expect(git(R.empty, ['ls-files', 'AGENTS.md'])).toBe('AGENTS.md')
+    expect(git(R.empty, ['status', '--porcelain'])).toBe('')
   })
 
   it('still gives a folder without one the MCP client file the template ships', async () => {

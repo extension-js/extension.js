@@ -49,6 +49,7 @@
 - **Reset stored state in a running session**: `extension storage remove --key <key>` deletes the keys you name and `extension storage clear` empties an area, with no need for `--allow-eval`. [Docs](https://extension.js.org/docs/commands/storage)
 - **Keep a production build beside dev**: `extension dev` warns before it replaces a production build in `dist/<browser>`, and `extension dev --out-dir <path>` writes the dev output somewhere else. [Docs](https://extension.js.org/docs/commands/dev)
 - **AI sidebars that ask before they send a page**: new projects from the `ai-chatgpt`, `ai-claude`, `ai-gemini` and `ai-perplexity` templates send the open page to the AI only when you check "Include this page", and their sidebar now works in Firefox too.
+- **Coding agents that know your extension from the first session**: every project from `extension create` now has a short `AGENTS.md` that tells an agent how to run, check and build the extension without opening a browser window, and an `AGENTS.md` you already have stays as it is.
 
 ## Also
 
