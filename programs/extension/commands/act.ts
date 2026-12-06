@@ -16,6 +16,7 @@ import {
 } from '../browsers/browsers-lib/browser-family'
 import {MAX_RESULT_BYTES} from '../browsers/browsers-lib/eval-result-cap'
 import {evaluateChromiumTabDocument} from '../browsers/run-chromium/cdp/evaluate-tab-document'
+import {triggerChromiumAction} from '../browsers/run-chromium/cdp/trigger-action'
 import {
   evaluateExtensionDocument,
   evaluateTabDocument,
@@ -39,6 +40,7 @@ import {
 import {LOG_CONTEXTS, type LogContext} from '../helpers/log-contexts'
 import {
   alreadyNamesEngine,
+  clickFiredOnClicked,
   commandDescriptions,
   controlDisabledInSession,
   controlDisabledInSessionPlain,
@@ -46,6 +48,8 @@ import {
   navigateFailed,
   openedActionPopup,
   openedSurface,
+  openedWithToolbarClick,
+  openSurfaceClickFailedPlain,
   openSurfaceFailed,
   openSurfaceGestureStep,
   openSurfaceNeedsGesture,
@@ -207,6 +211,20 @@ interface RunInput {
     browser: string,
     result: ActResultLike
   ) => Record<string, unknown>
+  // Answers in place of the bridge command when it returns a result.
+  route?: (session: RouteSession) => Promise<ActResultLike | undefined>
+}
+
+interface RouteSession {
+  bridge: DevelopBridge
+  projectPath: string
+  browser: string
+  timeoutMs: number
+  command: (payload: {
+    op: CommandOp
+    target: {context: ActContext}
+    args: Record<string, unknown>
+  }) => Promise<ActResultLike>
 }
 
 // A named refusal from the guest maps straight onto the E_ table. Refusals
@@ -600,27 +618,12 @@ function manifestDeclaresPopup(manifest: Record<string, unknown>): boolean {
   return false
 }
 
-// `popup` and `sidebar` always need the click on Chromium. `action` needs it
-// only when a popup is declared, since without one the verb replays the
-// onClicked listeners, which no gesture rule guards.
-function gestureRefusal(
-  surface: string,
-  bridge: DevelopBridge,
-  projectPath: string,
-  browser: string
-): Refusal | undefined {
-  // Only Chromium gates these on a real click. Every other engine, Gecko forks
-  // and WebKit included, answers for itself through the bridge.
-  if (!isChromiumBrowser(browser)) return undefined
-
-  const gated =
-    surface === 'popup' ||
-    surface === 'sidebar' ||
-    (surface === 'action' &&
-      manifestDeclaresPopup(
-        readSessionManifest(bridge, projectPath, browser) ?? {}
-      ))
-  if (!gated) return undefined
+// The side panel needs a real click on Chromium. The popup goes through the
+// debugger's simulated toolbar click instead, see openThroughToolbarClick.
+function gestureRefusal(surface: string, browser: string): Refusal | undefined {
+  // Every other engine, Gecko forks and WebKit included, answers for itself
+  // through the bridge.
+  if (!isChromiumBrowser(browser) || surface !== 'sidebar') return undefined
 
   return {
     message: openSurfaceNeedsGesture(surface),
@@ -628,6 +631,141 @@ function gestureRefusal(
     code: CODES.E_USER_GESTURE_REQUIRED,
     hint: openSurfaceGestureStep(surface)
   }
+}
+
+// On Chromium `popup` and `action` go through the toolbar click. An action
+// with no popup falls back to replaying onClicked when the click fails.
+async function openRoute(
+  surface: string,
+  session: RouteSession,
+  trigger: typeof triggerChromiumAction
+): Promise<ActResultLike | undefined> {
+  const {bridge, projectPath, browser} = session
+
+  if (!isChromiumBrowser(browser)) return undefined
+  if (surface !== 'popup' && surface !== 'action') return undefined
+
+  const result = await openThroughToolbarClick(surface, session, trigger)
+
+  if (
+    !result.ok &&
+    surface === 'action' &&
+    !manifestDeclaresPopup(
+      readSessionManifest(bridge, projectPath, browser) ?? {}
+    )
+  ) {
+    return undefined
+  }
+
+  return result
+}
+
+// The manifest key a toolbar click goes through, prefix dropped.
+function actionManifestKey(manifest: Record<string, unknown>): string {
+  for (const key of ['action', 'browser_action', 'page_action']) {
+    if (
+      Object.keys(manifest).some(
+        (name) => name === key || name.endsWith(`:${key}`)
+      )
+    ) {
+      return key
+    }
+  }
+
+  return 'action'
+}
+
+const ACTION_EVENT: Record<string, string> = {
+  action: 'action.onClicked',
+  browser_action: 'browserAction.onClicked',
+  page_action: 'pageAction.onClicked'
+}
+
+function declaresActiveTab(manifest: Record<string, unknown>): boolean {
+  return Object.entries(manifest).some(
+    ([key, value]) =>
+      /(?:^|:)permissions$/.test(key) &&
+      Array.isArray(value) &&
+      value.includes('activeTab')
+  )
+}
+
+// Chromium opens a popup only on a user gesture, and the debugger's
+// Extensions.triggerAction (Chrome 146+) is that gesture: the toolbar click.
+async function openThroughToolbarClick(
+  surface: string,
+  session: RouteSession,
+  trigger: typeof triggerChromiumAction
+): Promise<ActResultLike> {
+  const {bridge, projectPath, browser, timeoutMs} = session
+  const ready = bridge.readReadyContractDocument?.(projectPath, browser) as
+    | {cdpPort?: unknown; extensionId?: unknown}
+    | null
+    | undefined
+  const cdpPort = typeof ready?.cdpPort === 'number' ? ready.cdpPort : 0
+  const extensionId =
+    typeof ready?.extensionId === 'string' ? ready.extensionId : ''
+
+  const refuse = (reason: string): ActResultLike => ({
+    ok: false,
+    error: {
+      name: 'Unsupported',
+      message: openSurfaceClickFailedPlain(surface, reason),
+      engine: 'chromium',
+      code: 'needs_user_gesture',
+      hint: openSurfaceGestureStep(surface)
+    } as ActResultLike['error']
+  })
+
+  if (!cdpPort) {
+    return refuse('the session contract names no browser debugger port')
+  }
+
+  if (!extensionId) {
+    return refuse('the session contract names no extension id')
+  }
+
+  let tabUrl: string | undefined
+
+  try {
+    const tabs = await session.command({
+      op: 'tabs.query',
+      target: {context: 'background'},
+      args: {active: true, lastFocusedWindow: true}
+    })
+    const rows = tabs?.ok && Array.isArray(tabs.value) ? tabs.value : []
+    const url = (rows[0] as {url?: unknown} | undefined)?.url
+
+    if (typeof url === 'string' && url) tabUrl = url
+  } catch {
+    // The debugger still finds the tab when the session holds only one.
+  }
+
+  const outcome = await trigger({cdpPort, extensionId, tabUrl, timeoutMs})
+
+  if (!outcome.ok) return refuse(outcome.reason)
+
+  const manifest = readSessionManifest(bridge, projectPath, browser) ?? {}
+  const manifestKey = actionManifestKey(manifest)
+  const value: Record<string, unknown> = {
+    via: 'trigger_action',
+    gesture: true,
+    tab: {url: outcome.tabUrl},
+    manifestKey
+  }
+
+  if (declaresActiveTab(manifest)) value.activeTabGranted = true
+
+  if (outcome.popupUrl) {
+    value.popupUrl = outcome.popupUrl
+
+    if (surface === 'action') value.triggered = 'popup'
+    else value.opened = 'popup'
+  } else {
+    value.triggered = 'onClicked'
+  }
+
+  return {ok: true, value}
 }
 
 function navigateResultLines(value: unknown): string[] | undefined {
@@ -656,11 +794,32 @@ function openResultLines(value: unknown): string[] | undefined {
     warning?: unknown
     manifestKey?: unknown
     alreadyOpen?: unknown
+    via?: unknown
   }
   const manifestKey =
     typeof reply.manifestKey === 'string' && reply.manifestKey
       ? reply.manifestKey
       : undefined
+
+  if (reply.via === 'trigger_action') {
+    const tab = reply as {tab?: {url?: unknown}; activeTabGranted?: unknown}
+    const tabUrl = String(tab.tab?.url ?? 'the active tab')
+    const granted = tab.activeTabGranted === true
+
+    if (reply.triggered === 'onClicked') {
+      return clickFiredOnClicked(
+        ACTION_EVENT[manifestKey ?? 'action'] ?? 'action.onClicked',
+        tabUrl,
+        granted
+      )
+    }
+
+    return openedWithToolbarClick(
+      reply.triggered === 'popup' ? 'action' : 'popup',
+      tabUrl,
+      granted
+    )
+  }
 
   if (reply.alreadyOpen === true) {
     return [
@@ -1109,6 +1268,7 @@ interface ActCommandDeps {
   evaluateGecko?: typeof evaluateExtensionDocument
   evaluateGeckoTab?: typeof evaluateTabDocument
   evaluateChromiumTab?: typeof evaluateChromiumTabDocument
+  triggerAction?: typeof triggerChromiumAction
 }
 
 async function runCommand(
@@ -1274,10 +1434,32 @@ async function runCommand(
     })
   }
 
-  let result: ActResultLike
+  let result: ActResultLike | undefined
 
   try {
-    result = await controller.command({
+    result = await input.route?.({
+      bridge,
+      projectPath,
+      browser,
+      timeoutMs,
+      command: (payload) =>
+        controller.command({
+          ...payload,
+          target:
+            payload.target as import('extension-develop/bridge').BridgeTarget,
+          timeoutMs
+        })
+    })
+  } catch (err) {
+    controller.close()
+    fail((err as Error | undefined)?.message || 'command failed', {
+      ...outputFrame,
+      code: CODES.E_CONTROL_UNAVAILABLE
+    })
+  }
+
+  try {
+    result ??= await controller.command({
       op: input.op,
       // The engine's BridgeTarget lists 7 of the 10 contexts the CLI routes. The
       // cast goes once its context is the engine's own LogContext.
@@ -1954,7 +2136,7 @@ export function registerActCommands(
       .command('open')
       .arguments('<surface> [project-path]')
       .description(
-        'Open an extension surface: popup, options, sidebar, action, or command (requires --allow-control)'
+        'Open an extension surface: popup, options, sidebar, action, or command (requires --allow-control). On Chromium 146+ popup and action send a simulated toolbar click to the active tab, which grants activeTab there like a real click'
       )
       .option(
         '--name <command>',
@@ -2000,8 +2182,14 @@ export function registerActCommands(
           args,
           opts,
           preflight: (bridge, projectPath, browser) =>
-            gestureRefusal(surface, bridge, projectPath, browser) ??
+            gestureRefusal(surface, browser) ??
             optionsNotDeclaredRefusal(surface, bridge, projectPath, browser),
+          route: (session) =>
+            openRoute(
+              surface,
+              session,
+              deps.triggerAction ?? triggerChromiumAction
+            ),
           pretty: {
             value: openResultLines,
             failure: (error) =>

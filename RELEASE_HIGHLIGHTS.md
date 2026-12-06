@@ -49,6 +49,7 @@
 
 - `extension dev` no longer replaces the new tab page with a blank one in Chromium-based browsers, so a theme's new tab colors show and an extension that overrides the new tab page keeps the welcome page.
 - `build --zip-source` packs the project's lockfile even when its .gitignore lists it, so a store reviewer who runs `npm ci` installs the versions the build used, and it leaves out agent and editor config (`.mcp.json`, `.claude`, `.cursor`, `.vscode`, `.idea`, `*.local.json`) unless `--zip-source-include` names it.
+- `extension open popup` and `extension open action` now work in Chrome, Edge and other Chromium-based browsers from version 146, so an activeTab extension can be shown working without a person's click: they send a simulated toolbar click to the active tab, which opens the real popup (or fires `action.onClicked` when there is none) and grants activeTab on that tab like a real click.
 - `extension storage remove --key <key>` and `extension storage clear` remove keys or empty a storage area in a running session, so it no longer takes `extension eval --allow-eval`. Clear keeps the Extension.js runtime's own keys.
 - A project made with `extension create` no longer declares Firefox data collection for you, since only the owner can say what the extension collects. Its `.gitignore` keeps the lockfile, and `STORE.md` suggests a category each store accepts.
 

@@ -188,7 +188,7 @@ const COMMAND_TABLE = [
       {name: 'project-path', required: false}
     ],
     description:
-      'Open an extension surface: popup, options, sidebar, action, or command (requires --allow-control)',
+      'Open an extension surface: popup, options, sidebar, action, or command (requires --allow-control). On Chromium 146+ popup and action send a simulated toolbar click to the active tab, which grants activeTab there like a real click',
     supportsSourceInspection: false
   },
   {
@@ -1425,6 +1425,40 @@ export function openSurfaceGestureStep(surface: string): string {
 
 export function openSurfaceNeedsGesturePlain(surface: string): string {
   return `Chromium opens the ${openSurfaceNoun(surface)} only in response to a user gesture, so extension open ${surface} can't open it from the command line.`
+}
+
+// The debugger's simulated toolbar click could not be sent, so the gesture
+// rule stands and the reason says why the click did not go through.
+export function openSurfaceClickFailedPlain(
+  surface: string,
+  reason: string
+): string {
+  return `${openSurfaceNeedsGesturePlain(surface).replace(/\.$/, '')} without the simulated toolbar click, and that click failed: ${reason}.`
+}
+
+const ACTIVE_TAB_GRANTED_LINE =
+  'Like a real click, it granted activeTab on that tab.'
+
+export function openedWithToolbarClick(
+  surface: string,
+  tabUrl: string,
+  activeTabGranted: boolean
+): string[] {
+  return [
+    `${getLoggingPrefix('success')} Opened the ${openSurfaceNoun(surface)} on ${fmt.val(tabUrl)} with a simulated toolbar click.`,
+    ...(activeTabGranted ? [ACTIVE_TAB_GRANTED_LINE] : [])
+  ]
+}
+
+export function clickFiredOnClicked(
+  event: string,
+  tabUrl: string,
+  activeTabGranted: boolean
+): string[] {
+  return [
+    `${getLoggingPrefix('success')} The simulated toolbar click on ${fmt.val(tabUrl)} fired ${code(event)}. The action has no popup, so no popup opened.`,
+    ...(activeTabGranted ? [ACTIVE_TAB_GRANTED_LINE] : [])
+  ]
 }
 
 export function optionsPageNotDeclaredStep(): string {
