@@ -232,6 +232,8 @@ export interface RunInstallOptions {
   // 'tee' shows the child's output as it arrives and still captures it.
   stdio: 'inherit' | 'ignore' | 'pipe' | 'tee'
   timeoutMs?: number
+  // Set over the environment the install inherits.
+  env?: Record<string, string>
   spawn?: SpawnProcess
   platform?: NodeJS.Platform
   // How the install's process group is signaled, process.kill unless given.
@@ -421,7 +423,10 @@ export async function runInstall(
     cwd: opts.cwd,
     // cross-spawn runs the .cmd shims on Windows and escapes each argument,
     // so the project path never becomes part of a shell string.
-    env: buildExecEnv(process.env, opts.cwd, platform) as NodeJS.ProcessEnv,
+    env: {
+      ...buildExecEnv(process.env, opts.cwd, platform),
+      ...opts.env
+    } as NodeJS.ProcessEnv,
     ...(ownGroup ? {detached: true} : {})
   })
   // A stand-in spawn has no real group, so only a given signaler reaches one.

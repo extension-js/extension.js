@@ -27,6 +27,7 @@ interface CreateOptions {
     template?: string;
     install?: boolean;
     git?: boolean;
+    declarePackageManager?: boolean;
     cliVersion?: string;
     logger?: CreateLogger;
 }
@@ -45,7 +46,7 @@ interface CreateResult {
 }
 
 ## create/module#extensionCreate
-declare function extensionCreate(projectNameInput: string | undefined, { cliVersion, template, install, git, logger }: CreateOptions): Promise<CreateResult>;
+declare function extensionCreate(projectNameInput: string | undefined, { cliVersion, template, install, git, declarePackageManager, logger }: CreateOptions): Promise<CreateResult>;
 
 ## create/steps/import-external-template#TEMPLATE_ALIASES
 declare const TEMPLATE_ALIASES: Readonly<Record<string, string>>;

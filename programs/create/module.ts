@@ -29,6 +29,9 @@ export interface CreateOptions {
   template?: string
   install?: boolean
   git?: boolean
+  // Off for a host that creates the project for someone else: package.json
+  // then names a package manager only when the template pins one.
+  declarePackageManager?: boolean
   cliVersion?: string
   logger?: CreateLogger
 }
@@ -60,6 +63,7 @@ export async function extensionCreate(
     template,
     install = false,
     git = true,
+    declarePackageManager = true,
     logger = console
   }: CreateOptions
 ): Promise<CreateResult> {
@@ -68,6 +72,7 @@ export async function extensionCreate(
     template,
     install,
     git,
+    declarePackageManager,
     logger
   })
 }
