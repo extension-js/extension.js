@@ -235,7 +235,9 @@ const REFUSAL_TO_CODE: Record<string, ErrorCode> = {
   injection_refused: CODES.E_COMMAND_UNSUPPORTED_FOR_TARGET,
   // The browser turned the extension away, so no executor will ever answer
   // and no debugger route has a document to find.
-  extension_load_refused: CODES.E_EXTENSION_LOAD_REFUSED
+  extension_load_refused: CODES.E_EXTENSION_LOAD_REFUSED,
+  // A remove named a dev runtime key: the caller's input, refused on purpose.
+  internal_storage_key: CODES.E_ARGS
 }
 
 // Gecko ("call to eval() blocked by CSP") and Chromium ("Refused to evaluate
@@ -1585,7 +1587,11 @@ export function registerActCommands(
         '--area <local|sync|session|managed>',
         'storage area (default local)'
       )
-      .option('--key <key>', 'key to get or set')
+      .option(
+        '--key <key>',
+        'key to get or set, or to remove (repeat --key to remove several)',
+        (value: string, previous: string[] = []) => [...previous, value]
+      )
       .option('--value <json>', 'JSON value to set (with set)')
       .option(
         '--context <background|popup|options|sidebar|content>',
@@ -1595,9 +1601,24 @@ export function registerActCommands(
     async (
       action: string,
       projectPathArg: string,
-      opts: CommonActOptions & {area?: string; key?: string; value?: string}
+      opts: CommonActOptions & {area?: string; key?: string[]; value?: string}
     ) => {
       const area = opts.area || 'local'
+      const keys = opts.key || []
+      const failArgs = (message: string) =>
+        fail(message, {
+          command: 'storage',
+          code: CODES.E_ARGS,
+          output: opts.output
+        })
+
+      // Only remove takes several keys. A second --key on get or set would
+      // otherwise be dropped without a word.
+      if (action !== 'remove' && keys.length > 1) {
+        failArgs(
+          `storage ${action} takes one --key (only remove takes several)`
+        )
+      }
 
       if (action === 'get') {
         await runCommand(
@@ -1606,7 +1627,7 @@ export function registerActCommands(
             command: 'storage',
             op: 'storage.get',
             target: targetFrom(opts, 'storage'),
-            args: opts.key ? {area, key: opts.key} : {area},
+            args: keys[0] ? {area, key: keys[0]} : {area},
             opts
           },
           deps
@@ -1616,12 +1637,8 @@ export function registerActCommands(
       }
 
       if (action === 'set') {
-        if (!opts.key || opts.value == null) {
-          fail('storage set requires --key and --value', {
-            command: 'storage',
-            code: CODES.E_ARGS,
-            output: opts.output
-          })
+        if (!keys[0] || opts.value == null) {
+          failArgs('storage set requires --key and --value')
         }
 
         let parsed: unknown
@@ -1638,7 +1655,7 @@ export function registerActCommands(
             command: 'storage',
             op: 'storage.set',
             target: targetFrom(opts, 'storage'),
-            args: {area, items: {[opts.key as string]: parsed}},
+            args: {area, items: {[keys[0]]: parsed}},
             opts
           },
           deps
@@ -1647,11 +1664,61 @@ export function registerActCommands(
         return
       }
 
-      fail(`unknown storage action: ${action} (use get or set)`, {
-        command: 'storage',
-        code: CODES.E_ARGS,
-        output: opts.output
-      })
+      if (action === 'remove') {
+        if (!keys.length) {
+          failArgs(
+            'storage remove requires --key (repeat it to remove several)'
+          )
+        }
+
+        const internal = keys.filter((key) => key.startsWith('__extjs'))
+
+        if (internal.length) {
+          failArgs(
+            `storage remove refuses ${internal.join(', ')}: __extjs* keys belong to the Extension.js dev runtime, not the extension`
+          )
+        }
+
+        await runCommand(
+          {
+            projectPathArg,
+            command: 'storage',
+            op: 'storage.remove',
+            target: targetFrom(opts, 'storage'),
+            args: {area, keys},
+            opts
+          },
+          deps
+        )
+
+        return
+      }
+
+      if (action === 'clear') {
+        if (keys.length || opts.value != null) {
+          failArgs(
+            'storage clear takes no --key or --value: it removes every key the extension stored in the area'
+          )
+        }
+
+        await runCommand(
+          {
+            projectPathArg,
+            command: 'storage',
+            op: 'storage.clear',
+            target: targetFrom(opts, 'storage'),
+            args: {area},
+            opts
+          },
+          deps
+        )
+
+        return
+      }
+
+      failArgs(
+        `unknown storage action: ${action} (use get, set, remove or clear)`
+      )
     }
   )
 

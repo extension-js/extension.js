@@ -616,40 +616,69 @@ const PRODUCER_HEAD = `;(function () {
           }
           return;
         }
-        if (op === "storage.get" || op === "storage.set") {
+        if (op === "storage.get" || op === "storage.set" || op === "storage.remove" || op === "storage.clear") {
           // chrome.* storage is callback-only on Gecko and older Chromium.
           // Prefer promisified browser.*, then fall back to the callback shape.
           var storageNS = (g.browser && g.browser.storage) ? g.browser.storage : chrome.storage;
-          var storageArea = storageNS && storageNS[args.area || "local"];
-          if (!storageArea) { replyErr(cmdId, "StorageError", "storage." + (args.area || "local") + " unavailable"); return; }
-          var isSet = op === "storage.set";
-          var callArgs = isSet ? [args.items || {}] : [args.key != null ? args.key : null];
+          var areaName = args.area || "local";
+          var storageArea = storageNS && storageNS[areaName];
+          if (!storageArea) { replyErr(cmdId, "StorageError", "storage." + areaName + " unavailable"); return; }
           // The dev runtime keeps its own bookkeeping under __extjs* keys in
-          // the same area; a whole-area read shows only the extension's data.
+          // the same area: a whole-area read hides them and a clear keeps them.
+          var isFrameworkKey = function (k) { return String(k).indexOf("__extjs") === 0; };
           var withoutFrameworkKeys = function (r) {
             if (args.key != null || !r || typeof r !== "object") return r;
             var own = {};
             for (var k in r) {
-              if (Object.prototype.hasOwnProperty.call(r, k) && k.indexOf("__extjs") !== 0) own[k] = r[k];
+              if (Object.prototype.hasOwnProperty.call(r, k) && !isFrameworkKey(k)) own[k] = r[k];
             }
             return own;
           };
           var onStorageOk = function (r) { replyOk(cmdId, isSet ? {set: Object.keys(args.items || {})} : withoutFrameworkKeys(r)); };
           var onStorageErr = function (e) { replyErr(cmdId, "StorageError", (e && e.message) || String(e)); };
-          var storageFn = isSet ? storageArea.set : storageArea.get;
-          try {
-            var storageRet = storageFn.apply(storageArea, callArgs);
-            if (storageRet && typeof storageRet.then === "function") {
-              storageRet.then(onStorageOk, onStorageErr);
+          var callStorage = function (method, callArgs, onOk) {
+            var storageFn = storageArea[method];
+            if (typeof storageFn !== "function") { replyErr(cmdId, "StorageError", "storage." + areaName + "." + method + " unavailable"); return; }
+            try {
+              var storageRet = storageFn.apply(storageArea, callArgs);
+              if (storageRet && typeof storageRet.then === "function") {
+                storageRet.then(onOk, onStorageErr);
+                return;
+              }
+            } catch (e) { /* not thenable / threw synchronously: fall back to callback */ }
+            try {
+              storageFn.apply(storageArea, callArgs.concat([function (r) {
+                var le = chrome.runtime && chrome.runtime.lastError;
+                if (le) onStorageErr(le); else onOk(r);
+              }]));
+            } catch (e) { onStorageErr(e); }
+          };
+          if (op === "storage.get") {
+            callStorage("get", [args.key != null ? args.key : null], function (r) { replyOk(cmdId, withoutFrameworkKeys(r)); });
+          } else if (op === "storage.set") {
+            callStorage("set", [args.items || {}], function () { replyOk(cmdId, {set: Object.keys(args.items || {})}); });
+          } else if (op === "storage.remove") {
+            var removeKeys = Array.isArray(args.keys) ? args.keys : (args.key != null ? [args.key] : []);
+            if (!removeKeys.length) { replyErr(cmdId, "BadRequest", "storage.remove needs at least one key"); return; }
+            var internalKeys = [];
+            for (var ri = 0; ri < removeKeys.length; ri++) {
+              if (typeof removeKeys[ri] !== "string" || !removeKeys[ri]) { replyErr(cmdId, "BadRequest", "storage.remove keys must be non-empty strings"); return; }
+              if (isFrameworkKey(removeKeys[ri])) internalKeys.push(removeKeys[ri]);
+            }
+            if (internalKeys.length) {
+              replyErr(cmdId, "BadRequest", "refusing to remove " + internalKeys.join(", ") + ": __extjs* keys belong to the Extension.js dev runtime, not the extension", "internal_storage_key");
               return;
             }
-          } catch (e) { /* not thenable / threw synchronously: fall back to callback */ }
-          try {
-            storageFn.apply(storageArea, callArgs.concat([function (r) {
-              var le = chrome.runtime && chrome.runtime.lastError;
-              if (le) onStorageErr(le); else onStorageOk(r);
-            }]));
-          } catch (e) { onStorageErr(e); }
+            callStorage("remove", [removeKeys], function () { replyOk(cmdId, {removed: removeKeys}); });
+          } else {
+            // A clear removes every key but the runtime's own, so the session
+            // keeps working. area.clear() would wipe those too.
+            callStorage("get", [null], function (r) {
+              var ownKeys = Object.keys(withoutFrameworkKeys(r || {}) || {});
+              if (!ownKeys.length) { replyOk(cmdId, {removed: []}); return; }
+              callStorage("remove", [ownKeys], function () { replyOk(cmdId, {removed: ownKeys}); });
+            });
+          }
           return;
         }
         if (op === "reload") {

@@ -133,6 +133,8 @@ const CONTROL_OPS: ReadonlySet<CommandOp> = new Set([
   'eval',
   'storage.get',
   'storage.set',
+  'storage.remove',
+  'storage.clear',
   'reload',
   'open',
   'tabs.query',
