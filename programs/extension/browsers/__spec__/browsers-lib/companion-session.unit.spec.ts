@@ -34,16 +34,11 @@ function writeCompanion(dir: string) {
     path.join(dir, 'manifest.json'),
     JSON.stringify({
       name: 'Extension.js',
-      manifest_version: 3,
-      chrome_url_overrides: {newtab: 'newtab.html'}
+      manifest_version: 3
     })
   )
 
   fs.writeFileSync(path.join(dir, 'background', 'sw.js'), '// sw')
-}
-
-function readManifest(dir: string) {
-  return JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'))
 }
 
 beforeEach(() => {
@@ -81,7 +76,6 @@ describe('stageCompanionForSession', () => {
       stageCompanionForSession({
         extensionPaths: list,
         noOpen: false,
-        browser: 'chromium',
         stageRoot: profile
       })
     ).toBe(list)
@@ -89,64 +83,6 @@ describe('stageCompanionForSession', () => {
     expect(fs.existsSync(path.join(profile, 'extension-js-devtools'))).toBe(
       false
     )
-  })
-
-  it('keeps the new tab override in the --no-open copy on a browser that honours it', () => {
-    const next = stageCompanionForSession({
-      extensionPaths: [companion, user],
-      noOpen: true,
-      browser: 'chromium',
-      stageRoot: profile
-    })
-
-    expect(readManifest(next[0]).chrome_url_overrides).toEqual({
-      newtab: 'newtab.html'
-    })
-  })
-
-  it('stages a copy without the new tab override for a browser that only loads over CDP', () => {
-    const next = stageCompanionForSession({
-      extensionPaths: [companion, user],
-      noOpen: false,
-      browser: 'yandex',
-      stageRoot: profile
-    })
-
-    const staged = stagedCompanionPath(profile, companion)
-    expect(next).toEqual([staged, user])
-    expect(readManifest(staged)).toEqual({
-      name: 'Extension.js',
-      manifest_version: 3
-    })
-
-    expect(
-      JSON.parse(
-        fs.readFileSync(path.join(staged, COMPANION_SESSION_FLAGS_FILE), 'utf8')
-      )
-    ).toEqual({noOpen: false, startingUrl: false})
-
-    expect(readManifest(companion).chrome_url_overrides).toEqual({
-      newtab: 'newtab.html'
-    })
-  })
-
-  it('writes the --no-open flag into the override-free copy too', () => {
-    const next = stageCompanionForSession({
-      extensionPaths: [companion, user],
-      noOpen: true,
-      browser: 'yandex',
-      stageRoot: profile
-    })
-
-    expect(readManifest(next[0]).chrome_url_overrides).toBeUndefined()
-    expect(
-      JSON.parse(
-        fs.readFileSync(
-          path.join(next[0], COMPANION_SESSION_FLAGS_FILE),
-          'utf8'
-        )
-      )
-    ).toEqual({noOpen: true, startingUrl: false})
   })
 
   it('stages a copy that says a starting URL is coming, so the welcome page opens behind it', () => {
@@ -163,10 +99,6 @@ describe('stageCompanionForSession', () => {
         fs.readFileSync(path.join(staged, COMPANION_SESSION_FLAGS_FILE), 'utf8')
       )
     ).toEqual({noOpen: false, startingUrl: true})
-
-    expect(readManifest(staged).chrome_url_overrides).toEqual({
-      newtab: 'newtab.html'
-    })
   })
 
   it('leaves the list alone when the session has no profile dir to own', () => {
@@ -342,7 +274,7 @@ describe('companionPathsForCdpLoad', () => {
 })
 
 describe('the launch configs load the staged companion under --no-open', () => {
-  it('chromium points --load-extension at the override-free copy for yandex', () => {
+  it('chromium loads the shared companion dist for yandex without --no-open', () => {
     const args = browserConfig(
       {
         options: {mode: 'development', context: root, output: {path: user}}
@@ -351,9 +283,7 @@ describe('the launch configs load the staged companion under --no-open', () => {
       {provision: false}
     )
     const flag = args.find((a) => a.startsWith('--load-extension='))
-    expect(flag).toBe(
-      `--load-extension=${[stagedCompanionPath(profile, companion), user].join()}`
-    )
+    expect(flag).toBe(`--load-extension=${[companion, user].join()}`)
   })
 
   it('chromium points --load-extension at the copy inside the profile', () => {

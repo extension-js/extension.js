@@ -27,8 +27,5 @@
   "background": {
     "chromium:service_worker": "background/index.ts",
     "firefox:scripts": ["background/index.ts"]
-  },
-  "chromium:chrome_url_overrides": {
-    "newtab": "pages/newtab.html"
   }
 }

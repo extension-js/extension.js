@@ -81,7 +81,7 @@ describe('companion extensions (load-only) are wired into BrowsersPlugin', () =>
     expect(companionIndex).toBeLessThan(userIndex)
   })
 
-  it('does not load built-in devtools when both built-in and user define new tab override', () => {
+  it('loads the built-in devtools next to a user extension that overrides the new tab page', () => {
     const root = tmpDir('extjs-devtools-ntp-guard-')
     const userOut = path.join(root, 'dist', 'chrome')
     fs.mkdirSync(userOut, {recursive: true})
@@ -108,50 +108,7 @@ describe('companion extensions (load-only) are wired into BrowsersPlugin', () =>
       JSON.stringify({
         manifest_version: 3,
         name: 'Extension.js',
-        version: '0.0.0',
-        chrome_url_overrides: {newtab: 'pages/newtab.html'}
-      }),
-      'utf-8'
-    )
-
-    const list = computeExtensionsToLoad(
-      root,
-      'development',
-      'chrome',
-      userOut,
-      []
-    )
-    expect(list).toEqual([userOut])
-  })
-
-  it('loads built-in devtools to provide blank new tab when user has no new tab override', () => {
-    const root = tmpDir('extjs-devtools-ntp-default-')
-    const userOut = path.join(root, 'dist', 'chrome')
-    fs.mkdirSync(userOut, {recursive: true})
-    fs.writeFileSync(
-      path.join(userOut, 'manifest.json'),
-      JSON.stringify({
-        manifest_version: 3,
-        name: 'User Extension',
         version: '0.0.0'
-      }),
-      'utf-8'
-    )
-
-    const devtoolsForBrowser = path.join(
-      root,
-      'dist',
-      'extension-js-devtools',
-      'chrome'
-    )
-    fs.mkdirSync(devtoolsForBrowser, {recursive: true})
-    fs.writeFileSync(
-      path.join(devtoolsForBrowser, 'manifest.json'),
-      JSON.stringify({
-        manifest_version: 3,
-        name: 'Extension.js',
-        version: '0.0.0',
-        chrome_url_overrides: {newtab: 'pages/newtab.html'}
       }),
       'utf-8'
     )
@@ -473,7 +430,7 @@ describe('companion extensions (load-only) are wired into BrowsersPlugin', () =>
     ).toEqual([devtools, userOut])
   })
 
-  it('skips built-in devtools when user source manifest defines newtab but output manifest is not built yet', () => {
+  it('keeps the built-in devtools when the user source manifest overrides the new tab page before the first build', () => {
     const root = tmpDir('extjs-devtools-source-manifest-')
     const userOut = path.join(root, 'dist', 'chrome')
     fs.mkdirSync(userOut, {recursive: true})
@@ -509,8 +466,7 @@ describe('companion extensions (load-only) are wired into BrowsersPlugin', () =>
       JSON.stringify({
         manifest_version: 3,
         name: 'Extension.js',
-        version: '0.0.0',
-        chrome_url_overrides: {newtab: 'pages/newtab.html'}
+        version: '0.0.0'
       }),
       'utf-8'
     )
@@ -533,7 +489,7 @@ describe('companion extensions (load-only) are wired into BrowsersPlugin', () =>
       [],
       sourceManifestPath
     )
-    expect(list).toEqual([themeForBrowser, userOut])
+    expect(list).toEqual([devtoolsForBrowser, themeForBrowser, userOut])
   })
 
   it('skips companion entries whose basename matches a reserved built-in package', () => {
