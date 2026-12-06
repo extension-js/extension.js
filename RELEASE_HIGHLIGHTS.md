@@ -52,6 +52,7 @@
 - `extension open popup` and `extension open action` now work in Chrome, Edge and other Chromium-based browsers from version 146, so an activeTab extension can be shown working without a person's click: they send a simulated toolbar click to the active tab, which opens the real popup (or fires `action.onClicked` when there is none) and grants activeTab on that tab like a real click.
 - `extension storage remove --key <key>` and `extension storage clear` remove keys or empty a storage area in a running session, so it no longer takes `extension eval --allow-eval`. Clear keeps the Extension.js runtime's own keys.
 - A project made with `extension create` no longer declares Firefox data collection for you, since only the owner can say what the extension collects. Its `.gitignore` keeps the lockfile, and `STORE.md` suggests a category each store accepts.
+- Chrome no longer crashes a few seconds after `extension dev`, or `extension start` with a starting URL, opens a theme project or a project that loads a theme as a companion extension: the built-in Extension.js theme now stays out when another theme is loaded.
 
 ## Upgrade notes
 
