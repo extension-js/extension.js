@@ -131,7 +131,7 @@ Useful flags:
 - `--zip-filename <name>` controls the output filename, written as `dist/<name>-<browser>.zip`. The tokens `{name}`, `{version}`, `{versionName}` and `{browser}` are filled from the manifest and the build
 - `--zip-dir <path>` writes the ZIP files to that folder instead of `dist`, relative to the project root or absolute
 - `--source-maps` writes a source map beside each script and stylesheet of a production build. The maps stay out of the ZIP file, and the build total counts them apart
-- `--out-dir <path>` writes the build to `<path>/<browser>` instead of `dist/<browser>`. A build into the folder a live dev session serves is refused, so this is how a build runs beside a dev session
+- `--out-dir <path>` writes the build to `<path>/<browser>` instead of `dist/<browser>`. A build into the folder a live dev session serves is refused, so this is how a build runs beside a dev session. `extension dev --out-dir <path>` moves the dev output the same way, and a dev session that replaces a production build says so first
 - `--polyfill` bundles the cross-browser webextension polyfill, off by default in every command. It is for a Chromium older than 148, or older than 152 when the manifest declares a `devtools_page`
 
 The full guide, with store credentials and review notes, is in the [publishing docs](https://extension.js.org/docs/publishing).
