@@ -51,9 +51,10 @@ import {
   stripChannelPrefix
 } from '../lib/messaging'
 import {applySplitChunksGuard} from '../lib/normalize-split-chunks'
-import {asAbsolute, getDirs, getDistPath} from '../lib/paths'
+import {asAbsolute, getBuildDistPath, getDirs} from '../lib/paths'
 import type {ProjectStructure} from '../lib/project'
 import {sanitize} from '../lib/sanitize'
+import {claimReadyPath, releaseReadyPathClaim} from '../lib/session-contract'
 import {
   ensureSessionArtifactsIgnoreFile,
   ensureSessionStateInProjectGitignore,
@@ -126,6 +127,7 @@ import {
 } from './lifecycle-stream'
 import * as messages from './messages'
 import {PortManager} from './port-manager'
+import {announceProductionBuildReplaced} from './production-build-notice'
 import {reservedHttpServer} from './reserved-listen'
 import {buildServerConfig, sessionSocketPath} from './server-config'
 import {claimDevSession} from './session-claim'
@@ -206,9 +208,10 @@ function frameFailedStart(
       createLifecycleStream({
         command: 'dev',
         browser,
-        distPath: getDistPath(
+        distPath: getBuildDistPath(
           asAbsolute(resolveDevProjectRoot(projectStructure)),
-          browser
+          browser,
+          devOptions.outDir
         ),
         hintFor: devOptions.hintFor
       })
@@ -420,7 +423,19 @@ async function startDevSession(
   const emulatorOrigin = emulatorLane ? resolveEmulatorOrigin() : null
   // One canonical dist output path per browser, shared with `build`/`preview`.
   // Inline `dist/<browser>` joins let output/manifest/ready.json paths drift.
-  const primaryDistPath = getDistPath(asAbsolute(packageJsonDir), browserName)
+  const primaryDistPath = getBuildDistPath(
+    asAbsolute(packageJsonDir),
+    browserName,
+    devOptions.outDir
+  )
+
+  announceProductionBuildReplaced({
+    distPath: primaryDistPath,
+    readyPath: readyContractPath(packageJsonDir, browserName),
+    browser: browserName,
+    outDirGiven: Boolean(devOptions.outDir)
+  })
+
   const bridgeLogsAbsPath = sessionLogsPath(packageJsonDir, browserName)
   // The session root self-ignores so a project with no .gitignore can't
   // commit the managed profile (cookies/logins) or session logs.
@@ -754,6 +769,13 @@ async function startDevSession(
       typeof launchedPlugin?.setLaunchSettledListener === 'function',
     readyAwaitsExecutor
   })
+
+  // Launchers find the contract beside the folder they load, which an
+  // --out-dir folder has not, so the session names it for them.
+  claimReadyPath(primaryDistPath, metadata.readyPath)
+  holdings.addLast(() =>
+    releaseReadyPathClaim(primaryDistPath, metadata.readyPath)
+  )
 
   launchedPlugin?.setLaunchSettledListener?.(() =>
     metadata.settleBrowserLaunch()

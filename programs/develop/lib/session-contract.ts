@@ -61,6 +61,46 @@ export function readyContractPathBesideBuild(buildPath: string): string {
   )
 }
 
+// A session that loads a folder outside dist/<browser> keeps its contract
+// under the project's dist all the same, and names it here for that folder.
+// It sits on the process, so the launcher's own bundle reads the same map.
+const CLAIMED_READY_PATHS = Symbol.for('extension-js.claimed-ready-paths')
+const claimsHost = globalThis as {[CLAIMED_READY_PATHS]?: Map<string, string>}
+
+if (!claimsHost[CLAIMED_READY_PATHS]) {
+  claimsHost[CLAIMED_READY_PATHS] = new Map<string, string>()
+}
+
+const claimedReadyPaths: Map<string, string> = claimsHost[CLAIMED_READY_PATHS]
+
+export function claimReadyPath(
+  buildPath: string | undefined,
+  readyPath: string | undefined
+): void {
+  if (!buildPath || !readyPath) return
+
+  claimedReadyPaths.set(path.resolve(buildPath), readyPath)
+}
+
+// Only the claim this session made goes, so a later one on the folder stays.
+export function releaseReadyPathClaim(
+  buildPath: string,
+  readyPath: string
+): void {
+  const key = path.resolve(buildPath)
+
+  if (claimedReadyPaths.get(key) === readyPath) claimedReadyPaths.delete(key)
+}
+
+export function claimedReadyPath(buildPath: string): string | undefined {
+  return claimedReadyPaths.get(path.resolve(buildPath))
+}
+
+// The contract a folder's launch stamps, claimed or beside it.
+export function readyContractPathFor(buildPath: string): string {
+  return claimedReadyPath(buildPath) ?? readyContractPathBesideBuild(buildPath)
+}
+
 type ReadyRecord = Record<string, unknown>
 
 export interface OwedDebuggerPorts {

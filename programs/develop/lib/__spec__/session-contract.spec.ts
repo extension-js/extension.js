@@ -4,12 +4,16 @@ import {pathToFileURL} from 'node:url'
 import {describe, expect, it} from 'vitest'
 import {
   browserArtifactsDir,
+  claimedReadyPath,
+  claimReadyPath,
   heldReadyCanRelease,
   isDevSessionStarting,
   owedPortsSettled,
   readyContractPath,
   readyContractPathBesideBuild,
+  readyContractPathFor,
   releaseHeldReady,
+  releaseReadyPathClaim,
   sessionArtifactsRootDir,
   sessionArtifactsRootDirBesideBuild
 } from '../session-contract'
@@ -56,6 +60,38 @@ describe('where the session contract lives', () => {
     expect(
       readyContractPathBesideBuild(path.join(project, 'build', 'chrome'))
     ).toBe(path.join(project, 'build', 'extension-js', 'chrome', 'ready.json'))
+  })
+
+  // A dev session given --out-dir loads build/chrome, and its launcher must
+  // still stamp the contract under the project dist.
+  it('names the contract a session claimed for a folder outside dist', () => {
+    const outside = path.join(project, 'build', 'chrome')
+    const ready = readyContractPath(project, 'chrome')
+
+    expect(readyContractPathFor(outside)).toBe(
+      readyContractPathBesideBuild(outside)
+    )
+
+    claimReadyPath(outside, ready)
+
+    expect(readyContractPathFor(outside)).toBe(ready)
+    expect(claimedReadyPath(path.join(project, 'build', '.', 'chrome'))).toBe(
+      ready
+    )
+
+    // The launcher is bundled apart, so the claim lives on the process.
+    const shared = (globalThis as Record<symbol, Map<string, string>>)[
+      Symbol.for('extension-js.claimed-ready-paths')
+    ]
+    expect(shared.get(outside)).toBe(ready)
+
+    releaseReadyPathClaim(outside, path.join(project, 'other.json'))
+    expect(readyContractPathFor(outside)).toBe(ready)
+
+    releaseReadyPathClaim(outside, ready)
+    expect(readyContractPathFor(outside)).toBe(
+      readyContractPathBesideBuild(outside)
+    )
   })
 
   it('gives the paths the session layout publishes', () => {

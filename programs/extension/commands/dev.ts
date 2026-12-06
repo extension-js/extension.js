@@ -130,6 +130,7 @@ export type DevOptions = {
   buildNumber?: string
   forceRegenerate?: boolean
   enableExtension?: boolean
+  outDir?: string
   polyfill?: boolean | string
   open?: boolean
   port?: string
@@ -290,6 +291,10 @@ export function registerDevCommand(
     )
     .option('--no-polyfill', 'disable the cross-browser polyfill')
     .option('--no-open', NO_OPEN_FLAG_DESCRIPTION)
+    .option(
+      '--out-dir <path>',
+      'write the development build to `<path>/<browser>` instead of `dist/<browser>`, relative to the project root, so a production build in `dist` stays as it is'
+    )
     .option(
       '--starting-url <url>',
       'specify the starting URL for the browser. Defaults to `undefined`'
@@ -840,6 +845,7 @@ export function registerDevCommand(
               explicitOptionalBoolean(devOptions.polyfill)
             ),
             noOpen: explicitNoOpen,
+            outDir: devOptions.outDir,
             macOsOnly: devOptions.macosOnly,
             startingUrl: devOptions.startingUrl,
             install: devOptions.install,

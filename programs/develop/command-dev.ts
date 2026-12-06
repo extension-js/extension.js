@@ -6,6 +6,7 @@
 // ╚═════╝ ╚══════╝  ╚═══╝  ╚══════╝╚══════╝ ╚═════╝ ╚═╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
+import {resolveOutDir} from './command-steps/build-output-folders'
 import {
   loadProjectAndCommandConfig,
   logOptionsOf,
@@ -121,6 +122,10 @@ export async function extensionDev(
           })) as {browser?: unknown}
         ).browser
     })
+
+    // The flag alone sets it, refused the way build refuses one, so the two
+    // commands only share a folder when the person asks for that.
+    const outDir = resolveOutDir(devOptions.outDir, packageJsonDir, browser)
 
     if (debug) {
       debugLine(messages.debugDirs(manifestDir, packageJsonDir))
@@ -243,6 +248,7 @@ export async function extensionDev(
     // launcher above.
     await devServer(projectStructure, {
       ...merged,
+      outDir,
       onReady: devOptions.onReady,
       mode: 'development',
       browser,

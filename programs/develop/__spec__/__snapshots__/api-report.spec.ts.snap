@@ -1306,6 +1306,7 @@ interface PublicBuildOptions {
 
 ## develop/types#PublicDevOptions
 interface PublicDevOptions extends BrowserOptionsBase, LogOptions {
+    outDir?: string;
     polyfill?: boolean;
     port?: string | number | undefined;
     strictPort?: boolean;

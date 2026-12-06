@@ -34,7 +34,11 @@ function keysOf<T>() {
 // Each commands block is merged under the command's own options, so a key is
 // read when the block's type or the command's options have it.
 const COMMAND_KEYS: Record<keyof CommandBlocks, readonly string[]> = {
-  dev: keysOf<NonNullable<CommandBlocks['dev']> & Omit<DevOptions, 'mode'>>()([
+  // The dev output folder comes from the flag alone: a config key it shared
+  // with build would send both commands to one folder again.
+  dev: keysOf<
+    NonNullable<CommandBlocks['dev']> & Omit<DevOptions, 'mode' | 'outDir'>
+  >()([
     'allowControl',
     'allowEval',
     'allowedHosts',

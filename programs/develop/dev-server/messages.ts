@@ -197,6 +197,24 @@ export function portInUse(requestedPort: number, newPort: number) {
   )
 }
 
+// A folder zipped by hand after a dev run ships the development build, so
+// the session says it is about to replace a production one.
+export function devReplacesProductionBuild(
+  distPath: string,
+  browser: string,
+  outDirGiven: boolean
+) {
+  const rebuild = `extension build --browser ${browser}`
+  const apart = outDirGiven
+    ? ''
+    : ` Pass ${colors.blue('--out-dir <path>')} to keep the dev output somewhere else.`
+
+  return (
+    `${getLoggingPrefix('warn')} ${colors.underline(displayPath(distPath))} holds a production build, and this dev session replaces it with a development build.\n` +
+    `Run ${colors.blue(rebuild)} again before you zip or upload that folder.${apart}`
+  )
+}
+
 // Printed once per refused name, so a proxy or tunnel is a one-step fix.
 export function devServerHostRefused(host: string) {
   const name = host || 'an empty Host header'
