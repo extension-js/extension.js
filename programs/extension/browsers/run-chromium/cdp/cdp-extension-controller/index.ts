@@ -851,9 +851,7 @@ export class CDPExtensionController {
       this.cdp,
       this.outPath,
       maxRetries,
-      backoffMs,
-      this.profilePath,
-      this.extensionPaths
+      backoffMs
     )
   }
 

@@ -8,15 +8,14 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import {expectedChromiumExtensionId} from '../../../browsers-lib/banner'
 import type {CDPClient} from '../cdp-client'
 
 export async function deriveExtensionIdFromTargetsHelper(
   cdp: CDPClient,
   outPath: string,
   maxRetries = 6,
-  backoffMs = 150,
-  profilePath?: string,
-  extensionPaths?: string[]
+  backoffMs = 150
 ): Promise<string | null> {
   // Read manifest metadata to disambiguate when multiple extensions are loaded.
   let expectedName: string | undefined
@@ -65,115 +64,7 @@ export async function deriveExtensionIdFromTargetsHelper(
     // Ignore
   }
 
-  const trimTrailingSep = (p: string) => {
-    let end = p.length
-    while (end > 0 && (p[end - 1] === '/' || p[end - 1] === '\\')) end--
-
-    return p.slice(0, end)
-  }
-
-  const normalizePath = (p: string) => {
-    try {
-      const resolved = path.resolve(p)
-
-      if (fs.existsSync(resolved)) {
-        return trimTrailingSep(fs.realpathSync(resolved))
-      }
-
-      return trimTrailingSep(resolved)
-    } catch {
-      return trimTrailingSep(path.resolve(p))
-    }
-  }
-
-  const resolvedOutPath = normalizePath(outPath)
-  const normalizedCandidates = Array.isArray(extensionPaths)
-    ? extensionPaths.map((p) => (p ? normalizePath(p) : '')).filter(Boolean)
-    : []
-  const resolvedCandidates = normalizedCandidates.length
-    ? normalizedCandidates
-    : [resolvedOutPath]
-  const platformIsCaseInsensitive =
-    process.platform === 'win32' || process.platform === 'darwin'
-  const normalizeForCompare = (p: string) =>
-    platformIsCaseInsensitive ? p.toLowerCase() : p
-
-  const matchesAnyCandidate = (p: string) => {
-    const n = normalizeForCompare(p)
-
-    return resolvedCandidates.some(
-      (candidate) => n === normalizeForCompare(candidate)
-    )
-  }
-
-  const deriveFromProfile = () => {
-    if (!profilePath) return null
-
-    const candidates: string[] = []
-
-    const pushPrefIfExists = (dir: string) => {
-      const prefPath = path.join(dir, 'Preferences')
-      if (fs.existsSync(prefPath)) candidates.push(prefPath)
-    }
-
-    try {
-      pushPrefIfExists(profilePath)
-      pushPrefIfExists(path.join(profilePath, 'Default'))
-      const entries = fs.readdirSync(profilePath)
-
-      for (const entry of entries) {
-        if (!/^Profile\s+\d+$/i.test(entry)) continue
-
-        pushPrefIfExists(path.join(profilePath, entry))
-      }
-    } catch {
-      // Ignore
-    }
-
-    for (const prefPath of candidates) {
-      try {
-        if (!fs.existsSync(prefPath)) continue
-
-        const prefs = JSON.parse(fs.readFileSync(prefPath, 'utf-8'))
-        const settings = prefs?.extensions?.settings
-
-        if (!settings || typeof settings !== 'object') continue
-
-        const entries = Object.entries(settings) as Array<
-          [
-            string,
-            {path?: string; manifest?: {name?: string; version?: string}}
-          ]
-        >
-
-        let fallbackId: string | null = null
-
-        for (const [id, info] of entries) {
-          const storedPath = String(info?.path || '')
-          if (!storedPath) continue
-
-          const normalized = normalizePath(storedPath)
-
-          if (!matchesAnyCandidate(normalized)) continue
-
-          const manifestName = String(info?.manifest?.name || '')
-          const manifestVersion = String(info?.manifest?.version || '')
-
-          if (expectedName && manifestName === expectedName) return id
-          if (expectedVersion && manifestVersion === expectedVersion) return id
-
-          fallbackId = id
-        }
-
-        if (fallbackId) return fallbackId
-      } catch {
-        // Ignore
-      }
-    }
-
-    return null
-  }
-
+  const expectedId = expectedChromiumExtensionId(outPath)
   let retries = 0
   let deferredFirstEvalId: string | null = null
   let deferredUrlDerivedId: string | null = null
@@ -184,7 +75,16 @@ export async function deriveExtensionIdFromTargetsHelper(
   while (retries <= maxRetries) {
     try {
       const targets = await cdp.getTargets()
-      const profileCandidateId = deriveFromProfile()
+
+      // The id this folder's key or path gives it. Only a live target counts:
+      // a kept profile also names an extension that failed to load.
+      if (
+        targets?.some((t) =>
+          String(t?.url || '').startsWith(`chrome-extension://${expectedId}/`)
+        )
+      ) {
+        return expectedId
+      }
 
       // Derive from extension background/SW contexts. Walk every target before
       // deciding: a NAME match later in the pass beats a version-only match.
@@ -236,7 +136,7 @@ export async function deriveExtensionIdFromTargetsHelper(
           evalIdCount += 1
 
           if (!firstEvalId) firstEvalId = id
-          if (profileCandidateId && id === profileCandidateId) return id
+          if (id === expectedId) return id
 
           const gotName = String(info?.name || '')
           const gotVersion = String(info?.version || '')
@@ -253,18 +153,12 @@ export async function deriveExtensionIdFromTargetsHelper(
             ? gotManifestVersion === expectedManifestVersion
             : false
 
-          if (
-            nameMatches &&
-            (!profileCandidateId || id === profileCandidateId)
-          ) {
-            return id
-          }
+          if (nameMatches) return id
 
           if (
             expectedVersion &&
             versionMatches &&
-            (expectedManifestVersion ? manifestVersionMatches : true) &&
-            (!profileCandidateId || id === profileCandidateId)
+            (expectedManifestVersion ? manifestVersionMatches : true)
           ) {
             // Defer: fall back to a version-only match only if no name match is
             // found in the entire pass AND the match is unambiguous.
@@ -292,10 +186,6 @@ export async function deriveExtensionIdFromTargetsHelper(
         deferredFirstEvalId = deferredFirstEvalId || firstEvalId
       }
 
-      if (profileCandidateId) {
-        return profileCandidateId
-      }
-
       // Best-effort fallback if evaluation is blocked but URL is available.
       if (urlDerivedId) {
         if (!hasExpectedManifestIdentity) {
@@ -312,7 +202,7 @@ export async function deriveExtensionIdFromTargetsHelper(
     retries++
   }
 
-  // Last-resort fallback after retries: prefer profile/path identity, then
-  // evaluated runtime ID, then URL-derived ID.
-  return deriveFromProfile() || deferredFirstEvalId || deferredUrlDerivedId
+  // Last-resort fallback after retries: prefer the evaluated runtime ID, then
+  // the URL-derived ID.
+  return deferredFirstEvalId || deferredUrlDerivedId
 }

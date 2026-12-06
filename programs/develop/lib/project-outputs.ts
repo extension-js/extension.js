@@ -8,27 +8,38 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import {CHROMIUM_BASED_BROWSERS, CHROMIUM_FAMILY_ALIASES} from './constants'
 import {realPath} from './real-path'
 
 // The build engine and the CLI browser launcher both record here, so the
 // CLI bundles this file. Every function takes the project's session root.
 const OUTPUTS_FILE = 'outputs.json'
 
-function outputsFile(sessionRoot: string, browser: string): string {
-  return path.join(sessionRoot, 'profiles', `${browser}-profile`, OUTPUTS_FILE)
+// One record for every browser: a Chrome build can be previewed in Edge.
+function outputsFile(sessionRoot: string): string {
+  return path.join(sessionRoot, 'profiles', OUTPUTS_FILE)
 }
 
 function projectRootOf(sessionRoot: string): string {
   return realPath(path.dirname(path.dirname(sessionRoot)))
 }
 
-// The folders this project's runs load into this browser with no --out-dir.
+// The folders this project's runs load with no --out-dir, for any Chromium
+// browser.
 function standardOutputs(sessionRoot: string, browser: string): string[] {
-  return [
-    path.join(path.dirname(sessionRoot), browser),
-    path.join(sessionRoot, browser),
-    path.join(sessionRoot, browser, 'controlled')
-  ].map(realPath)
+  const browsers = new Set([
+    browser,
+    ...CHROMIUM_BASED_BROWSERS,
+    ...CHROMIUM_FAMILY_ALIASES
+  ])
+
+  return [...browsers]
+    .flatMap((name) => [
+      path.join(path.dirname(sessionRoot), name),
+      path.join(sessionRoot, name),
+      path.join(sessionRoot, name, 'controlled')
+    ])
+    .map(realPath)
 }
 
 function readRecorded(file: string): string[] {
@@ -53,7 +64,7 @@ export function rememberProjectOutput(
   const output = realPath(outPath)
   if (standardOutputs(sessionRoot, browser).includes(output)) return
 
-  const file = outputsFile(sessionRoot, browser)
+  const file = outputsFile(sessionRoot)
   const entry = path.relative(projectRootOf(sessionRoot), output)
   const recorded = readRecorded(file)
   if (recorded.includes(entry)) return
@@ -62,13 +73,13 @@ export function rememberProjectOutput(
   fs.writeFileSync(file, `${JSON.stringify([...recorded, entry], null, 2)}\n`)
 }
 
-// Every folder this project's own commands wrote for this browser.
+// Every folder this project's own commands wrote for a Chromium browser.
 export function projectOutputs(sessionRoot: string, browser: string): string[] {
   const projectRoot = projectRootOf(sessionRoot)
 
   return [
     ...standardOutputs(sessionRoot, browser),
-    ...readRecorded(outputsFile(sessionRoot, browser)).map((entry) =>
+    ...readRecorded(outputsFile(sessionRoot)).map((entry) =>
       realPath(path.resolve(projectRoot, entry))
     )
   ]

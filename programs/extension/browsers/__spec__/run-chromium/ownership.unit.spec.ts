@@ -335,7 +335,7 @@ describe('findStaleUnpackedExtensionIds, other copies of the project', () => {
 
   it('records a dev output relative to the project, and none for dist', () => {
     const {dist, folder, profile, readyPath} = makeProject()
-    const record = path.join(path.dirname(profile), 'outputs.json')
+    const record = path.resolve(profile, '..', '..', 'outputs.json')
     rememberDevOutput(profile, dist, 'chrome')
     expect(fs.existsSync(record)).toBe(false)
 
@@ -348,6 +348,31 @@ describe('findStaleUnpackedExtensionIds, other copies of the project', () => {
     expect(JSON.parse(fs.readFileSync(record, 'utf-8'))).toEqual([
       path.join('out', 'chrome')
     ])
+  })
+
+  it('names a chrome build an earlier run previewed in edge', () => {
+    const {root, dist, folder, readyPath} = makeProject()
+    const profiles = path.join(root, 'dist', 'extension-js', 'profiles')
+    const edgeDist = folder('dist', 'edge')
+    const edgeProfile = path.join(profiles, 'edge-profile', 'dev')
+    const out = folder('out', 'chrome')
+    claimReadyPath(out, readyPath)
+    rememberDevOutput(
+      path.join(profiles, 'chrome-profile', 'dev'),
+      out,
+      'chrome'
+    )
+
+    writeSecurePreferences(edgeProfile, {
+      outDir: {path: out, location: UNPACKED},
+      standard: {path: dist, location: UNPACKED},
+      firefox: {path: folder('dist', 'firefox'), location: UNPACKED},
+      driven: {path: edgeDist, location: UNPACKED}
+    })
+
+    expect(
+      findStaleUnpackedExtensionIds(edgeProfile, edgeDist, 'edge')
+    ).toEqual(['outDir', 'standard'])
   })
 
   it('uninstalls the earlier copy and nothing else', async () => {

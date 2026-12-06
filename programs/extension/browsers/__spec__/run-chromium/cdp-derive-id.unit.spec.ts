@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import {afterEach, describe, expect, it, vi} from 'vitest'
+import {expectedChromiumExtensionId} from '../../browsers-lib/banner'
 import {deriveExtensionIdFromTargetsHelper} from '../../run-chromium/cdp/cdp-extension-controller/derive-id'
 import {asCdpClient} from '../cdp-client-fakes'
 
@@ -129,83 +130,36 @@ describe('deriveExtensionIdFromTargetsHelper', () => {
     expect(id).toBe('userid')
   })
 
-  it('prefers profile/path-derived user ID over ambiguous evaluated targets', async () => {
-    const userOutPath = createExtensionFixture({
+  it('takes the id the folder gives over a target with the same name', async () => {
+    const outPath = createExtensionFixture({
       name: 'User Extension',
       version: '1.2.3',
       manifest_version: 3
     })
-    const managerOutPath = createExtensionFixture({
-      name: 'Manager Extension',
-      version: '9.9.9',
-      manifest_version: 3
-    })
-
-    const profilePath = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-profile-'))
-    createdDirs.push(profilePath)
-    const prefs = {
-      extensions: {
-        settings: {
-          managerid: {
-            path: managerOutPath,
-            manifest: {name: 'Manager Extension', version: '9.9.9'}
-          },
-          userid: {
-            path: userOutPath,
-            manifest: {name: 'User Extension', version: '1.2.3'}
-          }
-        }
-      }
-    }
-    fs.writeFileSync(
-      path.join(profilePath, 'Preferences'),
-      JSON.stringify(prefs),
-      'utf-8'
-    )
+    const expectedId = expectedChromiumExtensionId(outPath)
+    const ids = ['otherid', expectedId]
 
     const cdp = asCdpClient({
-      getTargets: vi.fn(async () => [
-        {
-          targetId: 'target-manager',
+      getTargets: vi.fn(async () =>
+        ids.map((id) => ({
+          targetId: id,
           type: 'service_worker',
-          url: 'chrome-extension://managerid/background/service_worker.js'
-        },
-        {
-          targetId: 'target-user',
-          type: 'service_worker',
-          url: 'chrome-extension://userid/background/service_worker.js'
-        }
-      ]),
-      attachToTarget: vi.fn(async (targetId: string) => `session:${targetId}`),
+          url: `chrome-extension://${id}/background/service_worker.js`
+        }))
+      ),
+      attachToTarget: vi.fn(async (targetId: string) => targetId),
       sendCommand: vi.fn(async () => ({})),
-      evaluate: vi.fn(async (sessionId: string) => {
-        if (sessionId === 'session:target-manager') {
-          return {
-            id: 'managerid',
-            name: 'User Extension',
-            version: '1.2.3',
-            manifestVersion: 3
-          }
-        }
-
-        return {
-          id: 'userid',
-          name: 'User Extension',
-          version: '1.2.3',
-          manifestVersion: 3
-        }
-      })
+      evaluate: vi.fn(async (id: string) => ({
+        id,
+        name: 'User Extension',
+        version: '1.2.3',
+        manifestVersion: 3
+      }))
     })
 
-    const id = await deriveExtensionIdFromTargetsHelper(
-      cdp,
-      userOutPath,
-      6,
-      10,
-      profilePath,
-      [userOutPath]
+    expect(await deriveExtensionIdFromTargetsHelper(cdp, outPath)).toBe(
+      expectedId
     )
-    expect(id).toBe('userid')
   })
 
   it('does not pick a companion target that shares version + manifest_version when names differ', async () => {

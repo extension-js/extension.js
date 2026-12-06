@@ -113,30 +113,21 @@ describe('extension build --out-dir', () => {
 
   it('records the folder, so a later run can drop it from a kept profile', async () => {
     const root = project()
-    const record = (browser: string) =>
-      path.join(
-        root,
-        'dist',
-        'extension-js',
-        'profiles',
-        `${browser}-profile`,
-        'outputs.json'
-      )
+    const sessionRoot = path.join(root, 'dist', 'extension-js')
+    const record = path.join(sessionRoot, 'profiles', 'outputs.json')
 
     await build(root)
     await build(root, {browser: 'firefox', outDir: 'build'})
-    expect(fs.existsSync(record('chrome'))).toBe(false)
-    expect(fs.existsSync(record('firefox'))).toBe(false)
+    expect(fs.existsSync(record)).toBe(false)
 
     await build(root, {outDir: 'build'})
     await build(root, {outDir: 'build'})
 
-    const sessionRoot = path.join(root, 'dist', 'extension-js')
-    expect(JSON.parse(fs.readFileSync(record('chrome'), 'utf-8'))).toEqual([
+    expect(JSON.parse(fs.readFileSync(record, 'utf-8'))).toEqual([
       path.join('build', 'chrome')
     ])
 
-    expect(projectOutputs(sessionRoot, 'chrome')).toContain(
+    expect(projectOutputs(sessionRoot, 'edge')).toContain(
       fs.realpathSync.native(path.join(root, 'build', 'chrome'))
     )
   })
