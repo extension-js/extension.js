@@ -48,7 +48,7 @@
 - **Open the real popup from the terminal**: in Chrome, Edge and other Chromium-based browsers from version 146, `extension open popup` and `extension open action` send a simulated toolbar click that grants `activeTab` on the active tab, headless included. [Docs](https://extension.js.org/docs/debugging/trigger-actions-and-commands)
 - **Reset stored state in a running session**: `extension storage remove --key <key>` deletes the keys you name and `extension storage clear` empties an area, with no need for `--allow-eval`. [Docs](https://extension.js.org/docs/commands/storage)
 - **Keep a production build beside dev**: `extension dev` warns before it replaces a production build in `dist/<browser>`, and `extension dev --out-dir <path>` writes the dev output somewhere else. [Docs](https://extension.js.org/docs/commands/dev)
-- **The AI sidebar templates work in Firefox**: projects made from `ai-chatgpt`, `ai-claude`, `ai-gemini` and `ai-perplexity` show the API key form and read the page, where the sidebar never finished loading.
+- **AI sidebars that ask before they send a page**: new projects from the `ai-chatgpt`, `ai-claude`, `ai-gemini` and `ai-perplexity` templates send the open page to the AI only when you check "Include this page", and their sidebar now works in Firefox too.
 
 ## Also
 
@@ -56,7 +56,7 @@
 - `build --zip-source` packs the project's lockfile even when its .gitignore lists it, so a store reviewer who runs `npm ci` installs the versions the build used, and it leaves out agent and editor config (`.mcp.json`, `.claude`, `.cursor`, `.vscode`, `.idea`, `*.local.json`) unless `--zip-source-include` names it.
 - A project made with `extension create` no longer declares Firefox data collection for you, since only the owner can say what the extension collects. Its `.gitignore` keeps the lockfile, and `STORE.md` suggests a category each store accepts.
 - `extension preview`, `start` and `dev` on a kept Chrome profile no longer also run the copy of your extension an earlier run left there, so its content scripts and toolbar button do not show up twice. Extensions you added to that profile stay.
-- `extension dev` says your extension is ready about a second sooner in Chrome, because it no longer waits for the profile to confirm an extension it already recognizes. That cleanup of a kept profile also covers a `build --out-dir` folder you previewed.
+- `extension dev` says your extension is ready about a second sooner in Chrome on macOS, because it no longer waits for the profile to confirm an extension it already recognizes. That cleanup of a kept profile also covers a `build --out-dir` folder you previewed.
 - Chrome no longer crashes a few seconds after `extension dev`, or `extension start` with a starting URL, opens a theme project or a project that loads a theme as a companion extension: the built-in Extension.js theme now stays out when another theme is loaded.
 - A server that creates a project for someone else can pass `declarePackageManager: false` to `extensionCreate`, so `package.json` no longer names the server's package manager and `pnpm install` or `yarn install` no longer refuses the project.
 - A color or image edit in a theme project now shows in Chrome and Firefox as soon as you save during `extension dev`, where the browser kept the old theme and the terminal blamed a service worker that themes do not have.
