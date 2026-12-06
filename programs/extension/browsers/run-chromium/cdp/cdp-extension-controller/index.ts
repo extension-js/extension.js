@@ -540,7 +540,9 @@ export class CDPExtensionController {
 
   // Ask the browser whether it actually accepted the dist, before anything
   // prints a banner. Chrome answers a refusal with its own reason text.
-  async verifyGuestLoaded(): Promise<LoadUnpackedOutcome> {
+  async verifyGuestLoaded(
+    options: {loadAgain?: boolean} = {}
+  ): Promise<LoadUnpackedOutcome> {
     if (!this.cdp) return {status: 'unknown'}
     if (!fs.existsSync(this.outPath)) return {status: 'unknown'}
 
@@ -554,6 +556,7 @@ export class CDPExtensionController {
     const loadedFromCommandLine = !this.dropsCommandLineExtensions
 
     if (
+      !options.loadAgain &&
       expectedId &&
       loadedFromCommandLine &&
       declaresBackgroundContext(this.outPath)

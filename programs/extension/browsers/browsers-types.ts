@@ -213,5 +213,7 @@ export interface Controller {
   ) => void
   // Asks the browser whether it holds this dist, loading it when absent.
   // Chromium CDP only; the Gecko install is driven from the launcher.
-  verifyGuestLoaded?: () => Promise<ExtensionLoadRetryResult>
+  verifyGuestLoaded?: (options?: {
+    loadAgain?: boolean
+  }) => Promise<ExtensionLoadRetryResult>
 }

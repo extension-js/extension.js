@@ -216,12 +216,12 @@ async function launchChromium(
       return outcome
     },
 
-    // A theme has no background target, so this always loads the folder
-    // again, which is what makes Chromium apply the new colors and images.
+    // Chromium applies a theme's new colors and images, or an extension that
+    // took its place, only when the folder is loaded again.
     async loadThemeAgain() {
       if (!cdpController?.verifyGuestLoaded) return {status: 'unknown' as const}
 
-      return await cdpController.verifyGuestLoaded()
+      return await cdpController.verifyGuestLoaded({loadAgain: true})
     },
 
     // Reload is owned by the control-bridge SW producer (same executor for

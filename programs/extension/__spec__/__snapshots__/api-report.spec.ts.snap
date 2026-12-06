@@ -322,7 +322,9 @@ interface Controller {
         method?: string;
         params?: unknown;
     }) => void) => void;
-    verifyGuestLoaded?: () => Promise<ExtensionLoadRetryResult>;
+    verifyGuestLoaded?: (options?: {
+        loadAgain?: boolean;
+    }) => Promise<ExtensionLoadRetryResult>;
 }
 
 ## extension/browsers/browsers-types#DefaultBrowserFlags

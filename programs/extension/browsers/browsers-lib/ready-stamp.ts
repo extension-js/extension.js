@@ -489,6 +489,27 @@ export async function lateStampsSettled(): Promise<void> {
   await Promise.allSettled([...pendingLateStamps])
 }
 
+// The launch listed every companion it was about to load, so one the browser
+// did not take comes off the list.
+export function stampReadyCompanionsNotLoaded(
+  extensionOutputPath: string | undefined,
+  notLoaded: string[],
+  runId?: string
+) {
+  const gone = new Set(notLoaded.map((each) => path.resolve(each)))
+
+  patchReady(extensionOutputPath, runId, (ready) => {
+    if (!Array.isArray(ready.managedExtensions)) return false
+
+    const loaded = (ready.managedExtensions as ManagedExtensionRecord[]).filter(
+      (record) => !gone.has(path.resolve(record.path))
+    )
+
+    if (loaded.length > 0) ready.managedExtensions = loaded
+    else delete ready.managedExtensions
+  })
+}
+
 // Whether the runtime inside the guest has connected for THIS run. The dev
 // server stamps the attach; the launcher reads it to decide when the browser
 // is truly running the extension and not merely open.

@@ -36,6 +36,7 @@ import {
   describeLaunchFailure,
   stampReadyCdpFault,
   stampReadyCdpPort,
+  stampReadyCompanionsNotLoaded,
   stampReadyDevBrowserPreference,
   stampReadyExtensionLoadRefused
 } from '../../browsers-lib/ready-stamp'
@@ -231,6 +232,51 @@ async function publishDebugPort(
   stampReadyCdpPort(extensionOutputPath, port, plugin.launchRunId)
 }
 
+// The companions only reach a browser that ignores --load-extension over
+// CDP, after the guest so the welcome page finds the extension it names.
+async function loadCompanionsOverCdp(
+  plugin: ChromiumPluginRuntime,
+  controller: CDPExtensionController,
+  extensionPaths: string[],
+  extensionOutputPath: string
+): Promise<void> {
+  if (!dropsCommandLineExtensions(plugin)) return
+
+  try {
+    const results = await controller.loadCompanions(
+      companionPathsForCdpLoad(extensionPaths, extensionOutputPath, {
+        keepTheme: !loadsExtensionsOverCdpOnly(plugin.browser)
+      })
+    )
+
+    if (isDebug()) {
+      for (const {path: loadedPath, outcome} of results) {
+        humanLine(
+          `[CDP] companion ${loadedPath}: ${outcome.status}${
+            outcome.status === 'refused' ? ` (${outcome.reason})` : ''
+          }`
+        )
+      }
+    }
+
+    const notLoaded = results
+      .filter(({outcome}) => outcome.status !== 'loaded')
+      .map((result) => result.path)
+
+    if (notLoaded.length > 0) {
+      stampReadyCompanionsNotLoaded(
+        extensionOutputPath,
+        notLoaded,
+        plugin.launchRunId
+      )
+
+      humanWarn(messages.companionsNotLoaded(plugin.browser, notLoaded))
+    }
+  } catch {
+    // best-effort only, the guest is loaded and the session still works
+  }
+}
+
 export async function verifyGuestLoadAfterLaunch(
   compilation: CompilationLike | undefined,
   plugin: ChromiumPluginRuntime,
@@ -239,6 +285,7 @@ export async function verifyGuestLoadAfterLaunch(
 ): Promise<'loaded' | 'refused' | 'unknown'> {
   const {
     extensionOutputPath,
+    extensionPaths,
     selectedExtensionPaths,
     companionPath,
     chromeRemoteDebugPort,
@@ -304,6 +351,13 @@ export async function verifyGuestLoadAfterLaunch(
   if (plugin.loadRefusalEndsRun && loadOutcome.status !== 'loaded') {
     return loadOutcome.status
   }
+
+  await loadCompanionsOverCdp(
+    plugin,
+    cdpExtensionController,
+    extensionPaths,
+    extensionOutputPath
+  )
 
   await openStartingUrlAfterLoad(plugin, cdpExtensionController)
 
@@ -625,29 +679,12 @@ export async function setupCdpAfterLaunch(
     // best-effort only, the bar stays and the session still works
   }
 
-  // The companions only reach a browser that ignores --load-extension over
-  // CDP, after the guest so the welcome page finds the extension it names.
-  try {
-    if (dropsCommandLineExtensions(plugin)) {
-      const results = await cdpExtensionController.loadCompanions(
-        companionPathsForCdpLoad(extensionPaths, extensionOutputPath, {
-          keepTheme: !loadsExtensionsOverCdpOnly(plugin.browser)
-        })
-      )
-
-      if (isDebug()) {
-        for (const {path: loadedPath, outcome} of results) {
-          humanLine(
-            `[CDP] companion ${loadedPath}: ${outcome.status}${
-              outcome.status === 'refused' ? ` (${outcome.reason})` : ''
-            }`
-          )
-        }
-      }
-    }
-  } catch {
-    // best-effort only, the guest is loaded and the session still works
-  }
+  await loadCompanionsOverCdp(
+    plugin,
+    cdpExtensionController,
+    extensionPaths,
+    extensionOutputPath
+  )
 
   await openStartingUrlAfterLoad(plugin, cdpExtensionController)
 

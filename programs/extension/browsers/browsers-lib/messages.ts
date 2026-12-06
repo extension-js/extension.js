@@ -691,6 +691,15 @@ export function hostPermissionPatternsIgnored(
   )
 }
 
+export function companionsNotLoaded(browser: Browser, paths: string[]) {
+  return (
+    `${getLoggingPrefix('warn')} ${capitalizedBrowserName(browser)} did not load every companion extension, so this session runs without these.\n` +
+    paths
+      .map((each) => `${colors.gray('NOT LOADED')} ${colors.underline(each)}`)
+      .join('\n')
+  )
+}
+
 export function themesLeftOut(
   browser: Browser,
   kept: string,
