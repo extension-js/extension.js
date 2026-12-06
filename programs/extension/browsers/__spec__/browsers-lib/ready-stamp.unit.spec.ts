@@ -28,7 +28,8 @@ import {
   stampReadyProfileLocked,
   stampReadyRdpPort,
   stampReadyRdpPortError,
-  stampReadySessionStopped
+  stampReadySessionStopped,
+  stampReadyThemeApplied
 } from '../../browsers-lib/ready-stamp'
 import {windowsPidStartedAtIso} from '../../browsers-lib/resolve-live-pid'
 import {CDPClient} from '../../run-chromium/cdp/cdp-client'
@@ -270,6 +271,36 @@ describe('stampReadyBrowserLaunch', () => {
 
     stampReadyBrowserLaunch(outputPath, {managedExtensions: []})
     expect(written()).toBeUndefined()
+  })
+
+  it('drops the companion themes once the project is the theme applied', () => {
+    const folder = (name: string, manifest: object) => {
+      const dir = path.join(outputPath, '..', name)
+      fs.mkdirSync(dir, {recursive: true})
+      fs.writeFileSync(
+        path.join(dir, 'manifest.json'),
+        JSON.stringify(manifest)
+      )
+
+      return dir
+    }
+
+    const helper = {path: folder('helper', {name: 'Helper'})}
+    const theme = {path: folder('companion-theme', {theme: {colors: {}}})}
+    const written = () =>
+      JSON.parse(fs.readFileSync(readyPath, 'utf-8')).managedExtensions
+    fs.writeFileSync(
+      readyPath,
+      JSON.stringify({status: 'ready', managedExtensions: [helper, theme]})
+    )
+
+    folder(path.basename(outputPath), {name: 'Extension'})
+    stampReadyThemeApplied(outputPath)
+    expect(written()).toEqual([helper, theme])
+
+    folder(path.basename(outputPath), {theme: {colors: {}}})
+    stampReadyThemeApplied(outputPath)
+    expect(written()).toEqual([helper])
   })
 
   it('takes the exit of the browser before it off the record when a new one launches', () => {

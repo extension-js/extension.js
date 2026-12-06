@@ -26,11 +26,7 @@ import {
   printProdBannerOnce
 } from '../../browsers-lib/banner'
 import {binaryOverrideNaming} from '../../browsers-lib/binary-env-override'
-import {
-  isSystemLocatedChromiumFork,
-  loadsExtensionsOverCdpOnly
-} from '../../browsers-lib/browser-family'
-import {companionPathsForCdpLoad} from '../../browsers-lib/companion-session'
+import {isSystemLocatedChromiumFork} from '../../browsers-lib/browser-family'
 import type {DebugPortClaim} from '../../browsers-lib/debug-port-claim'
 import type {InstallableTarget} from '../../browsers-lib/first-run-install'
 import * as instanceRegistry from '../../browsers-lib/instance-registry'
@@ -86,7 +82,8 @@ import {
   keepOneTheme,
   pickSharedBrowserRuntimeOptions,
   toExtensionLoadList,
-  withoutThemeForBinary
+  withoutThemeForBinary,
+  withoutUnsupportedThemes
 } from '../../browsers-lib/runtime-options'
 import * as utils from '../../browsers-lib/shared-utils'
 import {fitChromiumFlagsToSnap} from '../../browsers-lib/snap-confinement'
@@ -276,20 +273,6 @@ function hostsNoDevRuntime(extensionOutputPath: string): boolean {
   } catch {
     return false
   }
-}
-
-// A fork that ignores --load-extension gets its companions over CDP, and
-// takes no theme there.
-function companionsTheBrowserLoads(launch: {
-  browser: string
-  extensionPaths: string[]
-}): string[] {
-  const project = launch.extensionPaths[launch.extensionPaths.length - 1]
-  const companions = launch.extensionPaths.slice(0, -1)
-
-  return loadsExtensionsOverCdpOnly(launch.browser)
-    ? companionPathsForCdpLoad(companions, project)
-    : companions
 }
 
 export class ChromiumLaunchPlugin {
@@ -1032,13 +1015,25 @@ export class ChromiumLaunchPlugin {
       usedManagedSnapshot
     })
 
-    const themes = keepOneTheme(
+    const supported = withoutUnsupportedThemes(
       withoutThemeForBinary(
         toExtensionLoadList(this.options.extension),
         browserBinaryLocation
-      )
+      ),
+      String(browser),
+      browserBinaryLocation
     )
+    const themes = keepOneTheme(supported.extensions)
     const extensionsToLoad = themes.extensions
+
+    if (supported.refusedBy && supported.leftOut.length) {
+      humanWarn(
+        messages.themesNotSupported(
+          supported.refusedBy as typeof browser,
+          supported.leftOut
+        )
+      )
+    }
 
     if (themes.kept && themes.leftOut.length) {
       humanWarn(messages.themesLeftOut(browser, themes.kept, themes.leftOut))
@@ -1416,10 +1411,7 @@ export class ChromiumLaunchPlugin {
           : undefined,
         managedExtensions: managedExtensionRecords(
           String(browser),
-          companionsTheBrowserLoads({
-            browser: String(browser),
-            extensionPaths: extensionsToLoad
-          })
+          extensionsToLoad.slice(0, -1)
         )
       },
       this.closeHandlerContext?.runId

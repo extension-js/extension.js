@@ -16,7 +16,10 @@ import {
 } from '../browsers/browsers-lib/browser-family'
 import {MAX_RESULT_BYTES} from '../browsers/browsers-lib/eval-result-cap'
 import {evaluateChromiumTabDocument} from '../browsers/run-chromium/cdp/evaluate-tab-document'
-import {triggerChromiumAction} from '../browsers/run-chromium/cdp/trigger-action'
+import {
+  type ClickedPageKind,
+  triggerChromiumAction
+} from '../browsers/run-chromium/cdp/trigger-action'
 import {
   evaluateExtensionDocument,
   evaluateTabDocument,
@@ -41,6 +44,7 @@ import {LOG_CONTEXTS, type LogContext} from '../helpers/log-contexts'
 import {
   alreadyNamesEngine,
   clickFiredOnClicked,
+  clickToggledSidePanel,
   commandDescriptions,
   controlDisabledInSession,
   controlDisabledInSessionPlain,
@@ -618,6 +622,29 @@ function manifestDeclaresPopup(manifest: Record<string, unknown>): boolean {
   return false
 }
 
+// Only for a page that could not say what it is. A manifest with both can
+// open either one, since the panel wins under openPanelOnActionClick.
+function clickedPageKind(
+  manifest: Record<string, unknown>,
+  url: string
+): ClickedPageKind {
+  const panels = Object.entries(manifest).filter(([key]) =>
+    /(?:^|:)side_panel$/.test(key)
+  )
+  if (panels.length === 0) return 'popup'
+  if (!manifestDeclaresPopup(manifest)) return 'sidebar'
+
+  return panels.some(([, value]) => {
+    const panel = (value as {default_path?: unknown} | null)?.default_path
+
+    return (
+      typeof panel === 'string' && url.endsWith(`/${panel.replace(/^\//, '')}`)
+    )
+  })
+    ? 'sidebar'
+    : 'popup'
+}
+
 // The side panel needs a real click on Chromium. The popup goes through the
 // debugger's simulated toolbar click instead, see openThroughToolbarClick.
 function gestureRefusal(surface: string, browser: string): Refusal | undefined {
@@ -756,8 +783,20 @@ async function openThroughToolbarClick(
 
   if (declaresActiveTab(manifest)) value.activeTabGranted = true
 
-  if (outcome.popupUrl) {
-    value.popupUrl = outcome.popupUrl
+  const {page, closedSidebarUrl} = outcome
+
+  if (closedSidebarUrl) {
+    value.sidebarUrl = closedSidebarUrl
+    value.triggered = 'sidebar'
+    value.closed = true
+  } else if (
+    page &&
+    (page.kind ?? clickedPageKind(manifest, page.url)) === 'sidebar'
+  ) {
+    value.sidebarUrl = page.url
+    value.triggered = 'sidebar'
+  } else if (page) {
+    value.popupUrl = page.url
 
     if (surface === 'action') value.triggered = 'popup'
     else value.opened = 'popup'
@@ -810,6 +849,14 @@ function openResultLines(value: unknown): string[] | undefined {
       return clickFiredOnClicked(
         ACTION_EVENT[manifestKey ?? 'action'] ?? 'action.onClicked',
         tabUrl,
+        granted
+      )
+    }
+
+    if (reply.triggered === 'sidebar') {
+      return clickToggledSidePanel(
+        tabUrl,
+        (reply as {closed?: unknown}).closed === true,
         granted
       )
     }

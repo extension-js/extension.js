@@ -30,6 +30,7 @@ import {
   pidStartId,
   windowsPidStartedAtIso
 } from './resolve-live-pid'
+import {isThemeFolder} from './runtime-options'
 
 // A run-only session loading a source folder keeps its contract under the
 // project's dist, a place the loaded directory cannot name, so it claims it.
@@ -504,6 +505,26 @@ export function stampReadyCompanionsNotLoaded(
     const loaded = (ready.managedExtensions as ManagedExtensionRecord[]).filter(
       (record) => !gone.has(path.resolve(record.path))
     )
+
+    if (loaded.length > 0) ready.managedExtensions = loaded
+    else delete ready.managedExtensions
+  })
+}
+
+// A browser applies one theme, and the project's own turns the others off for
+// the rest of the session. Chrome then uninstalls them by itself.
+export function stampReadyThemeApplied(
+  extensionOutputPath: string | undefined,
+  runId?: string
+) {
+  if (!extensionOutputPath || !isThemeFolder(extensionOutputPath)) return
+
+  patchReady(extensionOutputPath, runId, (ready) => {
+    if (!Array.isArray(ready.managedExtensions)) return false
+
+    const listed = ready.managedExtensions as ManagedExtensionRecord[]
+    const loaded = listed.filter((record) => !isThemeFolder(record.path))
+    if (loaded.length === listed.length) return false
 
     if (loaded.length > 0) ready.managedExtensions = loaded
     else delete ready.managedExtensions

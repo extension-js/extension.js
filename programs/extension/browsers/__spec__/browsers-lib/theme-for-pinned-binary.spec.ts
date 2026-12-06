@@ -4,7 +4,8 @@ import {join} from 'node:path'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {
   keepOneTheme,
-  withoutThemeForBinary
+  withoutThemeForBinary,
+  withoutUnsupportedThemes
 } from '../../browsers-lib/runtime-options'
 import {createChromiumContext} from '../../run-chromium/chromium-context'
 import {ChromiumLaunchPlugin} from '../../run-chromium/chromium-launch'
@@ -160,6 +161,81 @@ describe('the built-in theme beside a theme the project loads', () => {
     const user = folder('extension-js-theme/dist/chrome', THEME_MANIFEST)
 
     expect(keepOneTheme([companion, user]).extensions).toEqual([user])
+  })
+
+  it.each([
+    ['opera', undefined, 'opera'],
+    ['yandex', undefined, 'yandex'],
+    ['chromium', '/Applications/Opera.app/Contents/MacOS/Opera', 'opera']
+  ])('is left out with every companion theme for %s at %s', (browser, binary, refusedBy) => {
+    const builtIn = folder('extension-js-theme/chromium', THEME_MANIFEST)
+    const companion = folder('my-theme', THEME_MANIFEST)
+    const helper = folder('helper', EXTENSION_MANIFEST)
+    const user = folder('dist/opera', THEME_MANIFEST)
+
+    expect(
+      withoutUnsupportedThemes(
+        [builtIn, companion, helper, user],
+        browser,
+        binary
+      )
+    ).toEqual({
+      extensions: [helper, user],
+      refusedBy,
+      leftOut: [companion]
+    })
+  })
+
+  it('keeps a companion theme for a browser that loads one', () => {
+    const list = [
+      folder('my-theme', THEME_MANIFEST),
+      folder('dist/chrome', EXTENSION_MANIFEST)
+    ]
+
+    expect(
+      withoutUnsupportedThemes(list, 'chrome', '/opera-tests/chrome')
+    ).toEqual({extensions: list, leftOut: []})
+  })
+
+  it('never hands Opera a theme at launch, and says so in one line', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const builtIn = folder('extension-js-theme/chromium', THEME_MANIFEST)
+    const companion = folder('my-theme', THEME_MANIFEST)
+    const user = folder('dist/opera', EXTENSION_MANIFEST)
+    const fake = await fakeChromium()
+
+    try {
+      const plugin = new ChromiumLaunchPlugin(
+        {
+          browser: 'opera',
+          extension: [builtIn, companion, user],
+          chromiumBinary: fake.project.plantBinary(),
+          dryRun: true,
+          profile: join(root, 'profile')
+        },
+        createChromiumContext(),
+        fake.deps
+      )
+      await plugin.runOnce(fake.project.compilation())
+
+      const printed = log.mock.calls.flat().map(String).join('\n')
+      expect(printed).toContain(`--load-extension=${user}`)
+      expect(printed).not.toContain(companion)
+      expect(printed).not.toContain(builtIn)
+
+      const warnings = warn.mock.calls
+        .flat()
+        .map(String)
+        .filter((line) => line.includes('does not load themes'))
+
+      expect(warnings).toHaveLength(1)
+      expect(warnings[0]).toContain('Opera')
+      expect(warnings[0]).toContain(companion)
+      expect(warnings[0]).not.toContain('extension-js-theme')
+    } finally {
+      await fake.close()
+    }
   })
 
   it('names the theme a launch leaves out, once', async () => {

@@ -1461,6 +1461,21 @@ export function clickFiredOnClicked(
   ]
 }
 
+export function clickToggledSidePanel(
+  tabUrl: string,
+  closed: boolean,
+  activeTabGranted: boolean
+): string[] {
+  const what = closed
+    ? 'closed the side panel, which was already open. Run the command again to open it.'
+    : 'opened the side panel. No popup opened.'
+
+  return [
+    `${getLoggingPrefix('success')} The simulated toolbar click on ${fmt.val(tabUrl)} ${what}`,
+    ...(activeTabGranted ? [ACTIVE_TAB_GRANTED_LINE] : [])
+  ]
+}
+
 export function optionsPageNotDeclaredStep(): string {
   return 'Add an options_ui entry (or options_page) to manifest.json, then run extension open options again.'
 }
