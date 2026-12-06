@@ -503,6 +503,7 @@ const DEV_KEYS = [
   'buildNumber',
   'forceRegenerate',
   'enableExtension',
+  'outDir',
   'polyfill',
   'open',
   'port',

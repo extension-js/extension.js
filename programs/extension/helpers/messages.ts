@@ -570,7 +570,7 @@ ${'Build options'}
 - ${code('--zip-filename')} ${arg('<name>')}           Custom ZIP filename, with the tokens {name}, {version}, {versionName} and {browser}
 - ${code('--zip-dir')} ${arg('<path>')}                Folder for the ZIP files, relative to the project root or absolute (default: beside the browser output, in dist)
 - ${code('--source-maps')} ${arg('[boolean]')}         Write source maps beside a production build, left out of the ZIP file
-- ${code('--out-dir')} ${arg('<path>')}                Write the build to <path>/<browser> instead of dist/<browser>
+- ${code('--out-dir')} ${arg('<path>')}                Write the build to <path>/<browser> instead of dist/<browser>, and ${code('dev')} takes it too
 - ${code('--no-addon-lint')}                          Skip the addons.mozilla.org lint of Firefox builds (runs when addons-linter is installed)
 - ${code('--no-minify')}                              Ship readable first-party code (the default for ${code('--browser=opera')}, whose store rejects minified code)
 

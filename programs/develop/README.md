@@ -131,6 +131,7 @@ Each table lists fields of the exported option types `DevOptions`, `BuildOptions
 | Option                    | Type / Values | Description                                                                                                                                                                   |
 | ------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `polyfill`                | boolean       | Bundle `webextension-polyfill` on a Chromium target, off by default                                                                                                           |
+| `outDir`                  | string        | Base folder of the output, relative to the project. The command writes `<outDir>/<browser>`, `dist/<browser>` by default. `dev` takes it from the option or `--out-dir` only, never from `commands.dev` |
 | `safariBinary`            | string        | Path of a Safari or WebKit-based app to run                                                                                                                                   |
 | `appName`                 | string        | Safari app name, the manifest name by default                                                                                                                                 |
 | `bundleId`                | string        | Safari bundle identifier                                                                                                                                                      |
@@ -155,13 +156,14 @@ Each table lists fields of the exported option types `DevOptions`, `BuildOptions
 | `allowEval`          | boolean            | Also allow the `eval` verb. Implies `allowControl`                                                                       |
 | `hintFor`            | function           | The hint for a terminal `failed` or `usage` frame that carries none. Called with the code, returns a string or undefined |
 
+A dev session about to compile into a folder that holds a production build, with none of the files a dev session writes, prints one warning before it does: the folder now holds a development build, and `extension build` has to run again before that folder is zipped or uploaded.
+
 A host that learns a session cannot go on calls `endSessionAsFailed(code, message, instanceId?)`, exported beside `extensionDev`. It ends the named session, or the newest one, with one `failed` frame and answers `false` when that session is not live or is already stopping. A host that did not pass `exitOnError` keeps running.
 
 ### build
 
 | Option          | Type / Values | Description                                                                                                            |
 | --------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `outDir`        | string        | Base folder of the output, relative to the project. The build writes `<outDir>/<browser>`, `dist/<browser>` by default |
 | `silent`        | boolean       | Print nothing on stdout. A failure still prints                                                                        |
 | `addonLint`     | boolean       | Run `addons-linter` over a production build for a Gecko target, on by default when it is installed                     |
 | `minify`        | boolean       | Minify first-party code in a production build. On by default, off for `opera`                                          |

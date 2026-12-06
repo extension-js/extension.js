@@ -551,6 +551,32 @@ describe('extensionDev', () => {
     expect(warned).toContain('extension.config.js')
   })
 
+  describe('the dev output folder', () => {
+    it('hands the server the folder outDir names', async () => {
+      await extensionDev(project(), {browser: 'chrome', outDir: 'build'})
+
+      expect(devServerOptions().outDir).toBe('build')
+    })
+
+    // build reads commands.build.outDir, and a dev key beside it would send
+    // the two commands to one folder again.
+    it('takes no outDir from commands.dev in the config file', async () => {
+      const root = project({config: `{commands: {dev: {outDir: 'build'}}}`})
+
+      await extensionDev(root, {browser: 'chrome'})
+
+      expect(devServerOptions().outDir).toBeUndefined()
+    })
+
+    it('refuses the project root as the output folder, before any server', async () => {
+      await expect(
+        extensionDev(project(), {browser: 'chrome', outDir: '.'})
+      ).rejects.toMatchObject({code: 'E_INVALID_OPTION'})
+
+      expect(devServer).not.toHaveBeenCalled()
+    })
+  })
+
   it('rejects on failure so the CLI wrapper can frame or exit it', async () => {
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => {
       throw new Error('exit 1')

@@ -158,6 +158,7 @@ const UNTYPED = {
   geckoBinary: undefined,
   polyfill: undefined,
   noOpen: undefined,
+  outDir: undefined,
   macOsOnly: undefined,
   startingUrl: undefined,
   install: undefined,
@@ -300,6 +301,7 @@ const FORWARDING: ForwardingRow[] = [
   {argv: ['--polyfill', 'false'], options: {polyfill: false}},
   {argv: ['--no-polyfill'], options: {polyfill: false}},
   {argv: ['--no-open'], options: {noOpen: true}},
+  {argv: ['--out-dir', 'build'], options: {outDir: 'build'}},
   {
     argv: ['--starting-url', 'https://example.com'],
     options: {startingUrl: 'https://example.com'}

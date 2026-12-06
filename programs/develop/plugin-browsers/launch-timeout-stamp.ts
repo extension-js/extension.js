@@ -9,7 +9,7 @@
 import * as path from 'node:path'
 import {CODES, stripChannelPrefix} from '../lib/messaging'
 import {patchReadyRecord, type ReadyRecord} from '../lib/ready-contract-writer'
-import {readyContractPathBesideBuild} from '../lib/session-contract'
+import {readyContractPathFor} from '../lib/session-contract'
 
 const TIMEOUT_CODE = CODES.E_BROWSER_START_TIMEOUT
 
@@ -23,7 +23,7 @@ function updateContract(
     if (!outputPath) return
 
     patchReadyRecord(
-      readyContractPathBesideBuild(path.resolve(outputPath)),
+      readyContractPathFor(path.resolve(outputPath)),
       (ready) => {
         if (typeof ready.pid === 'number' && ready.pid !== process.pid) {
           return false

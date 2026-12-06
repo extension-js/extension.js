@@ -16,8 +16,9 @@ import {
   stampLaunchedProcessStart
 } from '../../../develop/lib/ready-contract-writer'
 import {
+  claimedReadyPath,
   isDevSessionStarting,
-  readyContractPathBesideBuild,
+  readyContractPathFor,
   releaseHeldReady,
   sessionArtifactsRootDirBesideBuild
 } from '../../../develop/lib/session-contract'
@@ -31,21 +32,13 @@ import {
 
 // A run-only session loading a source folder keeps its contract under the
 // project's dist, a place the loaded directory cannot name, so it claims it.
-const ownedReadyPaths = new Map<string, string>()
-
-export function claimReadyPath(
-  extensionOutputPath: string | undefined,
-  readyPath: string | undefined
-) {
-  if (!extensionOutputPath || !readyPath) return
-
-  ownedReadyPaths.set(path.resolve(extensionOutputPath), readyPath)
-}
+// A dev session writing outside dist/<browser> claims its folder the same way.
+export {claimReadyPath} from '../../../develop/lib/session-contract'
 
 // The session root that holds the contract, which a claimed contract names
 // when the loaded folder cannot.
 export function sessionRootFor(extensionOutputPath: string): string {
-  const owned = ownedReadyPaths.get(path.resolve(extensionOutputPath))
+  const owned = claimedReadyPath(extensionOutputPath)
 
   return owned
     ? path.dirname(path.dirname(owned))
@@ -82,10 +75,7 @@ export function earlierManagedProfileBaseDir(
 }
 
 export function readyPathFor(extensionOutputPath: string): string {
-  return (
-    ownedReadyPaths.get(path.resolve(extensionOutputPath)) ??
-    readyContractPathBesideBuild(extensionOutputPath)
-  )
+  return readyContractPathFor(extensionOutputPath)
 }
 
 // Matches no record, so every stamp a launcher guards with it stays off.

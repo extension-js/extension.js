@@ -163,6 +163,7 @@ describe('who writes ready.json in the engine and the CLI', () => {
       'develop/command-steps/build-receipt.ts',
       'develop/dev-server/control-bridge/consumer-client.ts',
       'develop/dev-server/lifecycle-stream.ts',
+      'develop/dev-server/production-build-notice.ts',
       'develop/lib/live-dev-session.ts',
       'extension/browsers/browsers-lib/banner.ts',
       'extension/commands/dev-wait.ts',

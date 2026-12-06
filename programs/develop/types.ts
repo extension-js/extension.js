@@ -308,6 +308,13 @@ export interface LogOptions {
 // Dev always compiles in development and writes no archive, so the build's
 // mode, zip and source map fields are not on this type.
 export interface PublicDevOptions extends BrowserOptionsBase, LogOptions {
+  /**
+   * Base folder for the dev output, relative to the project root. The session
+   * writes `<outDir>/<browser>` instead of `dist/<browser>`, so a production
+   * build in `dist` stays as it is. Set here or with `--out-dir` only:
+   * `commands.dev` in the config file does not take it.
+   */
+  outDir?: string
   polyfill?: boolean
   port?: string | number | undefined
   /**

@@ -16,6 +16,7 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "debugFolderScanGuardOff: function(1)",
     "debugSessionPorts: function(2)",
     "devAdditionsNote: function(1)",
+    "devReplacesProductionBuild: function(3)",
     "devServerHostRefused: function(1)",
     "devServerOutsideRequestRefused: function(1)",
     "devServerRestartFailed: function(2)",
