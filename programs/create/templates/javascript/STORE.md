@@ -12,7 +12,7 @@ Apple's App Privacy and age rating) stay by hand and are listed under each
 store below. The HTML comments carry each field's format and limits, and the
 readers ignore them.
 
-Last updated: 2026-11-28
+Last updated: 2026-12-05
 
 ## Listing
 
@@ -34,10 +34,11 @@ language code and holding the same Name, Summary and Description lines. -->
   user sees and gains, not how the code works. Keep every paragraph indented
   like this one so the readers take them as one field.
 
-- Category: TODO one per store, for example Productivity (Chrome Web Store,
-  Firefox Add-ons, Edge Add-ons), Utilities (App Store)
+- Category: TODO one per store, for example Tools (Chrome Web Store), Other
+  (Firefox Add-ons), Productivity (Edge Add-ons), Utilities (App Store)
   <!-- One category per store, the store names in parentheses stay out of
-  the value. One of them must be an App Store category (Productivity or
+  the value. Chrome takes a category, never a group heading: Tools, not
+  Productivity. One of them must be an App Store category (Productivity or
   Utilities): Apple refuses an upload without a primary category. -->
 - Language: en
 - License: MIT
@@ -67,7 +68,10 @@ language code and holding the same Name, Summary and Description lines. -->
   <!-- Every kind of data the extension collects, stores or sends, as its
   owner declares it. Chrome, Edge and Apple each ask it again on their
   dashboards. -->
-- Firefox data collection: none
+- Firefox data collection: TODO (declare
+  browser_specific_settings.gecko.data_collection_permissions before
+  submitting to addons.mozilla.org, see
+  https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/)
   <!-- Mirrors browser_specific_settings.gecko.data_collection_permissions
   in the manifest. AMO reads the manifest, so the two must agree. -->
 
