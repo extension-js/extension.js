@@ -696,6 +696,95 @@ describe('bridge producer runtime, executor (Slice 2)', () => {
     })
   })
 
+  it('storage.remove deletes the named keys and storage.clear keeps the dev runtime keys', async () => {
+    const store: Record<string, unknown> = {
+      __extjsPendingErrors: [],
+      a: 1,
+      b: 2,
+      c: 3
+    }
+    const area = {
+      get: (key: string | null) =>
+        Promise.resolve(key == null ? {...store} : {[key]: store[key]}),
+      set: () => Promise.resolve(),
+      remove: (keys: string[]) => {
+        for (const key of keys) delete store[key]
+
+        return Promise.resolve()
+      },
+      clear: () => {
+        throw new Error('clear() would wipe the runtime keys')
+      }
+    }
+    const ws = setup({storage: {local: area}})
+
+    const flush = async () => {
+      for (let i = 0; i < 4; i++) await Promise.resolve()
+    }
+
+    ws.triggerMessage({
+      type: 'command',
+      cmdId: 'r1',
+      op: 'storage.remove',
+      target: {context: 'background'},
+      args: {area: 'local', keys: ['a', 'b']}
+    })
+
+    await flush()
+    expect(results(ws).find((f) => f.cmdId === 'r1')).toMatchObject({
+      ok: true,
+      value: {removed: ['a', 'b']}
+    })
+
+    expect(Object.keys(store).sort()).toEqual(['__extjsPendingErrors', 'c'])
+
+    ws.triggerMessage({
+      type: 'command',
+      cmdId: 'c1',
+      op: 'storage.clear',
+      target: {context: 'background'},
+      args: {area: 'local'}
+    })
+
+    await flush()
+    expect(results(ws).find((f) => f.cmdId === 'c1')).toMatchObject({
+      ok: true,
+      value: {removed: ['c']}
+    })
+
+    expect(Object.keys(store)).toEqual(['__extjsPendingErrors'])
+  })
+
+  it('storage.remove refuses a dev runtime key by name and removes nothing', async () => {
+    const store: Record<string, unknown> = {__extjsPendingErrors: [], a: 1}
+    let removeCalls = 0
+    const area = {
+      get: () => Promise.resolve({...store}),
+      remove: () => {
+        removeCalls++
+
+        return Promise.resolve()
+      }
+    }
+    const ws = setup({storage: {local: area}})
+
+    ws.triggerMessage({
+      type: 'command',
+      cmdId: 'r2',
+      op: 'storage.remove',
+      target: {context: 'background'},
+      args: {area: 'local', keys: ['a', '__extjsPendingErrors']}
+    })
+
+    await Promise.resolve()
+    expect(results(ws).find((f) => f.cmdId === 'r2')).toMatchObject({
+      ok: false,
+      error: {name: 'BadRequest', code: 'internal_storage_key'}
+    })
+
+    expect(removeCalls).toBe(0)
+  })
+
   it('eval evaluates an expression in the background context', async () => {
     const ws = setup({})
     ws.triggerMessage({
@@ -5040,6 +5129,45 @@ describe('bridge producer runtime, storage on callback-only engines (#54)', () =
       ok: true,
       value: {hello: 'world'}
     })
+  })
+
+  it('storage.clear works on a callback-only area', async () => {
+    const store: Record<string, unknown> = {
+      __extjsDevStaticBundles: {},
+      x: 1
+    }
+    const callbackOnly = {
+      get: (_key: string | null, cb?: (r: Record<string, unknown>) => void) => {
+        if (typeof cb === 'function') cb({...store})
+
+        return undefined
+      },
+      remove: (keys: string[], cb?: () => void) => {
+        if (typeof cb === 'function') {
+          for (const key of keys) delete store[key]
+          cb()
+        }
+
+        return undefined
+      }
+    }
+    const ws = setup({storage: {local: callbackOnly}, runtime: {}})
+
+    ws.triggerMessage({
+      type: 'command',
+      cmdId: 'cc',
+      op: 'storage.clear',
+      target: {context: 'background'},
+      args: {area: 'local'}
+    })
+
+    await Promise.resolve()
+    expect(results(ws).find((f) => f.cmdId === 'cc')).toMatchObject({
+      ok: true,
+      value: {removed: ['x']}
+    })
+
+    expect(Object.keys(store)).toEqual(['__extjsDevStaticBundles'])
   })
 
   it('storage.get surfaces runtime.lastError as a StorageError on the callback path', async () => {

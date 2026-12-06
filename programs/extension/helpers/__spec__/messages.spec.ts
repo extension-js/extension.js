@@ -61,7 +61,10 @@ describe('messages helpers', () => {
     const block = stripAnsi(availableCommandsBlock())
 
     // --key/--value are options, never positionals.
-    expect(block).toContain('- extension storage <get|set> [project-path]')
+    expect(block).toContain(
+      '- extension storage <get|set|remove|clear> [project-path]'
+    )
+
     expect(block).not.toContain('[key] [value]')
     // --tab is optional, so it is not part of the syntax.
     expect(block).toContain('- extension inspect [project-path]')

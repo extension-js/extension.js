@@ -76,6 +76,8 @@ export type CommandOp =
   | 'eval'
   | 'storage.get'
   | 'storage.set'
+  | 'storage.remove'
+  | 'storage.clear'
   | 'reload'
   | 'open'
   | 'tabs.query'
@@ -182,6 +184,9 @@ export const REFUSAL_EXTENSION_LOAD_REFUSED = 'extension_load_refused'
 // Set by the broker: the loaded build has no background this browser runs,
 // so no executor ever dials in and waiting for one changes nothing.
 export const REFUSAL_NO_BACKGROUND = 'no_background'
+// A remove named one of the dev runtime's own __extjs* storage keys, which
+// the session needs to keep working.
+export const REFUSAL_INTERNAL_STORAGE_KEY = 'internal_storage_key'
 
 export type BridgeRefusalCode =
   | typeof REFUSAL_NEEDS_HEADED_WINDOW
@@ -194,6 +199,7 @@ export type BridgeRefusalCode =
   | typeof REFUSAL_SURFACE_NOT_DECLARED
   | typeof REFUSAL_EXTENSION_LOAD_REFUSED
   | typeof REFUSAL_NO_BACKGROUND
+  | typeof REFUSAL_INTERNAL_STORAGE_KEY
 
 export interface ResultFrame {
   type: 'result'

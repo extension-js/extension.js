@@ -158,7 +158,12 @@ describe('CLI help parity contract', () => {
       'command'
     ])
 
-    expect(commandSpec('storage').positionals[0].values).toEqual(['get', 'set'])
+    expect(commandSpec('storage').positionals[0].values).toEqual([
+      'get',
+      'set',
+      'remove',
+      'clear'
+    ])
   })
 
   it('contract #2: top-level defaults match runtime defaults', () => {

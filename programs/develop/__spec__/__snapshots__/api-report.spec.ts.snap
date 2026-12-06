@@ -81,6 +81,7 @@ PingFrame (type)
 PlaywrightAutomationCommand (type)
 REFUSAL_API_UNAVAILABLE
 REFUSAL_EXTENSION_LOAD_REFUSED
+REFUSAL_INTERNAL_STORAGE_KEY
 REFUSAL_NEEDS_HEADED_WINDOW
 REFUSAL_NEEDS_USER_GESTURE
 REFUSAL_NO_BACKGROUND
@@ -170,6 +171,7 @@ LogSince (type)
 PingFrame (type)
 REFUSAL_API_UNAVAILABLE
 REFUSAL_EXTENSION_LOAD_REFUSED
+REFUSAL_INTERNAL_STORAGE_KEY
 REFUSAL_NEEDS_HEADED_WINDOW
 REFUSAL_NEEDS_USER_GESTURE
 REFUSAL_NO_BACKGROUND
@@ -1492,6 +1494,7 @@ PingFrame = develop/dev-server/control-bridge/contracts#PingFrame
 PlaywrightAutomationCommand = develop/bridge-entry#PlaywrightAutomationCommand
 REFUSAL_API_UNAVAILABLE = develop/dev-server/control-bridge/contracts#REFUSAL_API_UNAVAILABLE
 REFUSAL_EXTENSION_LOAD_REFUSED = develop/dev-server/control-bridge/contracts#REFUSAL_EXTENSION_LOAD_REFUSED
+REFUSAL_INTERNAL_STORAGE_KEY = develop/dev-server/control-bridge/contracts#REFUSAL_INTERNAL_STORAGE_KEY
 REFUSAL_NEEDS_HEADED_WINDOW = develop/dev-server/control-bridge/contracts#REFUSAL_NEEDS_HEADED_WINDOW
 REFUSAL_NEEDS_USER_GESTURE = develop/dev-server/control-bridge/contracts#REFUSAL_NEEDS_USER_GESTURE
 REFUSAL_NO_BACKGROUND = develop/dev-server/control-bridge/contracts#REFUSAL_NO_BACKGROUND
@@ -1644,7 +1647,7 @@ type BootRegistrationsOutcome = 'settled' | 'timeout';
 type BridgeEngine = 'chromium' | 'firefox' | 'webkit' | 'emulator';
 
 ## develop/dev-server/control-bridge/contracts#BridgeRefusalCode
-type BridgeRefusalCode = typeof REFUSAL_NEEDS_HEADED_WINDOW | typeof REFUSAL_NEEDS_USER_GESTURE | typeof REFUSAL_SURFACE_NOT_OPEN | typeof REFUSAL_SURFACE_REPLY_FAILED | typeof REFUSAL_API_UNAVAILABLE | typeof REFUSAL_URL_REFUSED | typeof REFUSAL_TAB_NOT_FOUND | typeof REFUSAL_SURFACE_NOT_DECLARED | typeof REFUSAL_EXTENSION_LOAD_REFUSED | typeof REFUSAL_NO_BACKGROUND;
+type BridgeRefusalCode = typeof REFUSAL_NEEDS_HEADED_WINDOW | typeof REFUSAL_NEEDS_USER_GESTURE | typeof REFUSAL_SURFACE_NOT_OPEN | typeof REFUSAL_SURFACE_REPLY_FAILED | typeof REFUSAL_API_UNAVAILABLE | typeof REFUSAL_URL_REFUSED | typeof REFUSAL_TAB_NOT_FOUND | typeof REFUSAL_SURFACE_NOT_DECLARED | typeof REFUSAL_EXTENSION_LOAD_REFUSED | typeof REFUSAL_NO_BACKGROUND | typeof REFUSAL_INTERNAL_STORAGE_KEY;
 
 ## develop/dev-server/control-bridge/contracts#BridgeRole
 type BridgeRole = 'producer' | 'consumer' | 'controller' | 'viewer';
@@ -1691,7 +1694,7 @@ interface CommandFrame {
 }
 
 ## develop/dev-server/control-bridge/contracts#CommandOp
-type CommandOp = 'eval' | 'storage.get' | 'storage.set' | 'reload' | 'open' | 'tabs.query' | 'tabs.navigate' | 'inspect';
+type CommandOp = 'eval' | 'storage.get' | 'storage.set' | 'storage.remove' | 'storage.clear' | 'reload' | 'open' | 'tabs.query' | 'tabs.navigate' | 'inspect';
 
 ## develop/dev-server/control-bridge/contracts#DevReloadKind
 type DevReloadKind = ReloadType | 'page';
@@ -1791,6 +1794,9 @@ declare const REFUSAL_API_UNAVAILABLE = "api_unavailable";
 
 ## develop/dev-server/control-bridge/contracts#REFUSAL_EXTENSION_LOAD_REFUSED
 declare const REFUSAL_EXTENSION_LOAD_REFUSED = "extension_load_refused";
+
+## develop/dev-server/control-bridge/contracts#REFUSAL_INTERNAL_STORAGE_KEY
+declare const REFUSAL_INTERNAL_STORAGE_KEY = "internal_storage_key";
 
 ## develop/dev-server/control-bridge/contracts#REFUSAL_NEEDS_HEADED_WINDOW
 declare const REFUSAL_NEEDS_HEADED_WINDOW = "needs_headed_window";
@@ -2201,6 +2207,7 @@ LogSince = develop/dev-server/control-bridge/log-rule#LogSince
 PingFrame = develop/dev-server/control-bridge/contracts#PingFrame
 REFUSAL_API_UNAVAILABLE = develop/dev-server/control-bridge/contracts#REFUSAL_API_UNAVAILABLE
 REFUSAL_EXTENSION_LOAD_REFUSED = develop/dev-server/control-bridge/contracts#REFUSAL_EXTENSION_LOAD_REFUSED
+REFUSAL_INTERNAL_STORAGE_KEY = develop/dev-server/control-bridge/contracts#REFUSAL_INTERNAL_STORAGE_KEY
 REFUSAL_NEEDS_HEADED_WINDOW = develop/dev-server/control-bridge/contracts#REFUSAL_NEEDS_HEADED_WINDOW
 REFUSAL_NEEDS_USER_GESTURE = develop/dev-server/control-bridge/contracts#REFUSAL_NEEDS_USER_GESTURE
 REFUSAL_NO_BACKGROUND = develop/dev-server/control-bridge/contracts#REFUSAL_NO_BACKGROUND
@@ -2249,7 +2256,7 @@ type BootRegistrationsOutcome = 'settled' | 'timeout';
 type BridgeEngine = 'chromium' | 'firefox' | 'webkit' | 'emulator';
 
 ## develop/dev-server/control-bridge/contracts#BridgeRefusalCode
-type BridgeRefusalCode = typeof REFUSAL_NEEDS_HEADED_WINDOW | typeof REFUSAL_NEEDS_USER_GESTURE | typeof REFUSAL_SURFACE_NOT_OPEN | typeof REFUSAL_SURFACE_REPLY_FAILED | typeof REFUSAL_API_UNAVAILABLE | typeof REFUSAL_URL_REFUSED | typeof REFUSAL_TAB_NOT_FOUND | typeof REFUSAL_SURFACE_NOT_DECLARED | typeof REFUSAL_EXTENSION_LOAD_REFUSED | typeof REFUSAL_NO_BACKGROUND;
+type BridgeRefusalCode = typeof REFUSAL_NEEDS_HEADED_WINDOW | typeof REFUSAL_NEEDS_USER_GESTURE | typeof REFUSAL_SURFACE_NOT_OPEN | typeof REFUSAL_SURFACE_REPLY_FAILED | typeof REFUSAL_API_UNAVAILABLE | typeof REFUSAL_URL_REFUSED | typeof REFUSAL_TAB_NOT_FOUND | typeof REFUSAL_SURFACE_NOT_DECLARED | typeof REFUSAL_EXTENSION_LOAD_REFUSED | typeof REFUSAL_NO_BACKGROUND | typeof REFUSAL_INTERNAL_STORAGE_KEY;
 
 ## develop/dev-server/control-bridge/contracts#BridgeRole
 type BridgeRole = 'producer' | 'consumer' | 'controller' | 'viewer';
@@ -2296,7 +2303,7 @@ interface CommandFrame {
 }
 
 ## develop/dev-server/control-bridge/contracts#CommandOp
-type CommandOp = 'eval' | 'storage.get' | 'storage.set' | 'reload' | 'open' | 'tabs.query' | 'tabs.navigate' | 'inspect';
+type CommandOp = 'eval' | 'storage.get' | 'storage.set' | 'storage.remove' | 'storage.clear' | 'reload' | 'open' | 'tabs.query' | 'tabs.navigate' | 'inspect';
 
 ## develop/dev-server/control-bridge/contracts#DevReloadKind
 type DevReloadKind = ReloadType | 'page';
@@ -2396,6 +2403,9 @@ declare const REFUSAL_API_UNAVAILABLE = "api_unavailable";
 
 ## develop/dev-server/control-bridge/contracts#REFUSAL_EXTENSION_LOAD_REFUSED
 declare const REFUSAL_EXTENSION_LOAD_REFUSED = "extension_load_refused";
+
+## develop/dev-server/control-bridge/contracts#REFUSAL_INTERNAL_STORAGE_KEY
+declare const REFUSAL_INTERNAL_STORAGE_KEY = "internal_storage_key";
 
 ## develop/dev-server/control-bridge/contracts#REFUSAL_NEEDS_HEADED_WINDOW
 declare const REFUSAL_NEEDS_HEADED_WINDOW = "needs_headed_window";
