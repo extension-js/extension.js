@@ -6,6 +6,7 @@ import {
   findNestedBuildFolders,
   holdsRegistrySecret,
   isDeniedFromSourceZip,
+  isLocalToolConfig,
   isOwnArchiveName,
   leftOutOfExtensionZip,
   leftOutOfSourceByName
@@ -201,23 +202,66 @@ describe('what the source zip leaves out beside the build output', () => {
   })
 
   it('leaves out the folders a tool keeps for one machine, and says nothing', async () => {
-    write(path.join(root, '.claude', 'settings.local.json'), '{}')
     write(path.join(root, 'packages', 'site', '.vercel', 'project.json'), '{}')
-    write(path.join(root, '.vscode', 'settings.json'), '{}')
-    write(path.join(root, '.idea', 'workspace.xml'), '<x/>')
-    write(path.join(root, 'src', 'claude', 'client.ts'), 'SHIPPED')
     write(path.join(root, 'src', 'vercel.ts'), 'SHIPPED')
 
     const {warnings, names} = await sourceZip()
 
+    expect(names).toEqual([...SOURCE, 'src/vercel.ts'].sort())
+    expect(warnings).toEqual([])
+  })
+
+  it('leaves out agent and editor config, and says nothing', async () => {
+    write(path.join(root, '.mcp.json'), '{"mcpServers":{}}')
+    write(path.join(root, '.claude', 'settings.local.json'), '{}')
+    write(path.join(root, '.cursor', 'mcp.json'), '{}')
+    write(path.join(root, '.vscode', 'settings.json'), '{}')
+    write(path.join(root, '.idea', 'workspace.xml'), '<x/>')
+    write(path.join(root, 'config', 'secrets.local.json'), '{}')
+    write(path.join(root, 'src', 'claude', 'client.ts'), 'SHIPPED')
+    write(path.join(root, 'src', 'mcp.json'), 'SHIPPED')
+
+    const {warnings, names} = await sourceZip()
+
     expect(names).toEqual(
-      [
-        ...SOURCE,
-        '.idea/workspace.xml',
-        '.vscode/settings.json',
-        'src/claude/client.ts',
-        'src/vercel.ts'
-      ].sort()
+      [...SOURCE, 'src/claude/client.ts', 'src/mcp.json'].sort()
+    )
+
+    expect(warnings).toEqual([])
+  })
+
+  it('packs agent and editor config an include names', async () => {
+    write(path.join(root, '.mcp.json'), '{"mcpServers":{}}')
+    write(path.join(root, '.vscode', 'settings.json'), '{}')
+    write(path.join(root, '.idea', 'workspace.xml'), '<x/>')
+
+    const {warnings} = await zipProject(root, outPath, {
+      zipSource: true,
+      zipSourceInclude: ['.mcp.json', '.vscode']
+    })
+    const names = Object.keys(readZip(zipPath)).sort()
+
+    expect(names).toEqual(
+      [...SOURCE, '.mcp.json', '.vscode/settings.json'].sort()
+    )
+
+    expect(warnings).toEqual([])
+  })
+
+  it('packs the lockfile a .gitignore lists, so the reviewer installs the same versions', async () => {
+    write(
+      path.join(root, '.gitignore'),
+      'yarn.lock\npackage-lock.json\n*.lock\n'
+    )
+
+    write(path.join(root, 'package-lock.json'), '{"lockfileVersion":3}')
+    write(path.join(root, 'yarn.lock'), '# yarn lockfile v1')
+    write(path.join(root, 'fixtures', 'package-lock.json'), '{}')
+
+    const {warnings, names} = await sourceZip()
+
+    expect(names).toEqual(
+      [...SOURCE, '.gitignore', 'package-lock.json', 'yarn.lock'].sort()
     )
 
     expect(warnings).toEqual([])
@@ -332,15 +376,18 @@ describe('the source zip rules, read as paths', () => {
       'src/.DS_Store',
       'src/icons/THUMBS.DB',
       'Desktop.ini',
-      '.claude/settings.local.json',
       'packages/site/.Vercel/project.json',
       'config/.ENV'
     ]
-    const packed = [
-      '.vscode/settings.json',
+    const packed = ['src/claude/client.ts', 'docs/DS_Store.md']
+    // Left out by default, and packed when an include names them.
+    const localTool = [
+      '.mcp.json',
+      '.claude/settings.local.json',
+      '.Cursor/rules/style.mdc',
+      'packages/site/.vscode/settings.json',
       '.idea/workspace.xml',
-      'src/claude/client.ts',
-      'docs/DS_Store.md'
+      'config/secrets.local.json'
     ]
 
     for (const file of denied) {
@@ -348,9 +395,18 @@ describe('the source zip rules, read as paths', () => {
       expect(isDeniedFromSourceZip(toWindows(file))).toBe(true)
     }
 
-    for (const file of packed) {
+    for (const file of [...packed, ...localTool]) {
       expect(isDeniedFromSourceZip(file)).toBe(false)
       expect(isDeniedFromSourceZip(toWindows(file))).toBe(false)
+    }
+
+    for (const file of localTool) {
+      expect(isLocalToolConfig(file)).toBe(true)
+      expect(isLocalToolConfig(toWindows(file))).toBe(true)
+    }
+
+    for (const file of [...packed, 'src/mcp.json', 'src/vscode/index.ts']) {
+      expect(isLocalToolConfig(file)).toBe(false)
     }
   })
 

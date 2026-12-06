@@ -28,7 +28,12 @@ import type {DevOptions} from '../types'
 import * as compilationMessages from './compilation-lib/messages'
 import {recordZipArtifact, recordZipFailure} from './zip-artifacts'
 import {dropEdgeStoreKey} from './zip-edge-key'
-import {isInside, planSourceTree, ROOT_INSTALL_FILES} from './zip-source-tree'
+import {
+  isInside,
+  LOCKFILE_NAMES,
+  planSourceTree,
+  ROOT_INSTALL_FILES
+} from './zip-source-tree'
 
 interface ZipPluginOptions {
   manifestPath?: string
@@ -287,9 +292,32 @@ function lowerBasename(file: string): string {
 // What an operating system writes into any folder it shows. Nobody misses it.
 const OS_FILES = new Set(['.ds_store', 'thumbs.db', 'desktop.ini'])
 
-// Folders a tool keeps for one machine. A project commits .vscode and .idea
-// on purpose, so those two are packed.
-const MACHINE_LOCAL_DIRS = new Set(['.claude', '.vercel'])
+// Folders a tool keeps for one machine, never packed.
+const MACHINE_LOCAL_DIRS = new Set(['.vercel'])
+
+// Agent and editor config is not what a reviewer builds from, and a .mcp.json
+// or *.local.json can name local paths or tokens. An include brings it back.
+const LOCAL_TOOL_DIRS = new Set(['.claude', '.cursor', '.vscode', '.idea'])
+const LOCAL_TOOL_FILES = new Set(['.mcp.json'])
+
+export function isLocalToolConfig(file: string): boolean {
+  const posix = toPosix(file)
+  const folders = posix.split('/').slice(0, -1)
+
+  if (folders.some((name) => LOCAL_TOOL_DIRS.has(name.toLowerCase()))) {
+    return true
+  }
+
+  const basename = lowerBasename(posix)
+
+  return LOCAL_TOOL_FILES.has(basename) || basename.endsWith('.local.json')
+}
+
+// A .gitignore that lists the lockfile would leave a reviewer resolving other
+// versions than the build used, so the root lockfile is packed regardless.
+function isRootLockfile(file: string): boolean {
+  return LOCKFILE_NAMES.includes(toPosix(file))
+}
 
 export function isDeniedFromSourceZip(file: string): boolean {
   const posix = toPosix(file)
@@ -778,7 +806,8 @@ export async function getFilesToZip(
     (file) =>
       !isDeniedFromSourceZip(file) &&
       !(output && isBuildOutput(file, projectDir, output)) &&
-      !isGitIgnored(file) &&
+      !isLocalToolConfig(file) &&
+      (isRootLockfile(file) || !isGitIgnored(file)) &&
       !(!keepCompanions && isCompanionExtension(file, ownFolder))
   )
   // Read from the whole listing, so an ignore rule cannot hide the files
@@ -1070,6 +1099,7 @@ async function getSourceZipContents(
 
       if (
         !asked.has(absPath) &&
+        !installFiles.includes(absPath) &&
         isIgnored(toPosix(path.relative(root, absPath)))
       ) {
         return
@@ -1081,7 +1111,9 @@ async function getSourceZipContents(
     for (const absPath of candidates) take(absPath)
 
     // The root manifests only travel with something that needs the root.
-    if (outside.size) for (const absPath of installFiles) take(absPath)
+    if (outside.size || tree.forLockfile) {
+      for (const absPath of installFiles) take(absPath)
+    }
   }
 
   const outsideKept = [...outside]

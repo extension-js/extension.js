@@ -176,7 +176,7 @@ export function registerBuildCommand(
     )
     .option(
       '--zip-source-include <globs>',
-      'comma-separated globs, read from the project folder, of files the source ZIP file takes even when `.gitignore` ignores them. Env files, keys and `node_modules` stay out'
+      'comma-separated globs, read from the project folder, of files the source ZIP file takes even when `.gitignore` ignores them or they are agent or editor config. Env files, keys and `node_modules` stay out'
     )
     .option(
       '--zip-source-exclude <globs>',
