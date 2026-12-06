@@ -8,7 +8,6 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import type {Manifest} from '../types'
 import {codedError} from './coded-error'
 import {STOCK_COMPANION_DIR} from './constants'
 import {readManifest} from './manifest/source-manifest'
@@ -17,21 +16,6 @@ import {CODES, stripChannelPrefix} from './messaging'
 import {devtoolsEngineFor} from './paths'
 import {findNearestProjectManifestDirSync} from './project-manifest'
 import {realPath} from './real-path'
-
-function hasNewTabOverride(extensionDir: string): boolean {
-  const manifestPath = path.join(extensionDir, 'manifest.json')
-  if (!fs.existsSync(manifestPath)) return false
-
-  try {
-    const manifest = readManifest<Manifest | null>(manifestPath)
-    const newtab = manifest?.chrome_url_overrides?.newtab
-
-    return typeof newtab === 'string' && newtab.trim().length > 0
-  } catch {
-    // If the manifest cannot be read/parsed, keep loading behavior unchanged.
-    return false
-  }
-}
 
 // The fields read off a manifest.json or package.json to name an extension.
 interface IdentityFields {
@@ -567,25 +551,10 @@ export function computeExtensionsToLoad(
       browser
     })
 
-    const userHasNewTabOverride =
-      hasNewTabOverride(userExtensionOutputPath) ||
-      (typeof userManifestPath === 'string'
-        ? hasNewTabOverride(path.dirname(userManifestPath))
-        : false)
-    const devtoolsHasNewTabOverride = devtoolsForBrowser
-      ? hasNewTabOverride(devtoolsForBrowser)
-      : false
-
-    // Keep built-in blank NTP only when the user extension does not provide one.
-    // This avoids any NTP conflict while preserving a deterministic default page.
-    const shouldSkipDevtoolsForNtpConflict =
-      userHasNewTabOverride && devtoolsHasNewTabOverride
-
     const user = userIdentity(userExtensionOutputPath, userManifestPath)
 
     if (
       devtoolsForBrowser &&
-      !shouldSkipDevtoolsForNtpConflict &&
       !isSameAsBuiltIn(devtoolsForBrowser, 'extension-js-devtools', user)
     ) {
       list.push(devtoolsForBrowser)

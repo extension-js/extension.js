@@ -68,23 +68,24 @@ describe('the devtools companion manifest', () => {
     expect(manifest.content_scripts).toBeUndefined()
   })
 
+  // The new tab page belongs to the browser and its theme, or to the
+  // extension under development when it declares one.
+  it.each(ENGINES)('leaves the new tab page alone on %s', (engine) => {
+    expect(engineManifest(engine).chrome_url_overrides).toBeUndefined()
+  })
+
   it.each(
     CHROMIUM_ENGINES
-  )('pins the Chromium extension ID and the new tab page on %s', (engine) => {
+  )('pins the Chromium extension ID on %s', (engine) => {
     expect(expectedChromiumExtensionId(engineDir(engine))).toBe(
       PINNED_CHROMIUM_ID
     )
-
-    expect(engineManifest(engine).chrome_url_overrides).toEqual({
-      newtab: 'pages/newtab.html'
-    })
   })
 
-  it('pins the Firefox add-on ID and leaves the Firefox new tab alone', () => {
+  it('pins the Firefox add-on ID', () => {
     const manifest = engineManifest('firefox')
 
     expect(expectedGeckoExtensionId(engineDir('firefox'))).toBe(PINNED_GECKO_ID)
     expect(manifest.key).toBeUndefined()
-    expect(manifest.chrome_url_overrides).toBeUndefined()
   })
 })
