@@ -61,7 +61,7 @@
 - A server that creates a project for someone else can pass `declarePackageManager: false` to `extensionCreate`, so `package.json` no longer names the server's package manager and `pnpm install` or `yarn install` no longer refuses the project.
 - A color or image edit in a theme project now shows in Chrome and Firefox as soon as you save during `extension dev`, where the browser kept the old theme and the terminal blamed a service worker that themes do not have.
 - A project that loads two themes of its own no longer crashes Chrome: the project's theme, or the first theme listed in `extensions`, is loaded, and a warning names the ones left out.
-- `managedExtensions` in `ready.json` lists the companion extensions the browser really loaded, so a theme that was left out is no longer in it.
+- `managedExtensions` in `ready.json` no longer lists a companion theme that was left out of the launch.
 - `extension start` and `extension preview` load your companion extensions in Yandex and in a branded Google Chrome, where only `extension dev` did.
 - Turning a theme project into an extension, or an extension into a theme, works during `extension dev` without a restart by hand.
 
