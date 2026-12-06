@@ -161,16 +161,37 @@ function isThemeFolder(extensionPath: string): boolean {
 }
 
 // Chrome can crash when its launch tab closes after two themes were
-// installed, so the built-in one gives way to a theme the project loads.
-export function withoutThemeBesideAnother(extensions: string[]): string[] {
-  const loadsAnotherTheme = extensions.some(
+// installed, so one theme is loaded: the project's own, else the first listed.
+export function keepOneTheme(extensions: string[]): {
+  extensions: string[]
+  kept?: string
+  leftOut: string[]
+} {
+  // The project is always last, so a project that is the built-in theme
+  // itself counts as the project's own.
+  const project = extensions[extensions.length - 1]
+  const builtIn = extensions.filter(
     (extensionPath) =>
-      !isBuiltInTheme(extensionPath) && isThemeFolder(extensionPath)
+      extensionPath !== project && isBuiltInTheme(extensionPath)
+  )
+  const themes = extensions.filter(
+    (extensionPath) =>
+      !builtIn.includes(extensionPath) && isThemeFolder(extensionPath)
   )
 
-  if (!loadsAnotherTheme) return extensions
+  if (themes.length === 0) return {extensions, leftOut: []}
 
-  return extensions.filter((extensionPath) => !isBuiltInTheme(extensionPath))
+  const kept = themes.includes(project) ? project : themes[0]
+  const leftOut = themes.filter((extensionPath) => extensionPath !== kept)
+
+  return {
+    extensions: extensions.filter(
+      (extensionPath) =>
+        !builtIn.includes(extensionPath) && !leftOut.includes(extensionPath)
+    ),
+    kept,
+    leftOut
+  }
 }
 
 export function toExtensionLoadList(

@@ -108,6 +108,7 @@ export function stampReadyBrowserLaunch(
     binary?: string
     binaryProvenance?: 'managed' | 'pinned' | 'system' | 'snapshot'
     binaryPinnedBy?: string
+    managedExtensions?: {path: string; id?: string}[]
   }
 ) {
   patchContract(readyPath, fields)

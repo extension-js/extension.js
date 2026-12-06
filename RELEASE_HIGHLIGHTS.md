@@ -59,6 +59,9 @@
 - `extension dev` says your extension is ready about a second sooner in Chrome, because it no longer waits for the profile to confirm an extension it already recognizes. That cleanup of a kept profile also covers a `build --out-dir` folder you previewed.
 - Chrome no longer crashes a few seconds after `extension dev`, or `extension start` with a starting URL, opens a theme project or a project that loads a theme as a companion extension: the built-in Extension.js theme now stays out when another theme is loaded.
 - A server that creates a project for someone else can pass `declarePackageManager: false` to `extensionCreate`, so `package.json` no longer names the server's package manager and `pnpm install` or `yarn install` no longer refuses the project.
+- A color or image edit in a theme project now shows in Chrome and Firefox as soon as you save during `extension dev`, where the browser kept the old theme and the terminal blamed a service worker that themes do not have.
+- A project that loads two themes of its own no longer crashes Chrome: the project's theme, or the first theme listed in `extensions`, is loaded, and a warning names the ones left out.
+- `managedExtensions` in `ready.json` lists the companion extensions the browser really loaded, so a theme that was left out is no longer in it.
 
 ## Upgrade notes
 

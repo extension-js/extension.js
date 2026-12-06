@@ -7,6 +7,7 @@
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
 import type {Compilation, Compiler} from '@rspack/core'
+import {isEmulatorBrowser} from '../lib/constants'
 import {loadedContentScriptsFor, reloadForBuild} from './build-reload'
 import type {ReloadInstruction} from './classify-reload'
 import {
@@ -18,6 +19,11 @@ import {
   dispatchReload,
   type ReloadBroker
 } from './reload-dispatch'
+import {
+  dispatchThemeReload,
+  isThemeBuild,
+  type LoadThemeAgain
+} from './reload-theme'
 import {
   readBootRegistrations,
   readDevBuild
@@ -45,6 +51,9 @@ interface ReloadSessionOptions {
   // The browser reloads by installing a new package, which restarts the
   // extension, so only what a restart cannot deliver is sent after it.
   packaged?: boolean
+  // Has the browser load the project's folder again. A theme has no
+  // background to take a reload. Absent when no browser was launched.
+  loadThemeAgain?: LoadThemeAgain
 }
 
 export interface ReloadPlan {
@@ -117,6 +126,19 @@ export function createReloadSession(
       broker.noteReloadApplied('safari-resync', instruction?.label)
 
       return delivered
+    }
+
+    // The emulated browser page takes a theme reload over the bridge.
+    if (
+      instruction &&
+      !isEmulatorBrowser(options.browser) &&
+      isThemeBuild(compilation)
+    ) {
+      return await dispatchThemeReload(
+        instruction,
+        broker,
+        options.loadThemeAgain
+      )
     }
 
     const delivered = await dispatchReload(instruction, {

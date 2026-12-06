@@ -253,6 +253,25 @@ describe('stampReadyBrowserLaunch', () => {
     expect(ready.runId).toBe('run-A')
   })
 
+  it('replaces the companions the compile asked for with the ones it loads', () => {
+    const asked = [{path: '/devtools'}, {path: '/left-out-theme'}]
+    const written = () =>
+      JSON.parse(fs.readFileSync(readyPath, 'utf-8')).managedExtensions
+    fs.writeFileSync(
+      readyPath,
+      JSON.stringify({status: 'ready', managedExtensions: asked})
+    )
+
+    stampReadyBrowserLaunch(outputPath, {browserPid: 4242})
+    expect(written()).toEqual(asked)
+
+    stampReadyBrowserLaunch(outputPath, {managedExtensions: [asked[0]]})
+    expect(written()).toEqual([asked[0]])
+
+    stampReadyBrowserLaunch(outputPath, {managedExtensions: []})
+    expect(written()).toBeUndefined()
+  })
+
   it('takes the exit of the browser before it off the record when a new one launches', () => {
     fs.writeFileSync(
       readyPath,

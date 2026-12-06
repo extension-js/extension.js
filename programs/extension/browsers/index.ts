@@ -100,6 +100,7 @@ export interface BrowserController {
   }): Promise<void>
   getExtensionLoadRefusal?(): string | null
   retryExtensionLoad?(): Promise<ExtensionLoadRetryResult>
+  loadThemeAgain?(): Promise<ExtensionLoadRetryResult>
   wakeBackground?(): Promise<boolean>
 }
 
@@ -215,6 +216,14 @@ async function launchChromium(
       return outcome
     },
 
+    // A theme has no background target, so this always loads the folder
+    // again, which is what makes Chromium apply the new colors and images.
+    async loadThemeAgain() {
+      if (!cdpController?.verifyGuestLoaded) return {status: 'unknown' as const}
+
+      return await cdpController.verifyGuestLoaded()
+    },
+
     // Reload is owned by the control-bridge SW producer (same executor for
     // launched + --no-browser); the CDP controller is kept only for logging.
     async enableUnifiedLogging(logOpts) {
@@ -314,6 +323,12 @@ async function launchFirefox(
       if (!firefoxOpts.retryAddonInstall) return {status: 'unknown' as const}
 
       return await firefoxOpts.retryAddonInstall()
+    },
+
+    async loadThemeAgain() {
+      if (!rdpController) return {status: 'unknown' as const}
+
+      return await rdpController.installAgain()
     },
 
     // Firefox suspends an idle event page and the control producer with it,

@@ -25,7 +25,11 @@ import {pinnedBinaryExitNote} from '../../../browsers-lib/pinned-binary'
 import {launchFailureCode} from '../../../browsers-lib/ready-stamp'
 import {toExtensionLoadList} from '../../../browsers-lib/runtime-options'
 import {deriveDebugPortWithInstance} from '../../../browsers-lib/shared-utils'
-import type {CompilationLike, PluginInterface} from '../../../browsers-types'
+import type {
+  CompilationLike,
+  ExtensionLoadRetryResult,
+  PluginInterface
+} from '../../../browsers-types'
 import {waitForStableExtensionOutput} from '../../../run-chromium/manifest-readiness'
 import {
   evaluateInConsole,
@@ -425,6 +429,36 @@ export class RemoteFirefox {
           'Failed to print runningInDevelopment banner; add-on may not be installed.'
         )
       )
+    }
+  }
+
+  // Installs the project's add-on over the copy the browser holds, on the
+  // live connection, so nothing else the session loaded is touched.
+  public async installAgain(): Promise<ExtensionLoadRetryResult> {
+    const client = this.client
+    const addonPath = this.lastInstalledAddonPath
+    if (!client || !addonPath) return {status: 'unknown'}
+
+    try {
+      const addonsActor = await getAddonsActorWithRetry(
+        client,
+        this.cachedAddonsActor
+      )
+
+      await installTemporaryAddon(
+        client,
+        String(addonsActor || ''),
+        addonPath,
+        false
+      )
+
+      return {status: 'loaded'}
+    } catch (error) {
+      const outcome = classifyAddonInstallFailure(error)
+
+      return outcome.status === 'refused'
+        ? {status: 'refused', reason: outcome.reason}
+        : {status: 'unknown'}
     }
   }
 

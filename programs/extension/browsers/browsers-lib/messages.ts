@@ -691,6 +691,24 @@ export function hostPermissionPatternsIgnored(
   )
 }
 
+export function themesLeftOut(
+  browser: Browser,
+  kept: string,
+  leftOut: string[]
+) {
+  return (
+    `${getLoggingPrefix('warn')} ${capitalizedBrowserName(browser)} applies one theme at a time, so this session loads one and leaves out the rest.\n` +
+    `${colors.gray('LOADED')} ${colors.underline(kept)}\n` +
+    leftOut
+      .map(
+        (extensionPath) =>
+          `${colors.gray('LEFT OUT')} ${colors.underline(extensionPath)}\n`
+      )
+      .join('') +
+    `A project that is a theme loads its own. Any other project loads the first theme listed in ${colors.blue('extensions')}.`
+  )
+}
+
 export function chromiumInvalidMatchPatterns(
   extensionPath: string,
   patterns: string[]

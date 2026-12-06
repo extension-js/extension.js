@@ -174,6 +174,8 @@ export interface BrowserController {
   getExtensionLoadRefusal?(): string | null
   /** Re-offer the current dist. Only ever called while the session is refused. */
   retryExtensionLoad?(): Promise<ExtensionLoadRetryResult>
+  /** Load a theme project's folder again, so the browser applies the edit. */
+  loadThemeAgain?(): Promise<ExtensionLoadRetryResult>
   /** Start a suspended background again. Firefox only. */
   wakeBackground?(): Promise<boolean>
 }
@@ -260,8 +262,22 @@ export class BrowsersPlugin implements RunnerPlugin {
 
   constructor(private readonly options: BrowsersPluginOptions) {
     this.reloads = createReloadSession({
-      browser: options.browserOptions.browser
+      browser: options.browserOptions.browser,
+      loadThemeAgain: () => this.loadThemeAgain()
     })
+  }
+
+  // Plugin-reload asks for this when the project is a theme. A browser that
+  // is closed, or does not answer in time, took nothing.
+  private async loadThemeAgain(): Promise<ExtensionLoadRetryResult> {
+    const outcome = await waitAtMost(
+      Promise.resolve().then(() => this.controller?.loadThemeAgain?.()),
+      BROWSER_REQUEST_TIMEOUT_MS
+    )
+
+    return (
+      (outcome.state === 'resolved' && outcome.value) || {status: 'unknown'}
+    )
   }
 
   /**

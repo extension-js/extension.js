@@ -867,7 +867,12 @@ export function createReadyContractWriter(options: WriterOptions) {
     if (extra?.code) payload.code = extra.code
     if (extra?.message) payload.message = extra.message
 
-    if (managedExtensionsExplicit) {
+    // A launched browser keeps what it was given, so from then on the list
+    // the launcher stamped stands over the one this compile asked for.
+    const launched =
+      prev?.runId === base.runId && typeof prev?.browserPid === 'number'
+
+    if (managedExtensionsExplicit && !launched) {
       if (managedExtensions) payload.managedExtensions = managedExtensions
     } else if (
       Array.isArray(prev?.managedExtensions) &&

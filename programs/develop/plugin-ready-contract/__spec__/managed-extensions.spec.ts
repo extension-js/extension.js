@@ -6,6 +6,7 @@ import {chromiumExtensionIdFromPath} from '../../lib/extension-id'
 import {
   makeWriter as makeProjectWriter,
   readContract,
+  stampReadyBrowserLaunch,
   writeManifest
 } from './helpers/contract'
 
@@ -65,6 +66,27 @@ describe('ready.json records the extensions the engine loads on its own behalf',
   it('accepts dirs set after creation', () => {
     const writer = makeWriter()
     writer.setManagedExtensionDirs([companionDir])
+    writer.writeReady()
+
+    expect(readContract(writer.readyPath).managedExtensions).toEqual([
+      companionRecord()
+    ])
+  })
+
+  // The launcher can leave a theme out, and a browser that is up keeps what
+  // it was given, so a save must not bring the left out theme back.
+  it('keeps what the launcher loaded across a recompile', () => {
+    const themeDir = path.join(tmp, 'theme')
+    writeManifest(themeDir, {name: 'theme', version: '1'})
+    const writer = makeWriter([companionDir, themeDir])
+    writer.writeStarting()
+    expect(readContract(writer.readyPath).managedExtensions).toHaveLength(2)
+
+    stampReadyBrowserLaunch(writer.readyPath, {
+      browserPid: 4242,
+      managedExtensions: [companionRecord()]
+    })
+
     writer.writeReady()
 
     expect(readContract(writer.readyPath).managedExtensions).toEqual([

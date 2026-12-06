@@ -13,6 +13,7 @@ import {getInstallGuidance as getFloorpInstallGuidance} from 'floorp-location'
 import {getInstallGuidance as getLibreWolfInstallGuidance} from 'librewolf-location'
 import {getInstallGuidance as getWaterfoxInstallGuidance} from 'waterfox-location'
 import {getInstallGuidance as getZenInstallGuidance} from 'zen-location'
+import {managedExtensionRecords} from '../../../../develop/lib/extension-id'
 import {
   CODES,
   hasChannelPrefix,
@@ -903,7 +904,13 @@ export class FirefoxLaunchPlugin {
           binaryPinnedBy: this.host.launchBinaryPinnedBy,
           extensionId: this.extensionOutputPath
             ? expectedGeckoExtensionId(this.extensionOutputPath)
-            : undefined
+            : undefined,
+          managedExtensions: managedExtensionRecords(
+            String(this.host.browser),
+            toExtensionLoadList(this.host.extension).filter(
+              (extensionPath) => extensionPath !== this.extensionOutputPath
+            )
+          )
         },
         this.launchRunId
       )
