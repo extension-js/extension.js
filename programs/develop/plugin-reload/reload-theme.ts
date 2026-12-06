@@ -34,6 +34,7 @@ export function isThemeBuild(compilation: Compilation | undefined): boolean {
       )
     )
   } catch {
+    // A manifest that cannot be read names no theme, so the bridge is used
     return false
   }
 }
