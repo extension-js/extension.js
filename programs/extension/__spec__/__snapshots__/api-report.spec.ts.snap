@@ -384,6 +384,7 @@ interface BrowserController {
     }): Promise<void>;
     getExtensionLoadRefusal?(): string | null;
     retryExtensionLoad?(): Promise<ExtensionLoadRetryResult>;
+    loadThemeAgain?(): Promise<ExtensionLoadRetryResult>;
     wakeBackground?(): Promise<boolean>;
 }
 

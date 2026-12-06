@@ -52,7 +52,7 @@ it('asks the launched browser for the theme once per save', async () => {
   await compile([])
   expect(loadThemeAgain).not.toHaveBeenCalled()
 
-  await compile([path.join(project, 'manifest.json')])
+  await compile(['manifest.json'])
   expect(loadThemeAgain).toHaveBeenCalledTimes(1)
   expect(noteReloadApplied).toHaveBeenCalledTimes(1)
 })
