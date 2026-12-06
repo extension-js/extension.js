@@ -700,6 +700,12 @@ export function companionsNotLoaded(browser: Browser, paths: string[]) {
   )
 }
 
+export function themesNotSupported(browser: Browser, leftOut: string[]) {
+  return `${getLoggingPrefix('warn')} ${capitalizedBrowserName(browser)} does not load themes, so this session runs without ${leftOut
+    .map((extensionPath) => colors.underline(extensionPath))
+    .join(', ')}.`
+}
+
 export function themesLeftOut(
   browser: Browser,
   kept: string,

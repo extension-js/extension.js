@@ -15,6 +15,10 @@ import {
 import {stampLogCaptureFaults} from './browsers-lib/log-capture-fault'
 import {runOnlyUnsupportedBrowser} from './browsers-lib/messages'
 import {computeBinariesBaseDir} from './browsers-lib/output-binaries-resolver'
+import {
+  readReadyRunId,
+  stampReadyThemeApplied
+} from './browsers-lib/ready-stamp'
 import {buildBrowserLaunchRequest} from './browsers-lib/runtime-options'
 import type {
   BootRegistrationsWait,
@@ -107,6 +111,18 @@ export interface BrowserController {
 // Long enough for the debugger to greet and the parent process to answer.
 const WAKE_BACKGROUND_TIMEOUT_MS = 3000
 
+// A theme the browser took from the project turns the companion themes off,
+// so they leave the list ready.json keeps of this run.
+function themeAppliedNoter(outputPath: string) {
+  const runId = readReadyRunId(outputPath)
+
+  return (outcome: ExtensionLoadRetryResult): ExtensionLoadRetryResult => {
+    if (outcome.status === 'loaded') stampReadyThemeApplied(outputPath, runId)
+
+    return outcome
+  }
+}
+
 function createCompilationLike(opts: BrowserLaunchOptions): CompilationLike {
   return {
     options: {
@@ -190,6 +206,8 @@ async function launchChromium(
   const enableCdp = mode === 'development'
   await launcher.runOnce(compilationLike, {enableCdpPostLaunch: enableCdp})
 
+  const noteThemeApplied = themeAppliedNoter(opts.outputPath)
+
   let cdpController: Controller | undefined
 
   if (enableCdp) {
@@ -221,7 +239,9 @@ async function launchChromium(
     async loadThemeAgain() {
       if (!cdpController?.verifyGuestLoaded) return {status: 'unknown' as const}
 
-      return await cdpController.verifyGuestLoaded({loadAgain: true})
+      return noteThemeApplied(
+        await cdpController.verifyGuestLoaded({loadAgain: true})
+      )
     },
 
     // Reload is owned by the control-bridge SW producer (same executor for
@@ -311,6 +331,7 @@ async function launchFirefox(
   // Resolve the RDP controller created during launch; a dry run creates
   // none and reload/logging degrade to no-ops.
   const rdpController = ctx.getController?.()
+  const noteThemeApplied = themeAppliedNoter(opts.outputPath)
 
   return {
     getExtensionLoadRefusal() {
@@ -328,7 +349,7 @@ async function launchFirefox(
     async loadThemeAgain() {
       if (!rdpController) return {status: 'unknown' as const}
 
-      return await rdpController.installAgain()
+      return noteThemeApplied(await rdpController.installAgain())
     },
 
     // Firefox suspends an idle event page and the control producer with it,

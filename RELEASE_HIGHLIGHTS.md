@@ -61,7 +61,8 @@
 - A server that creates a project for someone else can pass `declarePackageManager: false` to `extensionCreate`, so `package.json` no longer names the server's package manager and `pnpm install` or `yarn install` no longer refuses the project.
 - A color or image edit in a theme project now shows in Chrome and Firefox as soon as you save during `extension dev`, where the browser kept the old theme and the terminal blamed a service worker that themes do not have.
 - A project that loads two themes of its own no longer crashes Chrome: the project's theme, or the first theme listed in `extensions`, is loaded, and a warning names the ones left out.
-- `managedExtensions` in `ready.json` no longer lists a companion theme that was left out of the launch.
+- `managedExtensions` in `ready.json` no longer lists a companion theme that was left out of the launch, or one your project's own theme replaced during `extension dev`.
+- Opera no longer opens with a "Failed to load extension" dialog when a project lists a theme in `extensions`. Opera and Yandex do not load themes, so the theme is left out and a warning says so.
 - `extension start` and `extension preview` load your companion extensions in Yandex and in a branded Google Chrome, where only `extension dev` did.
 - Turning a theme project into an extension, or an extension into a theme, works during `extension dev` without a restart by hand.
 
@@ -69,4 +70,4 @@
 
 - A source zip for a workspace member without a lockfile of its own now starts at the workspace root and carries the root `package.json`, workspace file and lockfile, with the project in its own folder inside.
 - `extension storage get` and `extension storage set` refuse a second `--key` with `E_ARGS`, where it was ignored.
-- On Chromium 146 and later, `extension open action --output json` answers with `via: "trigger_action"` and `gesture: true`, and has no `listeners` count. An extension that declares `activeTab` gets it on that tab, like a real click.
+- On Chromium 146 and later, `extension open action --output json` answers with `via: "trigger_action"` and `gesture: true`, and has no `listeners` count. When the click opens the side panel, `open action` and `open popup` answer `triggered: "sidebar"` with the page in `sidebarUrl`, plus `closed: true` when the click closed a panel that was open. An extension that declares `activeTab` gets it on that tab, like a real click.

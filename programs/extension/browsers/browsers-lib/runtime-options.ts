@@ -148,7 +148,7 @@ function isBuiltInTheme(extensionPath: string): boolean {
   return String(extensionPath).split(/[\\/]/).includes('extension-js-theme')
 }
 
-function isThemeFolder(extensionPath: string): boolean {
+export function isThemeFolder(extensionPath: string): boolean {
   try {
     const manifest = JSON.parse(
       fs.readFileSync(path.join(extensionPath, 'manifest.json'), 'utf-8')
@@ -157,6 +157,37 @@ function isThemeFolder(extensionPath: string): boolean {
     return Boolean(manifest?.theme)
   } catch {
     return false
+  }
+}
+
+// Opera and Yandex refuse a theme, and Opera opens a dialog over one on the
+// command line, so neither is ever handed a companion theme.
+const NO_THEME_BROWSERS: ReadonlySet<string> = new Set(['opera', 'yandex'])
+const NO_THEME_BINARY = /(?:^|[\\/])(opera|yandex)[^\\/]*$/i
+
+export function withoutUnsupportedThemes(
+  extensions: string[],
+  browser: string,
+  binaryPath: string | undefined
+): {extensions: string[]; refusedBy?: string; leftOut: string[]} {
+  const named = NO_THEME_BINARY.exec(String(binaryPath || '').trim())?.[1]
+  const refusedBy =
+    named?.toLowerCase() || (NO_THEME_BROWSERS.has(browser) ? browser : '')
+
+  if (!refusedBy) return {extensions, leftOut: []}
+
+  const project = extensions[extensions.length - 1]
+  const themes = extensions.filter(
+    (extensionPath) => extensionPath !== project && isThemeFolder(extensionPath)
+  )
+
+  return {
+    extensions: extensions.filter(
+      (extensionPath) => !themes.includes(extensionPath)
+    ),
+    refusedBy,
+    // Nobody asked for the built-in theme, so its absence is not news.
+    leftOut: themes.filter((extensionPath) => !isBuiltInTheme(extensionPath))
   }
 }
 

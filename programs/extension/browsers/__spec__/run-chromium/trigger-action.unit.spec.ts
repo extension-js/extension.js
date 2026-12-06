@@ -7,16 +7,19 @@ import {
 
 const ID = 'cjkdemgecilcgjlalbpknmcgmlocljhg'
 const POPUP = `chrome-extension://${ID}/action/index.html`
+const PANEL = `chrome-extension://${ID}/sidebar/index.html`
 
 interface Sent {
   method: string
   params?: Record<string, unknown>
 }
 
-// Target lists answered in turn, the last one repeated.
+// Target lists answered in turn, the last one repeated. Each page says what
+// it is when asked, and one with no kind never answers.
 function fakeBrowser(
   lists: Array<Array<Record<string, unknown>>>,
-  refuse: Record<string, string> = {}
+  refuse: Record<string, string> = {},
+  kinds: Record<string, string> = {}
 ) {
   const sent: Sent[] = []
   let calls = 0
@@ -50,7 +53,15 @@ function fakeBrowser(
       timeoutMs: 1000,
       popupWaitMs: 50,
       browserSocketUrl: async () => 'ws://127.0.0.1:9222/devtools/browser/x',
-      connect: async () => session
+      connect: async (url: string): Promise<CdpSession> => {
+        const pageId = /\/devtools\/page\/(.+)$/.exec(url)?.[1]
+        if (!pageId) return session
+
+        return {
+          send: async () => ({result: {value: kinds[pageId]}}),
+          close: () => {}
+        }
+      }
     }
   }
 }
@@ -87,10 +98,11 @@ describe('pickTabTarget', () => {
 describe('triggerChromiumAction', () => {
   it('activates the tab, clicks the action on it and finds the popup', async () => {
     const before = [tab('T1', 'https://example.com/')]
-    const browser = fakeBrowser([
-      before,
-      [...before, page('P9', POPUP), tab('T9', POPUP)]
-    ])
+    const browser = fakeBrowser(
+      [before, [...before, page('P9', POPUP), tab('T9', POPUP)]],
+      {},
+      {P9: 'popup'}
+    )
 
     const outcome = await triggerChromiumAction({
       ...browser.options,
@@ -100,7 +112,7 @@ describe('triggerChromiumAction', () => {
     expect(outcome).toEqual({
       ok: true,
       tabUrl: 'https://example.com/',
-      popupUrl: POPUP
+      page: {url: POPUP, kind: 'popup'}
     })
 
     expect(
@@ -111,6 +123,56 @@ describe('triggerChromiumAction', () => {
     ])
 
     expect(browser.closed()).toBe(1)
+  })
+
+  const click = (
+    lists: Array<Array<Record<string, unknown>>>,
+    kinds: Record<string, string>
+  ) =>
+    triggerChromiumAction({
+      ...fakeBrowser(lists, {}, kinds).options,
+      tabUrl: 'https://example.com/'
+    })
+  const site = tab('T1', 'https://example.com/')
+
+  it('tells a side panel from a popup by what the page says', async () => {
+    expect(
+      await click([[site], [site, page('P9', PANEL)]], {P9: 'sidebar'})
+    ).toEqual({
+      ok: true,
+      tabUrl: 'https://example.com/',
+      page: {url: PANEL, kind: 'sidebar'}
+    })
+  })
+
+  it('names the side panel a second click closed', async () => {
+    expect(
+      await click([[site, page('P9', PANEL)], [site]], {P9: 'sidebar'})
+    ).toEqual({
+      ok: true,
+      tabUrl: 'https://example.com/',
+      closedSidebarUrl: PANEL
+    })
+  })
+
+  it('a popup that went away is not a closed side panel', async () => {
+    expect(
+      await click([[site, page('P9', POPUP)], [site]], {P9: 'popup'})
+    ).toEqual({ok: true, tabUrl: 'https://example.com/'})
+  })
+
+  it('a tab that onClicked opened is neither', async () => {
+    expect(
+      await click([[site], [site, page('P9', PANEL)]], {P9: 'other'})
+    ).toEqual({ok: true, tabUrl: 'https://example.com/'})
+  })
+
+  it('carries a page that never said what it is, with no kind', async () => {
+    expect(await click([[site], [site, page('P9', PANEL)]], {})).toEqual({
+      ok: true,
+      tabUrl: 'https://example.com/',
+      page: {url: PANEL}
+    })
   })
 
   it('names no popup when the click opened none, so onClicked took it', async () => {

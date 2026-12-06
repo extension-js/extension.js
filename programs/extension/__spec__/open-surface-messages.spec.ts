@@ -38,7 +38,12 @@ import {bridgeStandIn} from './helpers/engine-stand-ins'
 const click = {
   calls: [] as Array<Record<string, unknown>>,
   outcome: {ok: true, tabUrl: 'https://example.com/'} as
-    | {ok: true; tabUrl: string; popupUrl?: string}
+    | {
+        ok: true
+        tabUrl: string
+        page?: {url: string; kind?: 'popup' | 'sidebar'}
+        closedSidebarUrl?: string
+      }
     | {ok: false; reason: string}
 }
 
@@ -596,7 +601,11 @@ describe('open popup on Chromium sends a simulated toolbar click', () => {
       action: {default_popup: 'popup.html'}
     })
     bridge.result = activeTab
-    click.outcome = {ok: true, tabUrl: 'https://example.com/', popupUrl: POPUP}
+    click.outcome = {
+      ok: true,
+      tabUrl: 'https://example.com/',
+      page: {url: POPUP, kind: 'popup'}
+    }
 
     try {
       expect(await run(['open', 'popup', '--output', 'json'])).toBe(0)
@@ -647,6 +656,104 @@ describe('open popup on Chromium sends a simulated toolbar click', () => {
       expect(printed()).not.toContain('Opened')
       // No activeTab in the manifest, so no grant is claimed.
       expect(printed()).not.toContain('activeTab')
+    } finally {
+      fs.rmSync(dist, {recursive: true, force: true})
+    }
+  })
+
+  const PANEL =
+    'chrome-extension://cjkdemgecilcgjlalbpknmcgmlocljhg/sidebar/index.html'
+
+  const answer = async (surface: string) => {
+    logSpy.mockClear()
+    expect(await run(['open', surface, '--output', 'json'])).toBe(0)
+
+    return JSON.parse(String(logSpy.mock.calls[0][0])).value
+  }
+
+  it.each([
+    'action',
+    'popup'
+  ])('open %s names the side panel the click opened, and claims no popup', async (surface) => {
+    const dist = session({manifest_version: 3, action: {}})
+    bridge.result = activeTab
+    click.outcome = {
+      ok: true,
+      tabUrl: 'https://example.com/',
+      page: {url: PANEL, kind: 'sidebar'}
+    }
+
+    try {
+      expect(await answer(surface)).toEqual({
+        via: 'trigger_action',
+        gesture: true,
+        tab: {url: 'https://example.com/'},
+        manifestKey: 'action',
+        sidebarUrl: PANEL,
+        triggered: 'sidebar'
+      })
+
+      logSpy.mockClear()
+      expect(await run(['open', surface])).toBe(0)
+      expect(printed()).toContain('opened the side panel')
+      expect(printed()).toContain('No popup opened')
+    } finally {
+      fs.rmSync(dist, {recursive: true, force: true})
+    }
+  })
+
+  it('says the click closed a side panel that was open', async () => {
+    const dist = session({manifest_version: 3, action: {}})
+    bridge.result = activeTab
+    click.outcome = {
+      ok: true,
+      tabUrl: 'https://example.com/',
+      closedSidebarUrl: PANEL
+    }
+
+    try {
+      expect(await answer('action')).toMatchObject({
+        triggered: 'sidebar',
+        sidebarUrl: PANEL,
+        closed: true
+      })
+
+      logSpy.mockClear()
+      expect(await run(['open', 'action'])).toBe(0)
+      expect(printed()).toContain('closed the side panel')
+    } finally {
+      fs.rmSync(dist, {recursive: true, force: true})
+    }
+  })
+
+  it.each([
+    [{side_panel: {default_path: 'p.html'}, action: {}}, 'sidebar'],
+    [
+      {
+        side_panel: {default_path: 'p.html'},
+        action: {default_popup: 'popup.html'}
+      },
+      'popup'
+    ],
+    [
+      {
+        side_panel: {default_path: 'sidebar/index.html'},
+        action: {default_popup: 'popup.html'}
+      },
+      'sidebar'
+    ],
+    [{action: {}}, 'popup']
+  ])('reads the manifest %j when the page did not say what it is', async (manifest, triggered) => {
+    const dist = session({manifest_version: 3, ...manifest})
+    bridge.result = activeTab
+    click.outcome = {
+      ok: true,
+      tabUrl: 'https://example.com/',
+      page: {url: PANEL}
+    }
+
+    try {
+      expect((await answer('action')).triggered).toBe(triggered)
     } finally {
       fs.rmSync(dist, {recursive: true, force: true})
     }
