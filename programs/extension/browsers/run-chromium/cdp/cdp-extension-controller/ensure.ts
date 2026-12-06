@@ -11,14 +11,15 @@ import * as path from 'node:path'
 import type {CDPClient} from '../cdp-client'
 import {findStaleUnpackedExtensionIds} from './ownership'
 
-// Evict any prior unpacked load of THIS project before loading the current
-// build, so the profile holds exactly one copy (#49). Best-effort only.
+// Evict any prior unpacked load of THIS project, so a managed profile runs
+// only the copy this session drives. Best-effort only.
 export async function uninstallStaleUnpackedLoads(
   cdp: CDPClient,
   profilePath: string | undefined,
-  outPath: string
+  outPath: string,
+  browser: string
 ): Promise<string[]> {
-  const stale = findStaleUnpackedExtensionIds(profilePath, outPath)
+  const stale = findStaleUnpackedExtensionIds(profilePath, outPath, browser)
   const removed: string[] = []
 
   for (const id of stale) {

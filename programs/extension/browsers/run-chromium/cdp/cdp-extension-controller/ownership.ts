@@ -8,6 +8,15 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import {expectedChromiumExtensionId} from '../../../browsers-lib/banner'
+import {
+  earlierManagedProfileBaseDir,
+  managedProfileBaseDir,
+  sessionRootFor
+} from '../../../browsers-lib/ready-stamp'
+import {realPath} from '../../../browsers-lib/real-path'
+import {isSessionArtifactsRoot} from '../../../browsers-lib/resolve-profile'
+import {isManagedEphemeralProfile} from '../../../browsers-lib/shared-utils'
 
 // Ownership is a tri-state, not a boolean: a fresh profile may not have
 // flushed Preferences yet. 'unknown' is NOT a yes; callers resolve it explicitly.
@@ -47,50 +56,140 @@ function collectPreferenceFiles(profilePath: string): string[] {
   return prefCandidates
 }
 
-// The dist ancestor every build of ONE project shares; uses the INNERMOST
-// dist segment so an ancestor dir named dist can't widen the root.
-function distRootOf(outPath: string): string | null {
-  const parts = normalizePath(outPath).split(path.sep)
-  const idx = parts.lastIndexOf('dist')
-  if (idx === -1) return null
+// Where chrome://extensions and Extensions.loadUnpacked record a load. Chrome
+// starts these by itself on the next launch, and no other unpacked kind.
+const UNPACKED_LOCATION = 4
 
-  return parts.slice(0, idx + 1).join(path.sep)
+const DEV_OUTPUTS_FILE = 'dev-outputs.json'
+
+interface ProjectCopies {
+  projectRoot: string
+  // The folders this project's runs load into this browser.
+  standard: string[]
+  devOutputsFile: string
 }
 
-function isUnder(child: string, parent: string): boolean {
-  return child === parent || child.startsWith(parent + path.sep)
+// Undefined for a profile the CLI does not manage, which is never touched.
+function projectCopiesFor(
+  profilePath: string,
+  outPath: string,
+  browser: string
+): ProjectCopies | undefined {
+  const sessionRoot = sessionRootFor(outPath)
+  if (!isSessionArtifactsRoot(sessionRoot)) return undefined
+
+  const managedBase = managedProfileBaseDir(outPath, browser)
+  const profile = realPath(profilePath)
+  const isManaged = [
+    managedBase,
+    earlierManagedProfileBaseDir(outPath, browser)
+  ].some(
+    (base) =>
+      base !== undefined &&
+      path.dirname(profile) === realPath(base) &&
+      (path.basename(profile) === 'dev' || isManagedEphemeralProfile(profile))
+  )
+  if (!isManaged) return undefined
+
+  const distRoot = path.dirname(sessionRoot)
+
+  return {
+    projectRoot: path.dirname(distRoot),
+    standard: [
+      path.join(distRoot, browser),
+      path.join(sessionRoot, browser),
+      path.join(sessionRoot, browser, 'controlled')
+    ].map(realPath),
+    devOutputsFile: path.join(managedBase, DEV_OUTPUTS_FILE)
+  }
 }
 
-// Ids of unpacked extensions the profile remembers that are PRIOR builds of
-// this project (same dist root, different path); evicting leaves one copy.
+function readDevOutputs(file: string): string[] {
+  try {
+    const recorded = JSON.parse(fs.readFileSync(file, 'utf-8'))
+
+    return Array.isArray(recorded)
+      ? recorded.filter((entry) => typeof entry === 'string' && entry)
+      : []
+  } catch {
+    return []
+  }
+}
+
+// A dev --out-dir folder can be anywhere, so the session that wrote it says so.
+// Kept relative: a copied project must not claim the original's folder.
+export function rememberDevOutput(
+  profilePath: string | undefined,
+  outPath: string,
+  browser: string
+): void {
+  if (!profilePath) return
+
+  const copies = projectCopiesFor(profilePath, outPath, browser)
+  const output = realPath(outPath)
+  if (!copies || copies.standard.includes(output)) return
+
+  const entry = path.relative(realPath(copies.projectRoot), output)
+  const recorded = readDevOutputs(copies.devOutputsFile)
+  if (recorded.includes(entry)) return
+
+  fs.mkdirSync(path.dirname(copies.devOutputsFile), {recursive: true})
+  fs.writeFileSync(
+    copies.devOutputsFile,
+    `${JSON.stringify([...recorded, entry], null, 2)}\n`
+  )
+}
+
+// macOS and Windows keep the extension records in Secure Preferences, Linux
+// keeps them in Preferences.
+function collectExtensionRecordFiles(profilePath: string): string[] {
+  return collectPreferenceFiles(profilePath).flatMap((file) => [
+    file,
+    path.join(path.dirname(file), 'Secure Preferences')
+  ])
+}
+
+// Ids of the other copies of this project a managed profile starts by itself.
+// Only folders this project's own runs wrote count, by exact path.
 export function findStaleUnpackedExtensionIds(
   profilePath: string | undefined,
-  outPath: string
+  outPath: string,
+  browser: string
 ): string[] {
   if (!profilePath) return []
 
-  const distRoot = distRootOf(outPath)
-  if (!distRoot) return []
+  const copies = projectCopiesFor(profilePath, outPath, browser)
+  if (!copies) return []
 
-  const normalizedOutPath = normalizePath(outPath)
+  const projectRoot = realPath(copies.projectRoot)
+  const ownFolders = new Set([
+    ...copies.standard,
+    ...readDevOutputs(copies.devOutputsFile).map((entry) =>
+      realPath(path.resolve(projectRoot, entry))
+    )
+  ])
+  ownFolders.delete(realPath(outPath))
 
+  // A manifest key gives every copy one id, so the record can still name the
+  // old folder while the browser already runs the new one under it.
+  const drivenId = expectedChromiumExtensionId(outPath)
   const stale = new Set<string>()
 
-  for (const prefPath of collectPreferenceFiles(profilePath)) {
+  for (const prefPath of collectExtensionRecordFiles(profilePath)) {
     try {
       const prefs = JSON.parse(fs.readFileSync(prefPath, 'utf-8'))
       const settings = prefs?.extensions?.settings
       if (!settings || typeof settings !== 'object') continue
 
       for (const [id, info] of Object.entries(settings)) {
-        const storedPath = String((info as {path?: unknown})?.path || '')
-        if (!storedPath) continue
+        const record = info as {path?: unknown; location?: unknown} | null
+        const storedPath = String(record?.path || '')
 
-        const normalizedStored = normalizePath(storedPath)
-        // The current build stays; only sibling builds under the same dist root are
-        // stale. Store installs and other projects are never touched.
-        if (normalizedStored === normalizedOutPath) continue
-        if (isUnder(normalizedStored, distRoot)) stale.add(id)
+        if (id === drivenId || record?.location !== UNPACKED_LOCATION) continue
+        // A store install records a path relative to the profile.
+        if (!path.isAbsolute(storedPath)) continue
+
+        if (ownFolders.has(realPath(storedPath))) stale.add(id)
       }
     } catch {
       // Ignore

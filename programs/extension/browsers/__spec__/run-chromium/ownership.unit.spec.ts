@@ -1,10 +1,15 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import {afterEach, describe, expect, it} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vitest'
+import {expectedChromiumExtensionId} from '../../browsers-lib/banner'
+import {claimReadyPath} from '../../browsers-lib/ready-stamp'
+import type {CDPClient} from '../../run-chromium/cdp/cdp-client'
+import {uninstallStaleUnpackedLoads} from '../../run-chromium/cdp/cdp-extension-controller/ensure'
 import {
   classifyExtensionOwnership,
-  findStaleUnpackedExtensionIds
+  findStaleUnpackedExtensionIds,
+  rememberDevOutput
 } from '../../run-chromium/cdp/cdp-extension-controller/ownership'
 
 const tempDirs: string[] = []
@@ -25,7 +30,7 @@ function makeOutPath(): string {
 
 function writePreferences(
   profileDir: string,
-  settings: Record<string, {path?: string}>,
+  settings: Record<string, {path?: string; location?: number}>,
   {subdir}: {subdir?: string} = {}
 ): void {
   const target = subdir ? path.join(profileDir, subdir) : profileDir
@@ -130,85 +135,198 @@ describe('classifyExtensionOwnership, the one ownership decision', () => {
   })
 })
 
-describe('findStaleUnpackedExtensionIds, prior loads to evict (#49)', () => {
-  function makeProject(): {dist: string; current: string; legacy: string} {
-    const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-stale-proj-'))
-    tempDirs.push(proj)
-    const dist = path.join(proj, 'dist')
-    const current = path.join(dist, 'chrome')
-    const legacy = path.join(dist, 'extension-js', 'chrome')
-    fs.mkdirSync(current, {recursive: true})
-    fs.mkdirSync(legacy, {recursive: true})
+describe('findStaleUnpackedExtensionIds, other copies of the project', () => {
+  const UNPACKED = 4
+  const COMMAND_LINE = 8
 
-    return {dist, current, legacy}
+  function makeProject() {
+    const root = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), 'ext-stale-proj-'))
+    )
+    tempDirs.push(root)
+
+    const folder = (...parts: string[]) => {
+      const dir = path.join(root, ...parts)
+      fs.mkdirSync(dir, {recursive: true})
+
+      return dir
+    }
+
+    const sessionRoot = folder('dist', 'extension-js')
+
+    return {
+      root,
+      folder,
+      readyPath: path.join(sessionRoot, 'chrome', 'ready.json'),
+      dist: folder('dist', 'chrome'),
+      controlled: folder('dist', 'extension-js', 'chrome', 'controlled'),
+      profile: folder(
+        'dist',
+        'extension-js',
+        'profiles',
+        'chrome-profile',
+        'dev'
+      )
+    }
   }
 
-  it('flags a sibling build under the same dist root, keeping the current one', () => {
-    const profile = makeProfile()
-    const {current, legacy} = makeProject()
-    writePreferences(profile, {
-      current: {path: current},
-      stale: {path: legacy}
+  // macOS and Windows write the records here, beside a Preferences file.
+  function writeSecurePreferences(
+    profile: string,
+    settings: Record<string, {path: string; location: number}>
+  ) {
+    const dir = path.join(profile, 'Default')
+    fs.mkdirSync(dir, {recursive: true})
+    fs.writeFileSync(path.join(dir, 'Preferences'), '{}')
+    fs.writeFileSync(
+      path.join(dir, 'Secure Preferences'),
+      JSON.stringify({extensions: {settings}})
+    )
+  }
+
+  it('names the dist copy when the run drives the controlled one', () => {
+    const {dist, controlled, profile, readyPath} = makeProject()
+    claimReadyPath(controlled, readyPath)
+    writeSecurePreferences(profile, {
+      driven: {path: controlled, location: UNPACKED},
+      earlier: {path: dist, location: UNPACKED}
     })
 
-    const stale = findStaleUnpackedExtensionIds(profile, current)
-    expect(stale).toEqual(['stale'])
+    expect(
+      findStaleUnpackedExtensionIds(profile, controlled, 'chrome')
+    ).toEqual(['earlier'])
   })
 
-  it('never flags an extension from another project (different dist root)', () => {
-    const profile = makeProfile()
-    const {current} = makeProject()
+  it('reads the records Linux keeps in Preferences', () => {
+    const {dist, controlled, profile} = makeProject()
+    writePreferences(
+      profile,
+      {earlier: {path: controlled, location: UNPACKED}},
+      {subdir: 'Default'}
+    )
+
+    expect(findStaleUnpackedExtensionIds(profile, dist, 'chrome')).toEqual([
+      'earlier'
+    ])
+  })
+
+  it('leaves a command line record, which the browser does not start', () => {
+    const {dist, controlled, profile} = makeProject()
+    writeSecurePreferences(profile, {
+      earlier: {path: controlled, location: COMMAND_LINE}
+    })
+
+    expect(findStaleUnpackedExtensionIds(profile, dist, 'chrome')).toEqual([])
+  })
+
+  it('leaves everything the user added, inside dist and the project too', () => {
+    const {dist, folder, profile} = makeProject()
     const other = makeProject()
-    writePreferences(profile, {
-      current: {path: current},
-      otherProject: {path: other.current}
+    writeSecurePreferences(profile, {
+      byHand: {path: folder('tools', 'helper'), location: UNPACKED},
+      byHandInDist: {path: folder('dist', 'helper'), location: UNPACKED},
+      otherProject: {path: other.dist, location: UNPACKED},
+      store: {path: 'store/1.0_0', location: 1},
+      storeAbsolute: {
+        path: path.join(profile, 'Default', 'Extensions', 'store', '1.0_0'),
+        location: 1
+      }
     })
 
-    expect(findStaleUnpackedExtensionIds(profile, current)).toEqual([])
+    expect(findStaleUnpackedExtensionIds(profile, dist, 'chrome')).toEqual([])
   })
 
-  it('never flags a store-installed extension (path outside any dist)', () => {
-    const profile = makeProfile()
-    const {current} = makeProject()
-    const packed = makeOutPath()
-    writePreferences(profile, {
-      current: {path: current},
-      packed: {path: packed}
+  it('leaves a profile the CLI does not manage', () => {
+    const {dist, controlled, folder} = makeProject()
+    const settings = {earlier: {path: controlled, location: UNPACKED}}
+
+    for (const profile of [
+      makeProfile(),
+      folder('my-profile'),
+      folder('dist', 'extension-js', 'profiles', 'chrome-profile', 'mine')
+    ]) {
+      writeSecurePreferences(profile, settings)
+      expect(findStaleUnpackedExtensionIds(profile, dist, 'chrome')).toEqual([])
+    }
+
+    expect(findStaleUnpackedExtensionIds(undefined, dist, 'chrome')).toEqual([])
+  })
+
+  it('keeps the id a manifest key gives both copies', () => {
+    const {dist, controlled, profile, readyPath} = makeProject()
+    claimReadyPath(controlled, readyPath)
+    fs.writeFileSync(
+      path.join(controlled, 'manifest.json'),
+      JSON.stringify({key: Buffer.from('one key').toString('base64')})
+    )
+
+    const sharedId = expectedChromiumExtensionId(controlled) as string
+    expect(sharedId).toMatch(/^[a-p]{32}$/)
+    writeSecurePreferences(profile, {
+      [sharedId]: {path: dist, location: UNPACKED}
     })
 
-    expect(findStaleUnpackedExtensionIds(profile, current)).toEqual([])
+    expect(
+      findStaleUnpackedExtensionIds(profile, controlled, 'chrome')
+    ).toEqual([])
   })
 
-  it('returns [] when the profile has no Preferences yet', () => {
-    const profile = makeProfile()
-    const {current} = makeProject()
-    expect(findStaleUnpackedExtensionIds(profile, current)).toEqual([])
-  })
-
-  it('returns [] when there is no profile path', () => {
-    const {current} = makeProject()
-    expect(findStaleUnpackedExtensionIds(undefined, current)).toEqual([])
-  })
-
-  it('uses the innermost dist, so an ancestor dir named "dist" cannot widen the root', () => {
-    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-dist-ancestor-'))
-    tempDirs.push(base)
-    const ancestor = path.join(base, 'dist')
-    const projDist = path.join(ancestor, 'proj', 'dist')
-    const current = path.join(projDist, 'chrome')
-    const legacy = path.join(projDist, 'extension-js', 'chrome')
-    const unrelated = path.join(ancestor, 'someone-else', 'build')
-    fs.mkdirSync(current, {recursive: true})
-    fs.mkdirSync(legacy, {recursive: true})
-    fs.mkdirSync(unrelated, {recursive: true})
-
-    const profile = makeProfile()
-    writePreferences(profile, {
-      current: {path: current},
-      sibling: {path: legacy},
-      unrelated: {path: unrelated}
+  it('names a dev --out-dir copy only once a dev run recorded it', () => {
+    const {dist, folder, profile, readyPath} = makeProject()
+    const out = folder('out', 'chrome')
+    claimReadyPath(out, readyPath)
+    writeSecurePreferences(profile, {
+      earlier: {path: out, location: UNPACKED}
     })
 
-    expect(findStaleUnpackedExtensionIds(profile, current)).toEqual(['sibling'])
+    expect(findStaleUnpackedExtensionIds(profile, dist, 'chrome')).toEqual([])
+
+    rememberDevOutput(profile, out, 'chrome')
+    rememberDevOutput(profile, out, 'chrome')
+
+    expect(findStaleUnpackedExtensionIds(profile, dist, 'chrome')).toEqual([
+      'earlier'
+    ])
+
+    expect(findStaleUnpackedExtensionIds(profile, out, 'chrome')).toEqual([])
+  })
+
+  it('records a dev output relative to the project, and none for dist', () => {
+    const {dist, folder, profile, readyPath} = makeProject()
+    const record = path.join(path.dirname(profile), 'dev-outputs.json')
+    rememberDevOutput(profile, dist, 'chrome')
+    expect(fs.existsSync(record)).toBe(false)
+
+    const out = folder('out', 'chrome')
+    claimReadyPath(out, readyPath)
+    rememberDevOutput(makeProfile(), out, 'chrome')
+    expect(fs.existsSync(record)).toBe(false)
+
+    rememberDevOutput(profile, out, 'chrome')
+    expect(JSON.parse(fs.readFileSync(record, 'utf-8'))).toEqual([
+      path.join('out', 'chrome')
+    ])
+  })
+
+  it('uninstalls the earlier copy and nothing else', async () => {
+    const {dist, controlled, folder, profile} = makeProject()
+    writeSecurePreferences(profile, {
+      driven: {path: dist, location: UNPACKED},
+      earlier: {path: controlled, location: UNPACKED},
+      byHand: {path: folder('helper'), location: UNPACKED}
+    })
+
+    const sendCommand = vi.fn(async () => ({}))
+
+    await uninstallStaleUnpackedLoads(
+      {sendCommand} as unknown as CDPClient,
+      profile,
+      dist,
+      'chrome'
+    )
+
+    expect(sendCommand.mock.calls).toEqual([
+      ['Extensions.uninstall', {id: 'earlier'}]
+    ])
   })
 })

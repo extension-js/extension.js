@@ -55,6 +55,7 @@
 - `extension dev` no longer replaces the new tab page with a blank one in Chromium-based browsers, so a theme's new tab colors show and an extension that overrides the new tab page keeps the welcome page.
 - `build --zip-source` packs the project's lockfile even when its .gitignore lists it, so a store reviewer who runs `npm ci` installs the versions the build used, and it leaves out agent and editor config (`.mcp.json`, `.claude`, `.cursor`, `.vscode`, `.idea`, `*.local.json`) unless `--zip-source-include` names it.
 - A project made with `extension create` no longer declares Firefox data collection for you, since only the owner can say what the extension collects. Its `.gitignore` keeps the lockfile, and `STORE.md` suggests a category each store accepts.
+- `extension preview`, `start` and `dev` on a kept Chrome profile no longer also run the copy of your extension an earlier run left there, so its content scripts and toolbar button do not show up twice. Extensions you added to that profile stay.
 
 ## Upgrade notes
 
