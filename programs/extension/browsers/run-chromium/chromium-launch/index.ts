@@ -11,6 +11,7 @@ import * as path from 'node:path'
 import {getInstallGuidance as getChromeInstallGuidance} from 'chrome-location2'
 import {getInstallGuidance as getChromiumInstallGuidance} from 'chromium-location'
 import {getInstallGuidance as getEdgeInstallGuidance} from 'edge-location'
+import {managedExtensionRecords} from '../../../../develop/lib/extension-id'
 import {
   CODES,
   humanError,
@@ -25,7 +26,11 @@ import {
   printProdBannerOnce
 } from '../../browsers-lib/banner'
 import {binaryOverrideNaming} from '../../browsers-lib/binary-env-override'
-import {isSystemLocatedChromiumFork} from '../../browsers-lib/browser-family'
+import {
+  isSystemLocatedChromiumFork,
+  loadsExtensionsOverCdpOnly
+} from '../../browsers-lib/browser-family'
+import {companionPathsForCdpLoad} from '../../browsers-lib/companion-session'
 import type {DebugPortClaim} from '../../browsers-lib/debug-port-claim'
 import type {InstallableTarget} from '../../browsers-lib/first-run-install'
 import * as instanceRegistry from '../../browsers-lib/instance-registry'
@@ -50,7 +55,10 @@ import {
   planManifestV2Launch
 } from '../../browsers-lib/manifest-refusal'
 import * as messages from '../../browsers-lib/messages'
-import {isRefusedOfficialChrome} from '../../browsers-lib/official-chrome'
+import {
+  isRefusedOfficialChrome,
+  looksOfficialChromeBinaryPath
+} from '../../browsers-lib/official-chrome'
 import * as binariesResolver from '../../browsers-lib/output-binaries-resolver'
 import {
   envPinnedBinary,
@@ -78,9 +86,9 @@ import {
   stampReadyProfileLocked
 } from '../../browsers-lib/ready-stamp'
 import {
+  keepOneTheme,
   pickSharedBrowserRuntimeOptions,
   toExtensionLoadList,
-  withoutThemeBesideAnother,
   withoutThemeForBinary
 } from '../../browsers-lib/runtime-options'
 import * as utils from '../../browsers-lib/shared-utils'
@@ -271,6 +279,27 @@ function hostsNoDevRuntime(extensionOutputPath: string): boolean {
   } catch {
     return false
   }
+}
+
+// A browser that ignores --load-extension gets its companions over CDP, which
+// only a dev session does, and a fork takes no theme there.
+function companionsTheBrowserLoads(launch: {
+  browser: string
+  binaryPath: string
+  extensionPaths: string[]
+  devSession: boolean
+}): string[] {
+  const project = launch.extensionPaths[launch.extensionPaths.length - 1]
+  const companions = launch.extensionPaths.slice(0, -1)
+  const overCdpOnly = loadsExtensionsOverCdpOnly(launch.browser)
+
+  if (!overCdpOnly && !looksOfficialChromeBinaryPath(launch.binaryPath)) {
+    return companions
+  }
+
+  return launch.devSession
+    ? companionPathsForCdpLoad(companions, project, {keepTheme: !overCdpOnly})
+    : []
 }
 
 export class ChromiumLaunchPlugin {
@@ -1013,12 +1042,17 @@ export class ChromiumLaunchPlugin {
       usedManagedSnapshot
     })
 
-    const extensionsToLoad = withoutThemeBesideAnother(
+    const themes = keepOneTheme(
       withoutThemeForBinary(
         toExtensionLoadList(this.options.extension),
         browserBinaryLocation
       )
     )
+    const extensionsToLoad = themes.extensions
+
+    if (themes.kept && themes.leftOut.length) {
+      humanWarn(messages.themesLeftOut(browser, themes.kept, themes.leftOut))
+    }
 
     // Dotted version of the resolved binary ("Google Chrome 150.0.7871.24"
     // -> "150.0.7871.24") for the minimum_chrome_version blocker check.
@@ -1389,7 +1423,16 @@ export class ChromiumLaunchPlugin {
         binaryPinnedBy,
         extensionId: launchOutputPath
           ? expectedChromiumExtensionId(launchOutputPath)
-          : undefined
+          : undefined,
+        managedExtensions: managedExtensionRecords(
+          String(browser),
+          companionsTheBrowserLoads({
+            browser: String(browser),
+            binaryPath: String(browserBinaryLocation || ''),
+            extensionPaths: extensionsToLoad,
+            devSession: enableCdp
+          })
+        )
       },
       this.closeHandlerContext?.runId
     )

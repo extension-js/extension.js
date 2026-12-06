@@ -3,7 +3,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {
-  withoutThemeBesideAnother,
+  keepOneTheme,
   withoutThemeForBinary
 } from '../../browsers-lib/runtime-options'
 import {createChromiumContext} from '../../run-chromium/chromium-context'
@@ -102,7 +102,7 @@ describe('the built-in theme beside a theme the project loads', () => {
     const builtIn = folder('extension-js-theme/chrome', THEME_MANIFEST)
     const user = folder('dist/chrome', THEME_MANIFEST)
 
-    expect(withoutThemeBesideAnother([DEVTOOLS, builtIn, user])).toEqual([
+    expect(keepOneTheme([DEVTOOLS, builtIn, user]).extensions).toEqual([
       DEVTOOLS,
       user
     ])
@@ -113,7 +113,7 @@ describe('the built-in theme beside a theme the project loads', () => {
     const companion = folder('my-theme', THEME_MANIFEST)
     const user = folder('dist/chrome', EXTENSION_MANIFEST)
 
-    expect(withoutThemeBesideAnother([builtIn, companion, user])).toEqual([
+    expect(keepOneTheme([builtIn, companion, user]).extensions).toEqual([
       companion,
       user
     ])
@@ -124,11 +124,77 @@ describe('the built-in theme beside a theme the project loads', () => {
     const user = folder('dist/chrome', EXTENSION_MANIFEST)
     const empty = folder('empty')
 
-    expect(withoutThemeBesideAnother([builtIn, empty, user])).toEqual([
+    expect(keepOneTheme([builtIn, empty, user]).extensions).toEqual([
       builtIn,
       empty,
       user
     ])
+  })
+
+  it('gives way to the project when the project is a theme too', () => {
+    const companion = folder('my-theme', THEME_MANIFEST)
+    const user = folder('dist/chrome', THEME_MANIFEST)
+
+    expect(keepOneTheme([DEVTOOLS, companion, user])).toEqual({
+      extensions: [DEVTOOLS, user],
+      kept: user,
+      leftOut: [companion]
+    })
+  })
+
+  it('keeps the first companion theme when the project is not one', () => {
+    const builtIn = folder('extension-js-theme/chrome', THEME_MANIFEST)
+    const first = folder('first', THEME_MANIFEST)
+    const second = folder('second', THEME_MANIFEST)
+    const user = folder('dist/chrome', EXTENSION_MANIFEST)
+
+    expect(keepOneTheme([builtIn, first, second, user])).toEqual({
+      extensions: [first, user],
+      kept: first,
+      leftOut: [second]
+    })
+  })
+
+  it('keeps a project that is the built-in theme itself', () => {
+    const companion = folder('my-theme', THEME_MANIFEST)
+    const user = folder('extension-js-theme/dist/chrome', THEME_MANIFEST)
+
+    expect(keepOneTheme([companion, user]).extensions).toEqual([user])
+  })
+
+  it('names the theme a launch leaves out, once', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const companion = folder('my-theme', THEME_MANIFEST)
+    const user = folder('dist/chrome', THEME_MANIFEST)
+    const fake = await fakeChromium()
+
+    try {
+      await new ChromiumLaunchPlugin(
+        {
+          browser: 'chrome',
+          extension: [companion, user],
+          chromiumBinary: fake.project.plantBinary(),
+          dryRun: true,
+          profile: join(root, 'profile')
+        },
+        createChromiumContext(),
+        fake.deps
+      ).runOnce(fake.project.compilation())
+
+      const warnings = warn.mock.calls
+        .flat()
+        .map(String)
+        .filter((line) => line.includes('one theme at a time'))
+
+      expect(warnings).toHaveLength(1)
+      expect(warnings[0]).toContain(companion)
+      expect(log.mock.calls.flat().map(String).join('\n')).not.toContain(
+        companion
+      )
+    } finally {
+      await fake.close()
+    }
   })
 
   it('never reaches the launch flags of a theme project', async () => {

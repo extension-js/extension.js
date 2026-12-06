@@ -193,6 +193,7 @@ exports[`extension message catalogs > matches the exported message surface 1`] =
     "snapBrowserMountPlugOff: function(3)",
     "startingUrlOpenedBeforeBootRegistrations: function(2)",
     "targetActorHasActiveRequestError: function(2)",
+    "themesLeftOut: function(3)",
     "unsupportedManifestVersionOnChromium: function(2)",
     "usingManagedChromiumFamilyFallback: function(3)",
     "waitingForBrowserDebugger: function(4)",

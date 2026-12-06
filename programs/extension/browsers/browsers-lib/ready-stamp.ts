@@ -7,6 +7,7 @@
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
 import * as path from 'node:path'
+import type {ManagedExtensionRecord} from '../../../develop/lib/extension-id'
 import {
   type PidStartProbes,
   patchReadyRecord,
@@ -359,6 +360,9 @@ export function stampReadyBrowserLaunch(
     // Whether a browser had run with this profile before, the first thing to
     // know when the browser is up and nothing inside it ever connects.
     profileReused?: boolean
+    // What the launch loads beside the project. The compile wrote what it
+    // asked for, and the launcher can leave a theme out.
+    managedExtensions?: ManagedExtensionRecord[]
   },
   runId?: string,
   probes: PidStartProbes = pidStartProbes,
@@ -390,6 +394,12 @@ export function stampReadyBrowserLaunch(
 
     if (typeof details?.profileReused === 'boolean') {
       ready.profileReused = details.profileReused
+    }
+
+    if (details?.managedExtensions?.length) {
+      ready.managedExtensions = details.managedExtensions
+    } else if (details?.managedExtensions) {
+      delete ready.managedExtensions
     }
 
     if (

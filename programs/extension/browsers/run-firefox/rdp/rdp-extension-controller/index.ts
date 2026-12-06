@@ -7,7 +7,11 @@
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
 import type {BackgroundSession} from '../../../browsers-lib/built-boot-registrations'
-import type {BrowserType, CompilationLike} from '../../../browsers-types'
+import type {
+  BrowserType,
+  CompilationLike,
+  ExtensionLoadRetryResult
+} from '../../../browsers-types'
 import {wakeExtensionBackground} from '../evaluate-extension-document'
 import {RemoteFirefox} from '../remote-firefox'
 
@@ -65,6 +69,10 @@ export class FirefoxRDPController {
 
   async ensureLoaded(compilation: CompilationLike): Promise<void> {
     await this.remote.installAddons(compilation)
+  }
+
+  async installAgain(): Promise<ExtensionLoadRetryResult> {
+    return await this.remote.installAgain()
   }
 
   getAddonInstallRefusalReason(): string | null {
