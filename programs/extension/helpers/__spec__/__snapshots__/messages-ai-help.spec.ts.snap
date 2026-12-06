@@ -132,7 +132,7 @@ exports[`programAIHelp > matches the published AI-help JSON contract shape 1`] =
     },
     {
       "name": "storage",
-      "summary": "Read or write chrome.storage in a running extension (requires --allow-control)",
+      "summary": "Read, write, remove or clear chrome.storage in a running extension (requires --allow-control)",
       "supportsSourceInspection": false,
     },
     {

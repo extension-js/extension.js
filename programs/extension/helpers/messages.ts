@@ -160,11 +160,15 @@ const COMMAND_TABLE = [
   {
     name: 'storage',
     positionals: [
-      {name: 'action', required: true, values: ['get', 'set']},
+      {
+        name: 'action',
+        required: true,
+        values: ['get', 'set', 'remove', 'clear']
+      },
       {name: 'project-path', required: false}
     ],
     description:
-      'Read or write chrome.storage in a running extension (requires --allow-control)',
+      'Read, write, remove or clear chrome.storage in a running extension (requires --allow-control)',
     supportsSourceInspection: false
   },
   {

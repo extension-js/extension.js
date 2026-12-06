@@ -300,6 +300,22 @@ const FORWARDING: ForwardingRow[] = [
       args: {area: 'local', items: {name: 'not json {'}}
     }
   },
+  {
+    argv: ['storage', 'remove', '--key', 'a', '--key', 'b', '--area', 'sync'],
+    command: {
+      op: 'storage.remove',
+      target: {context: 'background'},
+      args: {area: 'sync', keys: ['a', 'b']}
+    }
+  },
+  {
+    argv: ['storage', 'clear'],
+    command: {
+      op: 'storage.clear',
+      target: {context: 'background'},
+      args: {area: 'local'}
+    }
+  },
   // --url is resolved to its tab in the runtime, so no tabId goes out.
   row('reload', ['--context', 'content', '--url', '*shop*'], {
     target: {context: 'content', url: '*shop*'}
@@ -909,6 +925,67 @@ describe('extension storage', () => {
     expect(String(errorSpy.mock.calls[0][0])).toContain(
       'requires --key and --value'
     )
+  })
+
+  it('requires --key for remove', async () => {
+    expect(await run(['storage', 'remove'])).toBe(1)
+    expect(String(errorSpy.mock.calls[0][0])).toContain(
+      'storage remove requires --key'
+    )
+
+    expect(bridge.commands).toHaveLength(0)
+  })
+
+  it('refuses to remove a dev runtime key before reaching the session', async () => {
+    expect(
+      await run([
+        'storage',
+        'remove',
+        '--key',
+        'theme',
+        '--key',
+        '__extjsPendingErrors'
+      ])
+    ).toBe(1)
+
+    expect(String(errorSpy.mock.calls[0][0])).toContain(
+      'refuses __extjsPendingErrors'
+    )
+
+    expect(bridge.commands).toHaveLength(0)
+  })
+
+  it('refuses a second --key on get, so no key is dropped silently', async () => {
+    expect(await run(['storage', 'get', '--key', 'a', '--key', 'b'])).toBe(1)
+    expect(String(errorSpy.mock.calls[0][0])).toContain(
+      'storage get takes one --key'
+    )
+  })
+
+  it('refuses a --key on clear', async () => {
+    expect(await run(['storage', 'clear', '--key', 'a'])).toBe(1)
+    expect(String(errorSpy.mock.calls[0][0])).toContain(
+      'storage clear takes no --key'
+    )
+  })
+
+  it('maps the internal_storage_key refusal to E_ARGS', async () => {
+    bridge.result = {
+      ok: false,
+      error: {
+        name: 'BadRequest',
+        message: 'refusing to remove __extjsX',
+        code: 'internal_storage_key'
+      }
+    }
+
+    expect(
+      await run(['storage', 'remove', '--key', 'x', '--output', 'json'])
+    ).toBe(1)
+
+    const frame = JSON.parse(String(logSpy.mock.calls[0][0]))
+
+    expect(frame.error.code).toBe('E_ARGS')
   })
 
   it('rejects unknown actions', async () => {

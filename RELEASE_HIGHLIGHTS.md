@@ -48,5 +48,6 @@
 ## Also
 
 - `extension dev` no longer replaces the new tab page with a blank one in Chromium-based browsers, so a theme's new tab colors show and an extension that overrides the new tab page keeps the welcome page.
+- `extension storage remove --key <key>` and `extension storage clear` remove keys or empty a storage area in a running session, so it no longer takes `extension eval --allow-eval`. Clear keeps the Extension.js runtime's own keys.
 
 ## Upgrade notes
