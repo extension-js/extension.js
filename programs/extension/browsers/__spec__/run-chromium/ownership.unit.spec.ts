@@ -42,6 +42,20 @@ function writePreferences(
   )
 }
 
+// macOS and Windows write the records here, beside a Preferences file.
+function writeSecurePreferences(
+  profile: string,
+  settings: Record<string, {path: string; location: number}>
+) {
+  const dir = path.join(profile, 'Default')
+  fs.mkdirSync(dir, {recursive: true})
+  fs.writeFileSync(path.join(dir, 'Preferences'), '{}')
+  fs.writeFileSync(
+    path.join(dir, 'Secure Preferences'),
+    JSON.stringify({extensions: {settings}})
+  )
+}
+
 afterEach(() => {
   while (tempDirs.length) {
     const dir = tempDirs.pop()
@@ -133,6 +147,48 @@ describe('classifyExtensionOwnership, the one ownership decision', () => {
 
     expect(classifyExtensionOwnership(profile, out, 'my-ext-id')).toBe('mine')
   })
+
+  it('reads the records macOS and Windows keep in Secure Preferences', () => {
+    const profile = makeProfile()
+    const out = makeOutPath()
+    writeSecurePreferences(profile, {
+      mine: {path: out, location: 4},
+      companion: {path: makeOutPath(), location: 8}
+    })
+
+    expect(classifyExtensionOwnership(profile, out, 'mine')).toBe('mine')
+    expect(classifyExtensionOwnership(profile, out, 'companion')).toBe(
+      'not_mine'
+    )
+  })
+
+  it('knows the id the folder gives before the profile is written', () => {
+    const out = makeOutPath()
+
+    expect(
+      classifyExtensionOwnership(
+        makeProfile(),
+        out,
+        expectedChromiumExtensionId(out)
+      )
+    ).toBe('mine')
+  })
+
+  it('keeps a manifest key id the profile still records at an earlier folder', () => {
+    const profile = makeProfile()
+    const out = makeOutPath()
+    fs.writeFileSync(
+      path.join(out, 'manifest.json'),
+      JSON.stringify({key: Buffer.from('one key').toString('base64')})
+    )
+
+    const sharedId = expectedChromiumExtensionId(out)
+    writeSecurePreferences(profile, {
+      [sharedId]: {path: makeOutPath(), location: 4}
+    })
+
+    expect(classifyExtensionOwnership(profile, out, sharedId)).toBe('mine')
+  })
 })
 
 describe('findStaleUnpackedExtensionIds, other copies of the project', () => {
@@ -168,20 +224,6 @@ describe('findStaleUnpackedExtensionIds, other copies of the project', () => {
         'dev'
       )
     }
-  }
-
-  // macOS and Windows write the records here, beside a Preferences file.
-  function writeSecurePreferences(
-    profile: string,
-    settings: Record<string, {path: string; location: number}>
-  ) {
-    const dir = path.join(profile, 'Default')
-    fs.mkdirSync(dir, {recursive: true})
-    fs.writeFileSync(path.join(dir, 'Preferences'), '{}')
-    fs.writeFileSync(
-      path.join(dir, 'Secure Preferences'),
-      JSON.stringify({extensions: {settings}})
-    )
   }
 
   it('names the dist copy when the run drives the controlled one', () => {
@@ -293,7 +335,7 @@ describe('findStaleUnpackedExtensionIds, other copies of the project', () => {
 
   it('records a dev output relative to the project, and none for dist', () => {
     const {dist, folder, profile, readyPath} = makeProject()
-    const record = path.join(path.dirname(profile), 'dev-outputs.json')
+    const record = path.join(path.dirname(profile), 'outputs.json')
     rememberDevOutput(profile, dist, 'chrome')
     expect(fs.existsSync(record)).toBe(false)
 

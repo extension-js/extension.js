@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import {afterEach, describe, expect, it, vi} from 'vitest'
+import {expectedChromiumExtensionId} from '../../browsers-lib/banner'
 import {CDPExtensionController} from '../../run-chromium/cdp/cdp-extension-controller'
 import * as ensureModule from '../../run-chromium/cdp/cdp-extension-controller/ensure'
 import {codedError} from '../../run-chromium/cdp/coded-error'
@@ -240,5 +241,64 @@ describe('CDPExtensionController ensureLoaded', () => {
 
     expect(error?.message).toContain('targets unreadable')
     expect(error?.code).toBe('E_CDP_OP_FAILED')
+  })
+
+  // macOS and Windows keep the records in Secure Preferences.
+  function recordedCompanion(controller: object) {
+    const profilePath = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'ext-cdp-controller-profile-')
+    )
+    const companionPath = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'ext-cdp-controller-companion-')
+    )
+    tempDirs.push(profilePath, companionPath)
+    fs.mkdirSync(path.join(profilePath, 'Default'))
+    fs.writeFileSync(path.join(profilePath, 'Default', 'Preferences'), '{}')
+    fs.writeFileSync(
+      path.join(profilePath, 'Default', 'Secure Preferences'),
+      JSON.stringify({
+        extensions: {settings: {companionid: {path: companionPath}}}
+      })
+    )
+
+    Object.assign(controller, {profilePath})
+  }
+
+  it('never reports a companion as the extension that failed to load', async () => {
+    const {controller} = unloadableController(async () => 'companionid')
+    recordedCompanion(controller)
+
+    const error = await rejection(controller.ensureLoaded())
+
+    expect(error?.code).toBe('E_EXTENSION_ID_UNKNOWN')
+    expect(controller.extensionId).toBeNull()
+  })
+
+  it('leaves the banner without a companion name when the extension is missing', async () => {
+    const {controller} = unloadableController(async () => 'companionid')
+    recordedCompanion(controller)
+
+    expect(await controller.getInfoBestEffort()).toBeNull()
+  })
+
+  // A branded Chrome pinned by path drops --load-extension, so the id comes
+  // from Extensions.loadUnpacked on a profile that has no record of it yet.
+  it('takes the id a pinned binary answers without waiting on the profile', async () => {
+    const {controller, outPath} = unloadableController(async () => null)
+    const id = expectedChromiumExtensionId(outPath)
+    recordedCompanion(controller)
+    Object.assign(controller, {
+      dropsCommandLineExtensions: true,
+      cdp: {
+        getExtensionInfo: vi.fn(async () => null),
+        sendCommand: vi.fn(async () => ({id}))
+      }
+    })
+
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+
+    expect((await controller.ensureLoaded()).extensionId).toBe(id)
+    expect(timers).not.toHaveBeenCalled()
+    expect(controller.deriveExtensionIdFromTargets).not.toHaveBeenCalled()
   })
 })

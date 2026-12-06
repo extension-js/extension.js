@@ -56,6 +56,7 @@
 - `build --zip-source` packs the project's lockfile even when its .gitignore lists it, so a store reviewer who runs `npm ci` installs the versions the build used, and it leaves out agent and editor config (`.mcp.json`, `.claude`, `.cursor`, `.vscode`, `.idea`, `*.local.json`) unless `--zip-source-include` names it.
 - A project made with `extension create` no longer declares Firefox data collection for you, since only the owner can say what the extension collects. Its `.gitignore` keeps the lockfile, and `STORE.md` suggests a category each store accepts.
 - `extension preview`, `start` and `dev` on a kept Chrome profile no longer also run the copy of your extension an earlier run left there, so its content scripts and toolbar button do not show up twice. Extensions you added to that profile stay.
+- `extension dev` says your extension is ready about a second sooner in Chrome, because it no longer waits for the profile to confirm an extension it already recognizes. That cleanup of a kept profile also covers a `build --out-dir` folder you previewed.
 - Chrome no longer crashes a few seconds after `extension dev`, or `extension start` with a starting URL, opens a theme project or a project that loads a theme as a companion extension: the built-in Extension.js theme now stays out when another theme is loaded.
 
 ## Upgrade notes
