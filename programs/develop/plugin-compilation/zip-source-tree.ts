@@ -10,6 +10,16 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 
+// What pins the versions an install resolves, one name per package manager.
+export const LOCKFILE_NAMES = [
+  'pnpm-lock.yaml',
+  'package-lock.json',
+  'npm-shrinkwrap.json',
+  'yarn.lock',
+  'bun.lock',
+  'bun.lockb'
+]
+
 const hasNodeModulesSegment = (file: string): boolean =>
   /(^|[\\/])node_modules([\\/]|$)/.test(file)
 
@@ -211,10 +221,36 @@ function isPersonalRoot(root: string): boolean {
 interface SourceTree {
   // Set when the zip has to start above the project folder.
   root?: string
+  // Set when the root holds the lockfile the project installs from, so the
+  // root manifests travel even when nothing else above the project does.
+  forLockfile?: boolean
   packages: string[]
   files: string[]
   // Read by the build and impossible to place under a root.
   unreachable: string[]
+}
+
+function holdsLockfile(dir: string): boolean {
+  return LOCKFILE_NAMES.some((name) => fs.existsSync(path.join(dir, name)))
+}
+
+// A workspace member without a lockfile of its own installs from the root
+// one, so the zip starts there or a reviewer resolves other versions.
+function lockfileTree(
+  projectDir: string,
+  unreachable: string[] = []
+): SourceTree {
+  const empty: SourceTree = {packages: [], files: [], unreachable}
+
+  if (holdsLockfile(projectDir)) return empty
+
+  const workspaceRoot = findWorkspaceRoot(projectDir)
+
+  if (!workspaceRoot || !holdsLockfile(workspaceRoot)) return empty
+
+  if (isPersonalRoot(workspaceRoot)) return empty
+
+  return {...empty, root: workspaceRoot, forLockfile: true}
 }
 
 export function planSourceTree(input: {
@@ -236,7 +272,7 @@ export function planSourceTree(input: {
     .filter((file) => !local.packages.some((dir) => isInside(dir, file)))
 
   if (!local.packages.length && !loose.length) {
-    return {packages: [], files: [], unreachable: []}
+    return lockfileTree(projectDir)
   }
 
   const workspaceRoot = findWorkspaceRoot(projectDir)
@@ -244,25 +280,26 @@ export function planSourceTree(input: {
     workspaceRoot || commonRoot([projectDir, ...local.packages, ...loose])
 
   if (isPersonalRoot(root)) {
-    return {
-      packages: [],
-      files: [],
-      unreachable: [...local.packages, ...loose]
-    }
+    return lockfileTree(projectDir, [...local.packages, ...loose])
   }
 
   const reachable = (target: string) => isInside(root, target)
   const packages = local.packages.filter(reachable)
   const files = loose.filter(reachable)
+  const unreachable = [...local.packages, ...loose].filter(
+    (target) => !reachable(target)
+  )
 
-  return {
-    root: packages.length || files.length ? root : undefined,
-    packages,
-    files,
-    unreachable: [...local.packages, ...loose].filter(
-      (target) => !reachable(target)
-    )
+  if (!packages.length && !files.length) {
+    return lockfileTree(projectDir, unreachable)
   }
+
+  const forLockfile =
+    root === workspaceRoot &&
+    !holdsLockfile(projectDir) &&
+    holdsLockfile(workspaceRoot)
+
+  return {root, forLockfile, packages, files, unreachable}
 }
 
 // What an install at the root reads. A registry file such as .npmrc is not
@@ -270,10 +307,5 @@ export function planSourceTree(input: {
 export const ROOT_INSTALL_FILES = [
   'package.json',
   'pnpm-workspace.yaml',
-  'pnpm-lock.yaml',
-  'package-lock.json',
-  'npm-shrinkwrap.json',
-  'yarn.lock',
-  'bun.lock',
-  'bun.lockb'
+  ...LOCKFILE_NAMES
 ]

@@ -199,9 +199,10 @@ describe('a source zip of a project that builds from files above its folder', ()
     expect(artifact?.outsideCount).toBe(1)
   })
 
-  it('keeps the project folder as the root when the build uses nothing above it', async () => {
+  it('keeps the project folder as the root when it holds its own lockfile and uses nothing above it', async () => {
     writeWorkspace()
     writeExtension(project, {dep: '^1.0.0'})
+    write(path.join(project, 'package-lock.json'), '{"lockfileVersion":3}')
     write(path.join(project, 'node_modules', 'dep', 'index.js'), 'registry')
 
     const {names, artifact, warnings} = await sourceZip({}, [
@@ -211,6 +212,7 @@ describe('a source zip of a project that builds from files above its folder', ()
 
     expect(names).toEqual([
       'manifest.json',
+      'package-lock.json',
       'package.json',
       'src/background.ts'
     ])
@@ -218,6 +220,49 @@ describe('a source zip of a project that builds from files above its folder', ()
     expect(artifact?.root).toBeUndefined()
     expect(artifact?.files).toEqual(names)
     expect(warnings).toEqual([])
+  })
+
+  it('starts at the workspace root for its lockfile when the project has none', async () => {
+    writeWorkspace()
+    writeExtension(project, {dep: '^1.0.0'})
+    write(path.join(base, '.gitignore'), 'pnpm-lock.yaml\n')
+
+    const {names, artifact, warnings} = await sourceZip()
+
+    expect(names).toEqual([
+      'apps/ext/manifest.json',
+      'apps/ext/package.json',
+      'apps/ext/src/background.ts',
+      'package.json',
+      'pnpm-lock.yaml',
+      'pnpm-workspace.yaml'
+    ])
+
+    expect(artifact).toMatchObject({
+      root: base,
+      projectInRoot: 'apps/ext',
+      outsideCount: 3
+    })
+
+    expect(warnings).toEqual([])
+  })
+
+  it('keeps the project folder as the root outside a workspace that has no lockfile', async () => {
+    writeExtension(project, {dep: '^1.0.0'})
+    write(
+      path.join(base, 'package.json'),
+      JSON.stringify({name: 'root', workspaces: ['apps/*']})
+    )
+
+    const {names, artifact} = await sourceZip()
+
+    expect(names).toEqual([
+      'manifest.json',
+      'package.json',
+      'src/background.ts'
+    ])
+
+    expect(artifact?.root).toBeUndefined()
   })
 
   it('names what the build uses from outside the workspace and cannot pack', async () => {
@@ -235,9 +280,12 @@ describe('a source zip of a project that builds from files above its folder', ()
       ])
 
       expect(names).toEqual([
-        'manifest.json',
+        'apps/ext/manifest.json',
+        'apps/ext/package.json',
+        'apps/ext/src/background.ts',
         'package.json',
-        'src/background.ts'
+        'pnpm-lock.yaml',
+        'pnpm-workspace.yaml'
       ])
 
       expect(warnings.join('\n')).toMatch(/does not hold a path.*far\.js/s)
@@ -306,9 +354,12 @@ describe('a source zip of a project that builds from files above its folder', ()
     const said = warnings.join('\n')
 
     expect(names).toEqual([
-      'manifest.json',
+      'apps/ext/manifest.json',
+      'apps/ext/package.json',
+      'apps/ext/src/background.ts',
       'package.json',
-      'src/background.ts'
+      'pnpm-lock.yaml',
+      'pnpm-workspace.yaml'
     ])
 
     expect(JSON.stringify(packed)).not.toContain(TOKEN)

@@ -561,7 +561,7 @@ ${'Browser-specific options'}
 ${'Build options'}
 - ${code('--zip')} ${arg('[boolean]')}                 Create ZIP archive of built extension
 - ${code('--zip-source')} ${arg('[boolean]')}          Include source files in ZIP
-- ${code('--zip-source-include')} ${arg('<globs>')}   Comma-separated globs of files the source ZIP takes even when .gitignore ignores them
+- ${code('--zip-source-include')} ${arg('<globs>')}   Comma-separated globs of files the source ZIP takes even when .gitignore ignores them or they are agent or editor config
 - ${code('--zip-source-exclude')} ${arg('<globs>')}   Comma-separated globs of files the source ZIP leaves out
 - ${code('--zip-filename')} ${arg('<name>')}           Custom ZIP filename, with the tokens {name}, {version}, {versionName} and {browser}
 - ${code('--zip-dir')} ${arg('<path>')}                Folder for the ZIP files, relative to the project root or absolute (default: beside the browser output, in dist)
