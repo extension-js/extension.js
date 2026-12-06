@@ -174,7 +174,7 @@ async function listPageTargets(
   return Array.isArray(listed) ? (listed as CdpPageTarget[]) : []
 }
 
-function connectSession(
+export function connectSession(
   webSocketUrl: string,
   timeoutMs: number
 ): Promise<CdpSession> {

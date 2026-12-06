@@ -15,11 +15,12 @@ import {WebSocketServer} from 'ws'
 
 // Two refusals that used to send the reader somewhere useless.
 //
-// `open sidebar`, `open popup` and `open action` reached the browser and only
-// then learned that Chromium opens those surfaces on a click alone. The CLI
-// now says so before dialing anything. And a 4003 close used to answer "is the
-// session started with --allow-control?" to a caller who had passed it, when
-// the code means the session itself has control off.
+// `open sidebar` reached the browser and only then learned that Chromium opens
+// the side panel on a click alone. The CLI now says so before dialing
+// anything. `open popup` and `open action` send the toolbar click itself over
+// the debugger. And a 4003 close used to answer "is the session started with
+// --allow-control?" to a caller who had passed it, when the code means the
+// session itself has control off.
 const bridge = {
   ready: {controlPort: 9123, instanceId: 'inst-1'} as unknown,
   document: null as Record<string, unknown> | null,
@@ -33,6 +34,19 @@ import {BridgeController} from '../../develop/dev-server/control-bridge/controll
 import {registerActCommands} from '../commands/act'
 import {makeProgram, runCli, stubProcessExit} from './command-harness'
 import {bridgeStandIn} from './helpers/engine-stand-ins'
+
+const click = {
+  calls: [] as Array<Record<string, unknown>>,
+  outcome: {ok: true, tabUrl: 'https://example.com/'} as
+    | {ok: true; tabUrl: string; popupUrl?: string}
+    | {ok: false; reason: string}
+}
+
+const triggerAction = async (options: Record<string, unknown>) => {
+  click.calls.push(options)
+
+  return click.outcome
+}
 
 const loadBridge = async () =>
   bridgeStandIn({
@@ -82,6 +96,8 @@ beforeEach(() => {
   bridge.result = {ok: true, value: 'v'}
   bridge.controllers = []
   bridge.commands = []
+  click.calls = []
+  click.outcome = {ok: true, tabUrl: 'https://example.com/'}
 })
 
 afterEach(() => {
@@ -91,7 +107,12 @@ afterEach(() => {
 
 function run(argv: string[]) {
   return runCli(
-    makeProgram((program) => registerActCommands(program, {loadBridge})),
+    makeProgram((program) =>
+      registerActCommands(program, {
+        loadBridge,
+        triggerAction: triggerAction as never
+      })
+    ),
     argv
   )
 }
@@ -252,8 +273,8 @@ describe('open refuses gesture-gated surfaces before connecting', () => {
     )
   })
 
-  it('popup on Chromium answers a json envelope with the gesture code and a hint', async () => {
-    expect(await run(['open', 'popup', '--output', 'json'])).toBe(1)
+  it('sidebar on Chromium answers a json envelope with the gesture code and a hint', async () => {
+    expect(await run(['open', 'sidebar', '--output', 'json'])).toBe(1)
     expect(bridge.controllers).toHaveLength(0)
     const envelope = frame()
     expect(envelope).toMatchObject({
@@ -282,12 +303,12 @@ describe('open refuses gesture-gated surfaces before connecting', () => {
   })
 
   it('edge and chrome are Chromium too', async () => {
-    expect(await run(['open', 'popup', '--browser', 'edge'])).toBe(1)
-    expect(await run(['open', 'popup', '--browser', 'chrome'])).toBe(1)
+    expect(await run(['open', 'sidebar', '--browser', 'edge'])).toBe(1)
+    expect(await run(['open', 'sidebar', '--browser', 'chrome'])).toBe(1)
     expect(bridge.controllers).toHaveLength(0)
   })
 
-  it('action is refused only when the manifest declares a popup', async () => {
+  it('action with a popup is refused only when the click cannot be sent', async () => {
     const withPopup = projectWithManifest({
       manifest_version: 3,
       action: {default_popup: 'popup.html'}
@@ -299,12 +320,14 @@ describe('open refuses gesture-gated surfaces before connecting', () => {
     })
 
     try {
+      // The session names no debugger port, so no click can be sent.
       expect(await run(['open', 'action', withPopup])).toBe(1)
       expect(stderr()).toContain('action popup')
-      expect(bridge.controllers).toHaveLength(0)
+      expect(stderr()).toContain('names no browser debugger port')
+      expect(bridge.commands).toHaveLength(0)
 
       expect(await run(['open', 'action', prefixed])).toBe(1)
-      expect(bridge.controllers).toHaveLength(0)
+      expect(bridge.commands).toHaveLength(0)
 
       // Without a popup the verb replays onClicked, which no gesture guards.
       expect(await run(['open', 'action', withoutPopup])).toBe(0)
@@ -337,7 +360,7 @@ describe('open refuses gesture-gated surfaces before connecting', () => {
     try {
       expect(await run(['open', 'action', browserAction])).toBe(1)
       expect(await run(['open', 'action', pageAction])).toBe(1)
-      expect(bridge.controllers).toHaveLength(0)
+      expect(bridge.commands).toHaveLength(0)
 
       expect(await run(['open', 'action', pageActionNoPopup])).toBe(0)
       expect(bridge.commands[0]).toMatchObject({args: {surface: 'action'}})
@@ -541,5 +564,141 @@ describe('the controller client states each close code as a cause', () => {
     expect(err.closeCode).toBe(4001)
     expect(err.message).toContain('has been replaced')
     expect(err.message).not.toContain('--allow-control')
+  })
+})
+
+describe('open popup on Chromium sends a simulated toolbar click', () => {
+  const session = (manifest: Record<string, unknown>) => {
+    const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'extjs-open-click-'))
+    fs.writeFileSync(path.join(dist, 'manifest.json'), JSON.stringify(manifest))
+    bridge.document = {
+      distPath: dist,
+      cdpPort: 9222,
+      extensionId: 'cjkdemgecilcgjlalbpknmcgmlocljhg'
+    }
+
+    return dist
+  }
+
+  const POPUP =
+    'chrome-extension://cjkdemgecilcgjlalbpknmcgmlocljhg/action/index.html'
+  const activeTab = {
+    ok: true,
+    value: [{id: 7, url: 'https://example.com/', active: true}]
+  }
+  const printed = () =>
+    logSpy.mock.calls.map((call) => String(call[0])).join('\n')
+
+  it('opens the popup on the active tab and says activeTab was granted', async () => {
+    const dist = session({
+      manifest_version: 3,
+      permissions: ['activeTab', 'scripting'],
+      action: {default_popup: 'popup.html'}
+    })
+    bridge.result = activeTab
+    click.outcome = {ok: true, tabUrl: 'https://example.com/', popupUrl: POPUP}
+
+    try {
+      expect(await run(['open', 'popup', '--output', 'json'])).toBe(0)
+      expect(bridge.commands).toEqual([
+        expect.objectContaining({
+          op: 'tabs.query',
+          args: {active: true, lastFocusedWindow: true}
+        })
+      ])
+
+      expect(click.calls[0]).toMatchObject({
+        cdpPort: 9222,
+        extensionId: 'cjkdemgecilcgjlalbpknmcgmlocljhg',
+        tabUrl: 'https://example.com/'
+      })
+
+      const envelope = JSON.parse(String(logSpy.mock.calls[0][0]))
+      expect(envelope).toMatchObject({ok: true, command: 'open'})
+      expect(envelope.value).toEqual({
+        via: 'trigger_action',
+        gesture: true,
+        tab: {url: 'https://example.com/'},
+        manifestKey: 'action',
+        activeTabGranted: true,
+        popupUrl: POPUP,
+        opened: 'popup'
+      })
+
+      logSpy.mockClear()
+      expect(await run(['open', 'popup'])).toBe(0)
+      expect(printed()).toContain('simulated toolbar click')
+      expect(printed()).toContain('https://example.com/')
+      expect(printed()).toContain('granted activeTab on that tab')
+    } finally {
+      fs.rmSync(dist, {recursive: true, force: true})
+    }
+  })
+
+  it('says the click fired action.onClicked when the action has no popup', async () => {
+    const dist = session({manifest_version: 3, action: {}})
+    bridge.result = activeTab
+
+    try {
+      expect(await run(['open', 'popup'])).toBe(0)
+      expect(printed()).toContain('fired')
+      expect(printed()).toContain('action.onClicked')
+      expect(printed()).toContain('no popup opened')
+      expect(printed()).not.toContain('Opened')
+      // No activeTab in the manifest, so no grant is claimed.
+      expect(printed()).not.toContain('activeTab')
+    } finally {
+      fs.rmSync(dist, {recursive: true, force: true})
+    }
+  })
+
+  it('keeps the gesture refusal and adds the reason when the click fails', async () => {
+    const dist = session({
+      manifest_version: 3,
+      action: {default_popup: 'popup.html'}
+    })
+    bridge.result = activeTab
+    click.outcome = {
+      ok: false,
+      reason:
+        "the browser refused Extensions.triggerAction ('Extensions.triggerAction' wasn't found)"
+    }
+
+    try {
+      expect(await run(['open', 'popup', '--output', 'json'])).toBe(1)
+      const envelope = JSON.parse(String(logSpy.mock.calls[0][0]))
+      expect(envelope.error.code).toBe('E_USER_GESTURE_REQUIRED')
+      expect(envelope.error.message).toContain('user gesture')
+      expect(envelope.error.message).toContain(
+        "'Extensions.triggerAction' wasn't found"
+      )
+
+      expect(envelope.error.hint).toContain('toolbar entry')
+    } finally {
+      fs.rmSync(dist, {recursive: true, force: true})
+    }
+  })
+
+  it('an action with no popup replays onClicked when the click fails', async () => {
+    const dist = session({manifest_version: 3, action: {}})
+    bridge.result = activeTab
+    click.outcome = {ok: false, reason: 'no tab'}
+
+    try {
+      expect(await run(['open', 'action'])).toBe(0)
+      expect(bridge.commands.map((command) => command.op)).toEqual([
+        'tabs.query',
+        'open'
+      ])
+    } finally {
+      fs.rmSync(dist, {recursive: true, force: true})
+    }
+  })
+
+  it('Firefox never sends the click', async () => {
+    bridge.document = {cdpPort: 9222, extensionId: 'x'}
+    expect(await run(['open', 'popup', '--browser', 'firefox'])).toBe(0)
+    expect(click.calls).toHaveLength(0)
+    expect(bridge.commands[0]).toMatchObject({op: 'open'})
   })
 })

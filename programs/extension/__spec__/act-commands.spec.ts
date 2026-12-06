@@ -1094,7 +1094,7 @@ describe('extension inspect', () => {
 })
 
 describe('extension open', () => {
-  it('still refuses the popup before the bridge on a chromium fork', async () => {
+  it('refuses the popup on a chromium fork when the session names no debugger port', async () => {
     for (const browser of ['chrome', 'brave', 'vivaldi']) {
       bridge.commands = []
       errorSpy.mockClear()
