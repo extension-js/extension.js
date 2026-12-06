@@ -747,6 +747,10 @@ export function writingReadmeMetaData() {
   return `${prefix('debug')} create write file=README.md`
 }
 
+export function writingAgentsFile() {
+  return `${prefix('debug')} create write file=AGENTS.md`
+}
+
 export function writingGitIgnore() {
   return `${prefix('debug')} create write file=.gitignore`
 }
@@ -764,6 +768,14 @@ export function writingGitIgnoreError(gitIgnorePath: string, error: unknown) {
 export function writingReadmeMetaDataError(error: unknown) {
   return (
     `${prefix('error')} Couldn't write ${colors.blue('README.md')}.\n` +
+    `${fmt.label('REASON')} ${fmt.val(fmt.truncate(String(error)))}\n` +
+    `${colors.red('Check the file permissions, then try again.')}`
+  )
+}
+
+export function writingAgentsFileError(error: unknown) {
+  return (
+    `${prefix('error')} Couldn't write ${colors.blue('AGENTS.md')}.\n` +
     `${fmt.label('REASON')} ${fmt.val(fmt.truncate(String(error)))}\n` +
     `${colors.red('Check the file permissions, then try again.')}`
   )
@@ -788,6 +800,13 @@ export function keepingExistingMcpConfig(projectName: string) {
   return (
     `${prefix('info')} ${colors.blue(projectName)} already has a ${colors.blue('.mcp.json')}.\n` +
     'Keeping it as it is. The template file was not written over it.'
+  )
+}
+
+export function keepingExistingAgentsFile(projectName: string) {
+  return (
+    `${prefix('info')} ${colors.blue(projectName)} already has an ${colors.blue('AGENTS.md')}.\n` +
+    'Keeping it as it is. No new one was written over it.'
   )
 }
 

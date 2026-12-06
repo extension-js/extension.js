@@ -44,6 +44,7 @@ import {
   installInternalDependencies
 } from './steps/install-internal-deps'
 import {setupBuiltInTests} from './steps/setup-built-in-tests'
+import {writeAgentsFile} from './steps/write-agents-file'
 import {writeDenoJsonc} from './steps/write-deno-jsonc'
 import {writeGitignore} from './steps/write-gitignore'
 import {writeManifestJson} from './steps/write-manifest-json'
@@ -338,6 +339,12 @@ async function scaffoldProject({
   }
 
   await writeReadmeFile(projectPath, projectName, logger, packageManager)
+  await writeAgentsFile(
+    projectPath,
+    {template: scaffoldedTemplate, packageManager},
+    logger
+  )
+
   const templateManifestName = await writeManifestJson(projectPath, logger)
   await writeStoreMetadata(
     projectPath,

@@ -5,7 +5,7 @@ import {afterEach, describe, expect, it} from 'vitest'
 import {createDirectory} from '../create-directory'
 import {
   noteIncompleteCleanup,
-  putBackOwnerHiddenFiles
+  putBackOwnerFiles
 } from '../import-external-template'
 
 const roots: string[] = []
@@ -62,9 +62,10 @@ describe('the create catch paths no fault injection reached', () => {
     // A directory where the file was is a write that fails on every OS.
     fs.mkdirSync(path.join(projectPath, '.mcp.json'))
 
-    const notRestored = await putBackOwnerHiddenFiles(projectPath, {
+    const notRestored = await putBackOwnerFiles(projectPath, {
       gitignore: 'node_modules\n',
-      mcpConfig: Buffer.from('{"mcpServers":{}}\n')
+      mcpConfig: Buffer.from('{"mcpServers":{}}\n'),
+      agentsFile: null
     })
 
     expect(notRestored).toEqual([path.join(projectPath, '.mcp.json')])

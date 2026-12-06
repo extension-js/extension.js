@@ -75,7 +75,12 @@ describe('extension create', () => {
       await catalog.close()
     }
 
-    for (const file of ['package.json', 'src/manifest.json', 'README.md']) {
+    for (const file of [
+      'package.json',
+      'src/manifest.json',
+      'README.md',
+      'AGENTS.md'
+    ]) {
       expect(fs.existsSync(path.join(projectPath, file)), file).toBe(true)
     }
 
