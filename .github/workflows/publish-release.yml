@@ -846,6 +846,11 @@ jobs:
           if [ "$INSTALL_EXISTS" = "false" ]; then DIRS+=(programs/install); fi
           bash scripts/verify-npm-publishes.sh "$TAG" ${DIRS[@]+"${DIRS[@]}"}
 
+      # npm lists a version before its tarball downloads, and an install of
+      # extension fetches these three, so it waits for their downloads too.
+      - name: Wait until the tarballs of extension-create, extension-develop and extension-install download
+        run: bash scripts/wait-npm-tarballs.sh programs/create programs/develop programs/install
+
       - name: Check if version exists (extension)
         id: check_cli
         working-directory: programs/extension
@@ -870,6 +875,11 @@ jobs:
         if: steps.check_cli.outputs.exists == 'false'
         working-directory: programs/extension
         run: bash "$GITHUB_WORKSPACE/scripts/verify-npm-publish.sh" "${{ steps.validate.outputs.tag }}"
+
+      # The jobs after this one install the release, so the job ends only once
+      # every tarball downloads.
+      - name: Wait until every tarball downloads
+        run: bash scripts/wait-npm-tarballs.sh programs/create programs/develop programs/install programs/extension
 
       - name: Verify the published tarball carries the shipped invariants
         env:
