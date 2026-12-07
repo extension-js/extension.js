@@ -1423,6 +1423,12 @@ export function openSurfaceGestureStep(surface: string): string {
   return `Click the extension's toolbar entry, or its row in the extensions menu, to open the ${openSurfaceNoun(surface)}.`
 }
 
+// The browser is too old for the click. Chrome is a managed download, so the
+// way out needs no system update.
+export function openSurfaceNeedsNewerChromiumStep(surface: string): string {
+  return `Run the session with --browser=chrome (extension install chrome fetches it), or update this browser to Chromium 149 or later. Until then, click the extension's toolbar entry to open the ${openSurfaceNoun(surface)}.`
+}
+
 export function openSurfaceNeedsGesturePlain(surface: string): string {
   return `Chromium opens the ${openSurfaceNoun(surface)} only in response to a user gesture, so extension open ${surface} can't open it from the command line.`
 }

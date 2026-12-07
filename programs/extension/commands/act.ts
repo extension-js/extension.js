@@ -58,6 +58,7 @@ import {
   openSurfaceGestureStep,
   openSurfaceNeedsGesture,
   openSurfaceNeedsGesturePlain,
+  openSurfaceNeedsNewerChromiumStep,
   openSurfaceWarning,
   optionsPageNotDeclared,
   optionsPageNotDeclaredPlain,
@@ -741,14 +742,16 @@ async function openThroughToolbarClick(
   const extensionId =
     typeof ready?.extensionId === 'string' ? ready.extensionId : ''
 
-  const refuse = (reason: string): ActResultLike => ({
+  const refuse = (reason: string, browserTooOld = false): ActResultLike => ({
     ok: false,
     error: {
       name: 'Unsupported',
       message: openSurfaceClickFailedPlain(surface, reason),
       engine: 'chromium',
       code: 'needs_user_gesture',
-      hint: openSurfaceGestureStep(surface)
+      hint: browserTooOld
+        ? openSurfaceNeedsNewerChromiumStep(surface)
+        : openSurfaceGestureStep(surface)
     } as ActResultLike['error']
   })
 
@@ -776,9 +779,15 @@ async function openThroughToolbarClick(
     // The debugger still finds the tab when the session holds only one.
   }
 
-  const outcome = await trigger({cdpPort, extensionId, tabUrl, timeoutMs})
+  const outcome = await trigger({
+    cdpPort,
+    extensionId,
+    tabUrl,
+    timeoutMs,
+    browser
+  })
 
-  if (!outcome.ok) return refuse(outcome.reason)
+  if (!outcome.ok) return refuse(outcome.reason, outcome.browserTooOld)
 
   const manifest = readSessionManifest(bridge, projectPath, browser) ?? {}
   const manifestKey = actionManifestKey(manifest)
