@@ -6,6 +6,7 @@
 // ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═══╝       ╚═════╝╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝ ╚═╝     ╚═╝╚═╝ ╚═════╝ ╚═╝     ╚═╝
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
+import * as messages from '../../browsers-lib/messages'
 import {type CdpSession, connectSession} from './evaluate-tab-document'
 
 const PAGE_KIND_TIMEOUT_MS = 1000
@@ -229,7 +230,7 @@ export async function triggerChromiumAction(
     } catch (error) {
       return {
         ok: false,
-        reason: `the browser refused Extensions.triggerAction (${errorText(error)})`
+        reason: messages.triggerActionRefused(errorText(error))
       }
     }
 

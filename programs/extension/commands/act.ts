@@ -681,7 +681,15 @@ async function openRoute(
       readSessionManifest(bridge, projectPath, browser) ?? {}
     )
   ) {
-    return undefined
+    // A replay that finds no listener says nothing about a button that opens
+    // a side panel, so the refused click is the answer then.
+    const replayed = await session.command({
+      op: 'open',
+      target: {context: 'background'},
+      args: {surface}
+    })
+
+    return replayed.ok ? replayed : result
   }
 
   return result
@@ -718,7 +726,7 @@ function declaresActiveTab(manifest: Record<string, unknown>): boolean {
 }
 
 // Chromium opens a popup only on a user gesture, and the debugger's
-// Extensions.triggerAction (Chrome 146+) is that gesture: the toolbar click.
+// Extensions.triggerAction (Chromium 149+ over the port) is the toolbar click.
 async function openThroughToolbarClick(
   surface: string,
   session: RouteSession,
@@ -2183,7 +2191,7 @@ export function registerActCommands(
       .command('open')
       .arguments('<surface> [project-path]')
       .description(
-        'Open an extension surface: popup, options, sidebar, action, or command (requires --allow-control). On Chromium 146+ popup and action send a simulated toolbar click to the active tab, which grants activeTab there like a real click'
+        'Open an extension surface: popup, options, sidebar, action, or command (requires --allow-control). On Chromium 149+ popup and action send a simulated toolbar click to the active tab, which grants activeTab there like a real click'
       )
       .option(
         '--name <command>',

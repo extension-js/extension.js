@@ -802,6 +802,42 @@ describe('open popup on Chromium sends a simulated toolbar click', () => {
     }
   })
 
+  it('an action with no popup keeps the refused click when the replay finds no listener', async () => {
+    const dist = session({
+      manifest_version: 3,
+      action: {},
+      side_panel: {default_path: 'sidebar.html'}
+    })
+    bridge.result = {
+      ok: false,
+      error: {
+        name: 'Unsupported',
+        message:
+          'action has no popup and no action.onClicked listener registered'
+      }
+    }
+
+    click.outcome = {
+      ok: false,
+      reason:
+        'the browser refused Extensions.triggerAction (Method not allowed)'
+    }
+
+    try {
+      expect(await run(['open', 'action', '--output', 'json'])).toBe(1)
+      const envelope = JSON.parse(String(logSpy.mock.calls[0][0]))
+      expect(envelope.error.code).toBe('E_USER_GESTURE_REQUIRED')
+      expect(envelope.error.message).toContain('Method not allowed')
+      expect(envelope.error.message).not.toContain('no popup')
+      expect(bridge.commands.map((command) => command.op)).toEqual([
+        'tabs.query',
+        'open'
+      ])
+    } finally {
+      fs.rmSync(dist, {recursive: true, force: true})
+    }
+  })
+
   it('Firefox never sends the click', async () => {
     bridge.document = {cdpPort: 9222, extensionId: 'x'}
     expect(await run(['open', 'popup', '--browser', 'firefox'])).toBe(0)

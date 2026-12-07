@@ -188,7 +188,7 @@ const COMMAND_TABLE = [
       {name: 'project-path', required: false}
     ],
     description:
-      'Open an extension surface: popup, options, sidebar, action, or command (requires --allow-control). On Chromium 146+ popup and action send a simulated toolbar click to the active tab, which grants activeTab there like a real click',
+      'Open an extension surface: popup, options, sidebar, action, or command (requires --allow-control). On Chromium 149+ popup and action send a simulated toolbar click to the active tab, which grants activeTab there like a real click',
     supportsSourceInspection: false
   },
   {
