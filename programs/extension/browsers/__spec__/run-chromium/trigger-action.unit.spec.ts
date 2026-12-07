@@ -53,6 +53,7 @@ function fakeBrowser(
       timeoutMs: 1000,
       popupWaitMs: 50,
       browserSocketUrl: async () => 'ws://127.0.0.1:9222/devtools/browser/x',
+      browserVersion: async (): Promise<string | undefined> => undefined,
       connect: async (url: string): Promise<CdpSession> => {
         const pageId = /\/devtools\/page\/(.+)$/.exec(url)?.[1]
         if (!pageId) return session
@@ -219,19 +220,62 @@ describe('triggerChromiumAction', () => {
   it.each([
     'Method not allowed',
     "'Extensions.triggerAction' wasn't found"
-  ])('names the first version that takes the click over the port for %s', async (answer) => {
+  ])('names the version found and the one needed for %s', async (answer) => {
     const browser = fakeBrowser([[tab('T1', 'https://example.com/')]], {
       'Extensions.triggerAction': answer
     })
 
     const outcome = await triggerChromiumAction({
       ...browser.options,
+      browser: 'chromium',
+      browserVersion: async () => '146.0.7670.0',
       tabUrl: 'https://example.com/'
     })
 
-    expect(outcome.ok === false && outcome.reason).toContain(
-      `(${answer}). Chromium 149 and later take this click over the debugging port, so update the browser to Chromium 149 or later`
-    )
+    expect(outcome).toEqual({
+      ok: false,
+      browserTooOld: true,
+      reason: `the browser refused Extensions.triggerAction (${answer}). This session runs Chromium 146.0.7670.0, and the simulated toolbar click needs Chromium 149 or later over the debugging port`
+    })
+  })
+
+  it('still names the version needed when the browser hides its own', async () => {
+    const browser = fakeBrowser([[tab('T1', 'https://example.com/')]], {
+      'Extensions.triggerAction': 'Method not allowed'
+    })
+
+    const outcome = await triggerChromiumAction({
+      ...browser.options,
+      browserVersion: async () => {
+        throw new Error('gone')
+      },
+      tabUrl: 'https://example.com/'
+    })
+
+    expect(outcome).toEqual({
+      ok: false,
+      browserTooOld: true,
+      reason:
+        'the browser refused Extensions.triggerAction (Method not allowed). The simulated toolbar click needs Chromium 149 or later over the debugging port'
+    })
+  })
+
+  it('blames no version when a new enough browser refuses', async () => {
+    const browser = fakeBrowser([[tab('T1', 'https://example.com/')]], {
+      'Extensions.triggerAction': 'Method not allowed'
+    })
+
+    const outcome = await triggerChromiumAction({
+      ...browser.options,
+      browserVersion: async () => '158.0.8104.0',
+      tabUrl: 'https://example.com/'
+    })
+
+    expect(outcome).toEqual({
+      ok: false,
+      reason:
+        'the browser refused Extensions.triggerAction (Method not allowed)'
+    })
   })
 
   it('adds no version advice to a refusal about the tab', async () => {

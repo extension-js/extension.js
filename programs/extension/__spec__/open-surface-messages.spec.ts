@@ -44,7 +44,7 @@ const click = {
         page?: {url: string; kind?: 'popup' | 'sidebar'}
         closedSidebarUrl?: string
       }
-    | {ok: false; reason: string}
+    | {ok: false; reason: string; browserTooOld?: boolean}
 }
 
 const triggerAction = async (options: Record<string, unknown>) => {
@@ -754,6 +754,33 @@ describe('open popup on Chromium sends a simulated toolbar click', () => {
 
     try {
       expect((await answer('action')).triggered).toBe(triggered)
+    } finally {
+      fs.rmSync(dist, {recursive: true, force: true})
+    }
+  })
+
+  it('points at Chrome when the browser is too old for the click', async () => {
+    const dist = session({
+      manifest_version: 3,
+      action: {default_popup: 'popup.html'}
+    })
+    bridge.result = activeTab
+    click.outcome = {
+      ok: false,
+      browserTooOld: true,
+      reason:
+        'the browser refused Extensions.triggerAction (Method not allowed). This session runs Chromium 146.0.7670.0, and the simulated toolbar click needs Chromium 149 or later over the debugging port'
+    } as typeof click.outcome
+
+    try {
+      expect(await run(['open', 'popup', '--output', 'json'])).toBe(1)
+      const envelope = JSON.parse(String(logSpy.mock.calls[0][0]))
+      expect(envelope.error.code).toBe('E_USER_GESTURE_REQUIRED')
+      expect(envelope.error.message).toContain('Chromium 146.0.7670.0')
+      expect(envelope.error.message).toContain('Chromium 149 or later')
+      expect(envelope.error.hint).toContain('--browser=chrome')
+      expect(envelope.error.hint).toContain('extension install chrome')
+      expect(click.calls[0]).toMatchObject({browser: 'chromium'})
     } finally {
       fs.rmSync(dist, {recursive: true, force: true})
     }
