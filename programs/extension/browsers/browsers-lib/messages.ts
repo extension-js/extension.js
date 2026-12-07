@@ -710,6 +710,18 @@ export function themesNotSupported(browser: Browser, leftOut: string[]) {
 // 149.0.7797.0 opened it to the debugging port this click goes through.
 export const TRIGGER_ACTION_PORT_MIN_VERSION = 149
 
+export function chromiumTooOldForToolbarClick(
+  browser: string,
+  versionLine: string,
+  binaryPath: string
+) {
+  return (
+    `${getLoggingPrefix('warn')} ${browserRowValue(browser, versionLine)} is older than Chromium ${TRIGGER_ACTION_PORT_MIN_VERSION}, so ${colors.blue('extension open popup')} and ${colors.blue('extension open action')} cannot send the simulated toolbar click in this session.\n` +
+    `${colors.gray('BINARY')} ${colors.underline(binaryPath)}\n` +
+    `Run with ${colors.blue('--browser=chrome')} for a current build (${colors.blue('extension install chrome')} fetches it), or update this browser.`
+  )
+}
+
 export function triggerActionRefused(browserAnswer: string) {
   return `the browser refused Extensions.triggerAction (${browserAnswer})`
 }
