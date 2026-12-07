@@ -276,6 +276,8 @@ function hostsNoDevRuntime(extensionOutputPath: string): boolean {
   }
 }
 
+const saidTooOldForToolbarClick = new Set<string>()
+
 export class ChromiumLaunchPlugin {
   private didLaunch = false
   private didReportReady = false
@@ -1076,6 +1078,29 @@ export class ChromiumLaunchPlugin {
     const resolvedBrowserVersion = /(\d+(?:\.\d+){0,3})/.exec(
       browserVersionLine || ''
     )?.[1]
+
+    // The pick stays the person's browser. Said once per binary, so a relaunch
+    // after a restart does not repeat it.
+    if (
+      !saidTooOldForToolbarClick.has(browserBinaryLocation) &&
+      utils.chromiumBuildBelow(
+        {
+          browser: String(browser),
+          versionLine: browserVersionLine,
+          binaryPath: browserBinaryLocation
+        },
+        messages.TRIGGER_ACTION_PORT_MIN_VERSION
+      )
+    ) {
+      saidTooOldForToolbarClick.add(browserBinaryLocation)
+      humanWarn(
+        messages.chromiumTooOldForToolbarClick(
+          String(browser),
+          String(browserVersionLine),
+          browserBinaryLocation
+        )
+      )
+    }
 
     // Manifest shapes modern Chromium refuses outright surface only as a native
     // modal (or nothing) and wedge the session; say why up front, before the spawn.

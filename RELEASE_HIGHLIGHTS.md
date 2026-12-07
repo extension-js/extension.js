@@ -51,5 +51,6 @@
 - `--zip-source` leaves out the `.extension-js-docs/` folder that `extension docs` saves, so a store reviewer no longer gets the saved docs. `AGENTS.md` still ships.
 - The simulated toolbar click of `extension open popup` and `extension open action` needs Chromium 149 or later, not 146 as the 4.4.4 notes said. On an older browser the refusal now names 149 and asks you to update, and `open action` on a button that opens a side panel reports that refusal instead of "no popup and no action.onClicked listener".
 - A Deno project made on the day of an Extension.js release now installs it, since Deno lets the Extension.js packages skip its 24-hour wait for new npm versions and keeps it for every other dependency.
+- A session whose Chromium, Chrome or Edge build is older than 149 now says once at launch which binary and version it picked, and that `extension open popup` and `extension open action` need 149 for the simulated toolbar click, with `--browser=chrome` as the way to a current build.
 
 ## Upgrade notes

@@ -502,3 +502,26 @@ export function cleanupOldTempProfiles(
     // Ignore
   }
 }
+
+// Chrome, Chromium and Edge number their builds after Chromium. A fork's own
+// number (Opera 136, Brave 1.x) says nothing about its Chromium, even pinned.
+const CHROMIUM_NUMBERED_TARGETS = new Set(['chromium', 'chrome', 'edge'])
+const FORK_BINARY = /(?:^|[\\/])[^\\/]*(opera|yandex|brave|vivaldi)[^\\/]*$/i
+const NAMED_LINE =
+  /^(?:chromium|google chrome(?: for testing)?|chrome for testing|microsoft edge)\b[^\d]*(\d+(?:\.\d+){0,3})/i
+const BARE_LINE = /^(\d+(?:\.\d+){0,3})$/
+
+export function chromiumBuildBelow(
+  session: {browser: string; versionLine?: string; binaryPath?: string},
+  minimumMajor: number
+): string | undefined {
+  if (!CHROMIUM_NUMBERED_TARGETS.has(session.browser)) return undefined
+  if (FORK_BINARY.test(String(session.binaryPath || ''))) return undefined
+
+  const line = String(session.versionLine || '').trim()
+  const version = (NAMED_LINE.exec(line) || BARE_LINE.exec(line))?.[1]
+
+  if (!version) return undefined
+
+  return Number(version.split('.')[0]) < minimumMajor ? version : undefined
+}
