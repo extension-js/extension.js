@@ -569,153 +569,6 @@ jobs:
             });
             core.setOutput('url', release.data.html_url);
 
-      # An announcement channel may not stop a release. This step used to exit 1
-      # on an empty CHANGELOG_WEBHOOK_URL, and it runs long before the publish
-      # steps, so a deleted or rotated Discord webhook would have killed the run
-      # AFTER the tag and the GitHub Release existed and BEFORE anything reached
-      # npm, leaving a version that looks shipped and is not. It also read as a
-      # release bug rather than a Discord bug. Ruled 2026-07-30: degrade to a
-      # warning that is visible in the run summary, never a failure, and let the
-      # notify step below skip itself rather than explode.
-      - name: Check Discord webhook secret for stable release
-        id: discord_secret
-        if: ${{ inputs.channel == 'stable' && steps.validate.outputs.resume != 'true' }}
-        env:
-          WEBHOOK_URL: ${{ secrets.CHANGELOG_WEBHOOK_URL }}
-        run: |
-          if [ -z "$WEBHOOK_URL" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Discord announcement skipped::CHANGELOG_WEBHOOK_URL is empty, so this stable release ships without a Discord announcement. The release itself is unaffected."
-            echo "- Discord announcement SKIPPED, CHANGELOG_WEBHOOK_URL is empty" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Notify Discord for stable release
-        if: ${{ inputs.channel == 'stable' && steps.discord_secret.outputs.configured == 'true' && steps.validate.outputs.resume != 'true' }}
-        env:
-          WEBHOOK_URL: ${{ secrets.CHANGELOG_WEBHOOK_URL }}
-          RELEASE_TITLE: ${{ steps.validate.outputs.version }}
-          RELEASE_URL: ${{ steps.create_release.outputs.url }}
-          RELEASE_BODY: ${{ steps.changelog.outputs.discord }}
-          AVATAR_URL: "https://media.extension.land/track/extension-js.png"
-        run: |
-          python - <<'PY'
-          import datetime
-          import json
-          import os
-          import urllib.error
-          import urllib.request
-
-          body = os.environ.get("RELEASE_BODY", "").strip() or "No release notes provided."
-          if len(body) > 4000:
-            body = body[:3997].rstrip() + "..."
-
-          payload = {
-            "content": "||@everyone||",
-            "username": "Extension.js",
-            "avatar_url": os.environ.get("AVATAR_URL"),
-            "embeds": [{
-              "title": os.environ.get("RELEASE_TITLE"),
-              "url": os.environ.get("RELEASE_URL"),
-              "description": body,
-              "color": 2105893,
-              "footer": {"text": "Changelog"},
-              "timestamp": datetime.datetime.now(datetime.UTC).isoformat()
-            }]
-          }
-
-          data = json.dumps(payload).encode("utf-8")
-          req = urllib.request.Request(
-            os.environ["WEBHOOK_URL"].strip(),
-            data=data,
-            headers={
-              "Content-Type": "application/json",
-              "User-Agent": "Extension.js Release Notifier"
-            }
-          )
-
-          try:
-            with urllib.request.urlopen(req) as resp:
-              resp.read()
-          except urllib.error.HTTPError as err:
-            detail = err.read().decode("utf-8", errors="ignore")
-            print(f"Discord webhook error {err.code}: {detail}")
-            raise
-          PY
-
-      # Posts the release tweet via the X API v2 (OAuth 1.0a user context, signed
-      # with the standard library). Dormant until the four X_* secrets are set;
-      # if any is missing the step no-ops so releases never block on it.
-      - name: Announce on X (Twitter)
-        if: ${{ inputs.channel == 'stable' && steps.validate.outputs.resume != 'true' }}
-        env:
-          TWEET: ${{ steps.changelog.outputs.tweet }}
-          X_API_KEY: ${{ secrets.X_API_KEY }}
-          X_API_SECRET: ${{ secrets.X_API_SECRET }}
-          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
-          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
-        run: |
-          python - <<'PY'
-          import base64
-          import hashlib
-          import hmac
-          import json
-          import os
-          import secrets
-          import time
-          import urllib.parse
-          import urllib.request
-
-          required = ["X_API_KEY", "X_API_SECRET", "X_ACCESS_TOKEN", "X_ACCESS_SECRET"]
-          if any(not os.environ.get(name) for name in required):
-            print("X_* secrets not configured; skipping tweet.")
-            raise SystemExit(0)
-
-          text = (os.environ.get("TWEET") or "").strip()
-          if not text:
-            print("Empty tweet body; skipping.")
-            raise SystemExit(0)
-
-          url = "https://api.twitter.com/2/tweets"
-          # RFC 3986 percent-encoding (urllib quotes the unreserved set we want).
-          def q(value):
-            return urllib.parse.quote(str(value), safe="-._~")
-
-          oauth = {
-            "oauth_consumer_key": os.environ["X_API_KEY"],
-            "oauth_token": os.environ["X_ACCESS_TOKEN"],
-            "oauth_signature_method": "HMAC-SHA1",
-            "oauth_timestamp": str(int(time.time())),
-            "oauth_nonce": secrets.token_hex(16),
-            "oauth_version": "1.0",
-          }
-          # JSON bodies are excluded from the OAuth signature base string.
-          base_params = "&".join(
-            f"{q(k)}={q(v)}" for k, v in sorted(oauth.items())
-          )
-          base = "&".join(["POST", q(url), q(base_params)])
-          signing_key = f'{q(os.environ["X_API_SECRET"])}&{q(os.environ["X_ACCESS_SECRET"])}'
-          oauth["oauth_signature"] = base64.b64encode(
-            hmac.new(signing_key.encode(), base.encode(), hashlib.sha1).digest()
-          ).decode()
-
-          header = "OAuth " + ", ".join(
-            f'{q(k)}="{q(v)}"' for k, v in sorted(oauth.items())
-          )
-          req = urllib.request.Request(
-            url,
-            data=json.dumps({"text": text}).encode("utf-8"),
-            headers={
-              "Authorization": header,
-              "Content-Type": "application/json",
-              "User-Agent": "Extension.js Release Notifier",
-            },
-          )
-          with urllib.request.urlopen(req) as resp:
-            print(f"Tweet posted: {resp.status}")
-          PY
-
       - name: Update changelog for stable release
         if: ${{ inputs.channel == 'stable' && steps.validate.outputs.resume != 'true' }}
         id: changelog_commit
@@ -885,6 +738,151 @@ jobs:
         env:
           VERSION: ${{ steps.validate.outputs.version }}
         run: node scripts/verify-published-artifact.mjs --package extension --version "$VERSION"
+
+      # The announcements wait until every tarball downloads and the published
+      # one passed its checks, so nobody is sent to a version that cannot install.
+      # The run that publishes extension announces it, a resumed one included.
+      # An announcement channel may not stop a release: an empty
+      # CHANGELOG_WEBHOOK_URL is a warning in the run summary, and the notify
+      # step below skips itself.
+      - name: Check Discord webhook secret for stable release
+        id: discord_secret
+        if: ${{ inputs.channel == 'stable' && steps.check_cli.outputs.exists == 'false' }}
+        env:
+          WEBHOOK_URL: ${{ secrets.CHANGELOG_WEBHOOK_URL }}
+        run: |
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Discord announcement skipped::CHANGELOG_WEBHOOK_URL is empty, so this stable release ships without a Discord announcement. The release itself is unaffected."
+            echo "- Discord announcement SKIPPED, CHANGELOG_WEBHOOK_URL is empty" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Notify Discord for stable release
+        if: ${{ inputs.channel == 'stable' && steps.discord_secret.outputs.configured == 'true' && steps.check_cli.outputs.exists == 'false' }}
+        env:
+          WEBHOOK_URL: ${{ secrets.CHANGELOG_WEBHOOK_URL }}
+          RELEASE_TITLE: ${{ steps.validate.outputs.version }}
+          RELEASE_URL: ${{ steps.create_release.outputs.url || format('https://github.com/{0}/releases/tag/v{1}', github.repository, steps.validate.outputs.version) }}
+          RELEASE_BODY: ${{ steps.changelog.outputs.discord }}
+          AVATAR_URL: "https://media.extension.land/track/extension-js.png"
+        run: |
+          python - <<'PY'
+          import datetime
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          body = os.environ.get("RELEASE_BODY", "").strip() or "No release notes provided."
+          if len(body) > 4000:
+            body = body[:3997].rstrip() + "..."
+
+          payload = {
+            "content": "||@everyone||",
+            "username": "Extension.js",
+            "avatar_url": os.environ.get("AVATAR_URL"),
+            "embeds": [{
+              "title": os.environ.get("RELEASE_TITLE"),
+              "url": os.environ.get("RELEASE_URL"),
+              "description": body,
+              "color": 2105893,
+              "footer": {"text": "Changelog"},
+              "timestamp": datetime.datetime.now(datetime.UTC).isoformat()
+            }]
+          }
+
+          data = json.dumps(payload).encode("utf-8")
+          req = urllib.request.Request(
+            os.environ["WEBHOOK_URL"].strip(),
+            data=data,
+            headers={
+              "Content-Type": "application/json",
+              "User-Agent": "Extension.js Release Notifier"
+            }
+          )
+
+          try:
+            with urllib.request.urlopen(req) as resp:
+              resp.read()
+          except urllib.error.HTTPError as err:
+            detail = err.read().decode("utf-8", errors="ignore")
+            print(f"Discord webhook error {err.code}: {detail}")
+            raise
+          PY
+
+      # Posts the release tweet via the X API v2 (OAuth 1.0a user context, signed
+      # with the standard library). Dormant until the four X_* secrets are set;
+      # if any is missing the step no-ops so releases never block on it.
+      - name: Announce on X (Twitter)
+        if: ${{ inputs.channel == 'stable' && steps.check_cli.outputs.exists == 'false' }}
+        env:
+          TWEET: ${{ steps.changelog.outputs.tweet }}
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+        run: |
+          python - <<'PY'
+          import base64
+          import hashlib
+          import hmac
+          import json
+          import os
+          import secrets
+          import time
+          import urllib.parse
+          import urllib.request
+
+          required = ["X_API_KEY", "X_API_SECRET", "X_ACCESS_TOKEN", "X_ACCESS_SECRET"]
+          if any(not os.environ.get(name) for name in required):
+            print("X_* secrets not configured; skipping tweet.")
+            raise SystemExit(0)
+
+          text = (os.environ.get("TWEET") or "").strip()
+          if not text:
+            print("Empty tweet body; skipping.")
+            raise SystemExit(0)
+
+          url = "https://api.twitter.com/2/tweets"
+          # RFC 3986 percent-encoding (urllib quotes the unreserved set we want).
+          def q(value):
+            return urllib.parse.quote(str(value), safe="-._~")
+
+          oauth = {
+            "oauth_consumer_key": os.environ["X_API_KEY"],
+            "oauth_token": os.environ["X_ACCESS_TOKEN"],
+            "oauth_signature_method": "HMAC-SHA1",
+            "oauth_timestamp": str(int(time.time())),
+            "oauth_nonce": secrets.token_hex(16),
+            "oauth_version": "1.0",
+          }
+          # JSON bodies are excluded from the OAuth signature base string.
+          base_params = "&".join(
+            f"{q(k)}={q(v)}" for k, v in sorted(oauth.items())
+          )
+          base = "&".join(["POST", q(url), q(base_params)])
+          signing_key = f'{q(os.environ["X_API_SECRET"])}&{q(os.environ["X_ACCESS_SECRET"])}'
+          oauth["oauth_signature"] = base64.b64encode(
+            hmac.new(signing_key.encode(), base.encode(), hashlib.sha1).digest()
+          ).decode()
+
+          header = "OAuth " + ", ".join(
+            f'{q(k)}="{q(v)}"' for k, v in sorted(oauth.items())
+          )
+          req = urllib.request.Request(
+            url,
+            data=json.dumps({"text": text}).encode("utf-8"),
+            headers={
+              "Authorization": header,
+              "Content-Type": "application/json",
+              "User-Agent": "Extension.js Release Notifier",
+            },
+          )
+          with urllib.request.urlopen(req) as resp:
+            print(f"Tweet posted: {resp.status}")
+          PY
 
       - name: Create GitHub Deployment (in_progress)
         if: ${{ inputs.channel != 'canary' }}
