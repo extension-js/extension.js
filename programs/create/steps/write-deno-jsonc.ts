@@ -43,6 +43,31 @@ function renderJsoncEntries(entries: Record<string, string>): string {
     .join('\n')
 }
 
+// Deno refuses npm versions younger than 24 hours, and a project made on
+// release day asks for the release that just shipped. Only these skip it.
+const EXTENSION_PACKAGES = [
+  'npm:extension',
+  'npm:extension-create',
+  'npm:extension-develop',
+  'npm:extension-install'
+]
+
+// Keeps the template's own age and exclusions, adding the Extension.js ones.
+function withExtensionAgeExclusion(current: unknown) {
+  const setting =
+    current && typeof current === 'object' && !Array.isArray(current)
+      ? (current as {age?: unknown; exclude?: unknown})
+      : current === undefined
+        ? {}
+        : {age: current}
+  const exclude = Array.isArray(setting.exclude) ? setting.exclude : []
+
+  return {
+    ...setting,
+    exclude: [...new Set([...exclude, ...EXTENSION_PACKAGES])]
+  }
+}
+
 // In primary mode deno.jsonc IS the project manifest (npm: specifiers in
 // imports, nodeModulesDir auto); in companion mode package.json stays.
 function renderDenoJsonc(
@@ -70,6 +95,15 @@ function renderDenoJsonc(
     `  // Materialize npm dependencies in a real node_modules directory;\n` +
     `  // the bundler resolves project dependencies from it at dev/build time.\n` +
     `  "nodeModulesDir": "auto",\n` +
+    `\n` +
+    `  // Deno installs no npm version younger than 24 hours. Extension.js\n` +
+    `  // packages skip that wait so a project made on release day installs,\n` +
+    `  // and every other dependency keeps it.\n` +
+    `  "minimumDependencyAge": {\n` +
+    `    "exclude": [\n` +
+    `${EXTENSION_PACKAGES.map((name) => `      ${JSON.stringify(name)}`).join(',\n')}\n` +
+    `    ]\n` +
+    `  },\n` +
     `\n` +
     `  // \`deno task <name>\` also finds binaries in node_modules/.bin,\n` +
     `  // so these run the locally installed Extension.js CLI.\n` +
@@ -220,6 +254,10 @@ export async function writeDenoJsonc(
       // nodeModulesDir to "none"/"manual"/false would ship a config whose
       // tasks cannot resolve their tooling.
       config.nodeModulesDir = 'auto'
+      config.minimumDependencyAge = withExtensionAgeExclusion(
+        config.minimumDependencyAge
+      )
+
       // Scaffold defaults first, template tasks on top, same order as
       // overridePackageJson scripts. A template that only adds fmt keeps
       // dev/build/…; a template that already defines dev keeps its version.

@@ -34,7 +34,8 @@ export const INERT_SCRIPTS = [
   'scripts/run-optional-deps-smoke.mjs',
   'scripts/verify-npm-publish.sh',
   'scripts/verify-npm-publishes.sh',
-  'scripts/verify-published-artifact.mjs'
+  'scripts/verify-published-artifact.mjs',
+  'scripts/wait-npm-tarballs.sh'
 ]
 
 // True for a file whose change no test suite can see: the paths a push to
