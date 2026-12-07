@@ -295,9 +295,15 @@ const OS_FILES = new Set(['.ds_store', 'thumbs.db', 'desktop.ini'])
 // Folders a tool keeps for one machine, never packed.
 const MACHINE_LOCAL_DIRS = new Set(['.vercel'])
 
-// Agent and editor config is not what a reviewer builds from, and a .mcp.json
-// or *.local.json can name local paths or tokens. An include brings it back.
-const LOCAL_TOOL_DIRS = new Set(['.claude', '.cursor', '.vscode', '.idea'])
+// Agent and editor config (a .mcp.json can name tokens) and the docs that
+// `extension docs` saves are not source. An include brings them back.
+const LOCAL_TOOL_DIRS = new Set([
+  '.claude',
+  '.cursor',
+  '.vscode',
+  '.idea',
+  '.extension-js-docs'
+])
 const LOCAL_TOOL_FILES = new Set(['.mcp.json'])
 
 export function isLocalToolConfig(file: string): boolean {

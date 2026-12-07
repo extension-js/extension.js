@@ -238,6 +238,42 @@ describe('the built-in theme beside a theme the project loads', () => {
     }
   })
 
+  it.each([
+    'opera',
+    'yandex'
+  ])('ends a theme project on %s before the launch, in one line', async (browser) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const user = folder(`dist/${browser}`, THEME_MANIFEST)
+    const fake = await fakeChromium()
+
+    try {
+      const run = new ChromiumLaunchPlugin(
+        {
+          browser: browser as 'opera',
+          extension: [DEVTOOLS, user],
+          chromiumBinary: fake.project.plantBinary(),
+          dryRun: true,
+          profile: join(root, 'profile')
+        },
+        createChromiumContext(),
+        fake.deps
+      ).runOnce(fake.project.compilation())
+
+      await expect(run).rejects.toMatchObject({
+        code: 'E_EXTENSION_LOAD_REFUSED',
+        message: expect.stringContaining('does not load themes'),
+        hint: expect.stringContaining('--browser=chrome')
+      })
+
+      expect(log.mock.calls.flat().map(String).join('\n')).not.toContain(
+        '--load-extension'
+      )
+    } finally {
+      await fake.close()
+    }
+  })
+
   it('names the theme a launch leaves out, once', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})

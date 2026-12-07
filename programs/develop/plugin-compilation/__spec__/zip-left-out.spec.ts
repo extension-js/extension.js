@@ -218,13 +218,15 @@ describe('what the source zip leaves out beside the build output', () => {
     write(path.join(root, '.vscode', 'settings.json'), '{}')
     write(path.join(root, '.idea', 'workspace.xml'), '<x/>')
     write(path.join(root, 'config', 'secrets.local.json'), '{}')
+    write(path.join(root, '.extension-js-docs', 'docs', 'index.md'), '# Docs')
+    write(path.join(root, 'AGENTS.md'), 'SHIPPED')
     write(path.join(root, 'src', 'claude', 'client.ts'), 'SHIPPED')
     write(path.join(root, 'src', 'mcp.json'), 'SHIPPED')
 
     const {warnings, names} = await sourceZip()
 
     expect(names).toEqual(
-      [...SOURCE, 'src/claude/client.ts', 'src/mcp.json'].sort()
+      [...SOURCE, 'AGENTS.md', 'src/claude/client.ts', 'src/mcp.json'].sort()
     )
 
     expect(warnings).toEqual([])
@@ -387,6 +389,7 @@ describe('the source zip rules, read as paths', () => {
       '.Cursor/rules/style.mdc',
       'packages/site/.vscode/settings.json',
       '.idea/workspace.xml',
+      '.extension-js-docs/docs/index.md',
       'config/secrets.local.json'
     ]
 

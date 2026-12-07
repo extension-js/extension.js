@@ -216,6 +216,42 @@ describe('triggerChromiumAction', () => {
     expect(browser.closed()).toBe(1)
   })
 
+  it.each([
+    'Method not allowed',
+    "'Extensions.triggerAction' wasn't found"
+  ])('names the first version that takes the click over the port for %s', async (answer) => {
+    const browser = fakeBrowser([[tab('T1', 'https://example.com/')]], {
+      'Extensions.triggerAction': answer
+    })
+
+    const outcome = await triggerChromiumAction({
+      ...browser.options,
+      tabUrl: 'https://example.com/'
+    })
+
+    expect(outcome.ok === false && outcome.reason).toContain(
+      `(${answer}). Chromium 149 and later take this click over the debugging port, so update the browser to Chromium 149 or later`
+    )
+  })
+
+  it('adds no version advice to a refusal about the tab', async () => {
+    const browser = fakeBrowser([[tab('T1', 'https://example.com/')]], {
+      'Extensions.triggerAction':
+        'Action can only be triggered on a tab target.'
+    })
+
+    const outcome = await triggerChromiumAction({
+      ...browser.options,
+      tabUrl: 'https://example.com/'
+    })
+
+    expect(outcome).toEqual({
+      ok: false,
+      reason:
+        'the browser refused Extensions.triggerAction (Action can only be triggered on a tab target.)'
+    })
+  })
+
   it('says so when no tab shows the active url', async () => {
     const browser = fakeBrowser([[tab('T1', 'https://other.test/')]])
 

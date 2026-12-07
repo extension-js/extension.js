@@ -706,6 +706,39 @@ export function themesNotSupported(browser: Browser, leftOut: string[]) {
     .join(', ')}.`
 }
 
+// Chromium 146 added Extensions.triggerAction for the debugging pipe only, and
+// 149.0.7797.0 opened it to the debugging port this click goes through.
+export const TRIGGER_ACTION_PORT_MIN_VERSION = 149
+
+export function triggerActionRefused(browserAnswer: string) {
+  const refused = `the browser refused Extensions.triggerAction (${browserAnswer})`
+
+  if (!/method not allowed|wasn't found/i.test(browserAnswer)) {
+    return refused
+  }
+
+  return `${refused}. Chromium ${TRIGGER_ACTION_PORT_MIN_VERSION} and later take this click over the debugging port, so update the browser to Chromium ${TRIGGER_ACTION_PORT_MIN_VERSION} or later`
+}
+
+export function themeRefusedReason(browser: string) {
+  return `${browserDisplayName(browser)} does not load themes`
+}
+
+export function themeProjectNotSupported(
+  browser: string,
+  extensionPath: string
+) {
+  return (
+    `${getLoggingPrefix('error')} ${colors.red(`${browserDisplayName(browser)} does not load themes, so this project was not handed to it.`)}\n` +
+    `${colors.gray('PATH')} ${colors.underline(extensionPath)}\n` +
+    `Run it with ${colors.blue('--browser=chrome')}, ${colors.blue('--browser=edge')} or ${colors.blue('--browser=firefox')}.`
+  )
+}
+
+export function themeProjectNotSupportedHint() {
+  return 'Run it with --browser=chrome, --browser=edge or --browser=firefox.'
+}
+
 export function themesLeftOut(
   browser: Browser,
   kept: string,

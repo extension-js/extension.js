@@ -79,6 +79,7 @@ import {
   stampReadyProfileLocked
 } from '../../browsers-lib/ready-stamp'
 import {
+  isThemeFolder,
   keepOneTheme,
   pickSharedBrowserRuntimeOptions,
   toExtensionLoadList,
@@ -1023,6 +1024,37 @@ export class ChromiumLaunchPlugin {
       String(browser),
       browserBinaryLocation
     )
+
+    // Opera answers a theme on the command line with a dialog, so a theme
+    // project ends here, before any browser starts.
+    const project = supported.extensions[supported.extensions.length - 1]
+
+    if (supported.refusedBy && project && isThemeFolder(project)) {
+      const reason = messages.themeRefusedReason(supported.refusedBy)
+
+      stampReadyExtensionLoadRefused(
+        getExtensionOutputPath(compilation, undefined),
+        reason,
+        this.launchRunId
+      )
+
+      const refusal = Object.assign(
+        codedError(
+          CODES.E_EXTENSION_LOAD_REFUSED,
+          messages.themeProjectNotSupported(supported.refusedBy, project)
+        ),
+        {hint: messages.themeProjectNotSupportedHint()}
+      )
+
+      // Dev would frame it as a browser that couldn't start, and none started.
+      if (compilation.options.mode === 'development') {
+        humanError(refusal.message)
+        Object.assign(refusal, {printed: true})
+      }
+
+      throw refusal
+    }
+
     const themes = keepOneTheme(supported.extensions)
     const extensionsToLoad = themes.extensions
 
