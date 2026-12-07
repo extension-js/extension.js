@@ -9,6 +9,7 @@ export const CI_WORKFLOW = '.github/workflows/ci.yml'
 // Scripts that no suite, package or gated CI job reads. A spec holds this list
 // to that rule, and a script that is not on it runs every suite.
 export const INERT_SCRIPTS = [
+  'scripts/announcement-status.sh',
   'scripts/bump-release-gates.mjs',
   'scripts/check-bundled-template-drift.sh',
   'scripts/check-ci-results.sh',
