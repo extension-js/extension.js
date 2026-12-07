@@ -723,13 +723,18 @@ export function chromiumTooOldForToolbarClick(
 }
 
 export function triggerActionRefused(browserAnswer: string) {
-  const refused = `the browser refused Extensions.triggerAction (${browserAnswer})`
+  return `the browser refused Extensions.triggerAction (${browserAnswer})`
+}
 
-  if (!/method not allowed|wasn't found/i.test(browserAnswer)) {
-    return refused
-  }
+export function triggerActionNeedsNewerChromium(
+  browserAnswer: string,
+  found?: {browser: string; version: string}
+) {
+  const runs = found
+    ? `This session runs ${browserRowValue(found.browser, found.version)}, and the`
+    : 'The'
 
-  return `${refused}. Chromium ${TRIGGER_ACTION_PORT_MIN_VERSION} and later take this click over the debugging port, so update the browser to Chromium ${TRIGGER_ACTION_PORT_MIN_VERSION} or later`
+  return `${triggerActionRefused(browserAnswer)}. ${runs} simulated toolbar click needs Chromium ${TRIGGER_ACTION_PORT_MIN_VERSION} or later over the debugging port`
 }
 
 export function themeRefusedReason(browser: string) {

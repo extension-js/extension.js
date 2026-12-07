@@ -29,7 +29,7 @@ export type TriggerActionOutcome =
       // The side panel page a second click closed.
       closedSidebarUrl?: string
     }
-  | {ok: false; reason: string}
+  | {ok: false; reason: string; browserTooOld?: boolean}
 
 export interface TriggerChromiumActionOptions {
   cdpPort: number
@@ -39,6 +39,12 @@ export interface TriggerChromiumActionOptions {
   timeoutMs: number
   popupWaitMs?: number
   browserSocketUrl?: (cdpPort: number, timeoutMs: number) => Promise<string>
+  // The session's browser name, so a version is said as "Chromium 146.0.7670.0".
+  browser?: string
+  browserVersion?: (
+    cdpPort: number,
+    timeoutMs: number
+  ) => Promise<string | undefined>
   connect?: (webSocketUrl: string, timeoutMs: number) => Promise<CdpSession>
 }
 
@@ -57,6 +63,53 @@ async function readBrowserSocketUrl(
   }
 
   return url
+}
+
+// "HeadlessChrome/146.0.7670.0" names the build whatever the product is.
+async function readBrowserVersion(
+  cdpPort: number,
+  timeoutMs: number
+): Promise<string | undefined> {
+  const response = await fetch(`http://127.0.0.1:${cdpPort}/json/version`, {
+    signal: AbortSignal.timeout(timeoutMs)
+  })
+  const version = (await response.json()) as {Browser?: unknown}
+
+  return /\/(\d+(?:\.\d+){1,3})/.exec(String(version?.Browser ?? ''))?.[1]
+}
+
+// The answers a browser too old for the click gives over the port.
+const TOO_OLD_ANSWER = /method not allowed|wasn't found/i
+
+async function refusedClick(
+  options: TriggerChromiumActionOptions,
+  answer: string
+): Promise<TriggerActionOutcome> {
+  if (!TOO_OLD_ANSWER.test(answer)) {
+    return {ok: false, reason: messages.triggerActionRefused(answer)}
+  }
+
+  const version = await (options.browserVersion || readBrowserVersion)(
+    options.cdpPort,
+    Math.min(options.timeoutMs, PAGE_KIND_TIMEOUT_MS)
+  ).catch(() => undefined)
+
+  // A browser new enough for the click refused it for another reason.
+  if (
+    version &&
+    Number(version.split('.')[0]) >= messages.TRIGGER_ACTION_PORT_MIN_VERSION
+  ) {
+    return {ok: false, reason: messages.triggerActionRefused(answer)}
+  }
+
+  return {
+    ok: false,
+    browserTooOld: true,
+    reason: messages.triggerActionNeedsNewerChromium(
+      answer,
+      version ? {browser: options.browser || 'chromium', version} : undefined
+    )
+  }
 }
 
 async function listTargets(session: CdpSession): Promise<TargetInfo[]> {
@@ -228,10 +281,7 @@ export async function triggerChromiumAction(
         targetId: tab.targetId
       })
     } catch (error) {
-      return {
-        ok: false,
-        reason: messages.triggerActionRefused(errorText(error))
-      }
+      return await refusedClick(options, errorText(error))
     }
 
     // The click answers before the popup document exists, so the new
