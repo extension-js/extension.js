@@ -47,4 +47,6 @@
 
 ## Also
 
+- A Deno project made on the day of an Extension.js release now installs it, since Deno lets the Extension.js packages skip its 24-hour wait for new npm versions and keeps it for every other dependency.
+
 ## Upgrade notes

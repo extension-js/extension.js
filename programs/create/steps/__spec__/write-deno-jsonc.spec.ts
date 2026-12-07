@@ -29,7 +29,15 @@ interface DenoConfig {
   nodeModulesDir?: string
   tasks: Record<string, string>
   imports: Record<string, string>
+  minimumDependencyAge?: {age?: unknown; exclude?: string[]}
 }
+
+const EXTENSION_PACKAGES = [
+  'npm:extension',
+  'npm:extension-create',
+  'npm:extension-develop',
+  'npm:extension-install'
+]
 
 function parseJsonc(contents: string): DenoConfig {
   const withoutComments = contents
@@ -94,6 +102,65 @@ describe('writeDenoJsonc', () => {
       'build:chrome': 'extension build --browser chrome',
       'build:firefox': 'extension build --browser firefox',
       'build:edge': 'extension build --browser edge'
+    })
+  })
+
+  // Deno refuses npm versions younger than 24 hours, so on release day a new
+  // project could not install the `^<new version>` it asks for.
+  it('lets the Extension.js packages skip the age check and nothing else', async () => {
+    for (const primary of [false, true]) {
+      await fsp.rm(path.join(projectPath, 'deno.jsonc'), {force: true})
+      await withDenoGlobal(async () => {
+        await writeDenoJsonc(projectPath, {primary}, noopLogger)
+      })
+
+      const config = parseJsonc(
+        await fsp.readFile(path.join(projectPath, 'deno.jsonc'), 'utf8')
+      )
+      expect(config.minimumDependencyAge).toEqual({exclude: EXTENSION_PACKAGES})
+    }
+  })
+
+  it('primary mode adds the exclusion to the age the template sets', async () => {
+    await fsp.writeFile(
+      path.join(projectPath, 'deno.json'),
+      `${JSON.stringify({minimumDependencyAge: 'P3D'})}\n`
+    )
+
+    await withDenoGlobal(async () => {
+      await writeDenoJsonc(projectPath, {primary: true}, noopLogger)
+    })
+
+    const config = parseJsonc(
+      await fsp.readFile(path.join(projectPath, 'deno.json'), 'utf8')
+    )
+    expect(config.minimumDependencyAge).toEqual({
+      age: 'P3D',
+      exclude: EXTENSION_PACKAGES
+    })
+  })
+
+  it('primary mode keeps the exclusions the template lists', async () => {
+    await fsp.writeFile(
+      path.join(projectPath, 'deno.json'),
+      `${JSON.stringify({
+        minimumDependencyAge: {
+          age: 120,
+          exclude: ['npm:preact', 'npm:extension']
+        }
+      })}\n`
+    )
+
+    await withDenoGlobal(async () => {
+      await writeDenoJsonc(projectPath, {primary: true}, noopLogger)
+    })
+
+    const config = parseJsonc(
+      await fsp.readFile(path.join(projectPath, 'deno.json'), 'utf8')
+    )
+    expect(config.minimumDependencyAge).toEqual({
+      age: 120,
+      exclude: ['npm:preact', ...EXTENSION_PACKAGES]
     })
   })
 
