@@ -216,17 +216,22 @@ test('the release is announced only after every tarball downloads', () => {
     [...order].sort((a, b) => a - b)
   )
 
-  // The run that publishes extension announces it, a resumed one included,
-  // and the Discord link falls back to the tag when this run made no release.
-  for (const name of [
-    'Check Discord webhook secret for stable release',
-    'Notify Discord for stable release',
-    'Announce on X (Twitter)'
+  // A channel posts while the release commit marks it owed, so a resumed run
+  // posts what an earlier run never reached, and the Discord link falls back
+  // to the tag when this run made no release.
+  for (const [name, channel] of [
+    ['Check Discord webhook secret for stable release', 'discord'],
+    ['Notify Discord for stable release', 'discord'],
+    ['Announce on X (Twitter)', 'x']
   ]) {
     const step = anyStep(release, name)
 
-    assert.match(step.if, /steps\.check_cli\.outputs\.exists == 'false'/)
-    assert.doesNotMatch(step.if, /resume/)
+    assert.ok(
+      step.if.includes(`steps.owed.outputs.${channel} == 'true'`),
+      step.if
+    )
+
+    assert.doesNotMatch(step.if, /resume|check_cli/)
   }
 
   assert.match(

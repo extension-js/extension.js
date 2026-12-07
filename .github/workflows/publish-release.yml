@@ -230,6 +230,8 @@ jobs:
       id-token: write
       # createDeployment and createDeploymentStatus for the channel environment
       deployments: write
+      # The owed and done record of each announcement on the release commit
+      statuses: write
     env:
       # Git hooks run tree code (lint-staged, biome, eslint from node_modules).
       # The release job must not run tree code beside a credential, so hooks are off.
@@ -569,6 +571,15 @@ jobs:
             });
             core.setOutput('url', release.data.html_url);
 
+      # The announcements post at the end of the job. Marking them owed on the
+      # tagged commit lets a resumed run post the ones this run never reached.
+      - name: Mark the announcements of this stable release as owed
+        if: ${{ inputs.channel == 'stable' && steps.validate.outputs.resume != 'true' }}
+        env:
+          VERSION: ${{ steps.validate.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/announcement-status.sh owe "$VERSION" discord x
+
       - name: Update changelog for stable release
         if: ${{ inputs.channel == 'stable' && steps.validate.outputs.resume != 'true' }}
         id: changelog_commit
@@ -741,17 +752,34 @@ jobs:
 
       # The announcements wait until every tarball downloads and the published
       # one passed its checks, so nobody is sent to a version that cannot install.
-      # The run that publishes extension announces it, a resumed one included.
+      # Each channel posts while the release commit marks it owed, so a resumed
+      # run posts what an earlier run never reached and never posts twice.
+      - name: Read which announcements are owed
+        id: owed
+        if: ${{ inputs.channel == 'stable' }}
+        env:
+          VERSION: ${{ steps.validate.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DISCORD=$(bash scripts/announcement-status.sh owed "$VERSION" discord)
+          X=$(bash scripts/announcement-status.sh owed "$VERSION" x)
+          echo "Discord owed: $DISCORD, X owed: $X"
+          echo "discord=$DISCORD" >> "$GITHUB_OUTPUT"
+          echo "x=$X" >> "$GITHUB_OUTPUT"
+
       # An announcement channel may not stop a release: an empty
       # CHANGELOG_WEBHOOK_URL is a warning in the run summary, and the notify
       # step below skips itself.
       - name: Check Discord webhook secret for stable release
         id: discord_secret
-        if: ${{ inputs.channel == 'stable' && steps.check_cli.outputs.exists == 'false' }}
+        if: ${{ inputs.channel == 'stable' && steps.owed.outputs.discord == 'true' }}
         env:
           WEBHOOK_URL: ${{ secrets.CHANGELOG_WEBHOOK_URL }}
+          VERSION: ${{ steps.validate.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$WEBHOOK_URL" ]; then
+            bash scripts/announcement-status.sh record "$VERSION" discord "Skipped, CHANGELOG_WEBHOOK_URL is empty"
             echo "configured=false" >> "$GITHUB_OUTPUT"
             echo "::warning title=Discord announcement skipped::CHANGELOG_WEBHOOK_URL is empty, so this stable release ships without a Discord announcement. The release itself is unaffected."
             echo "- Discord announcement SKIPPED, CHANGELOG_WEBHOOK_URL is empty" >> "$GITHUB_STEP_SUMMARY"
@@ -760,7 +788,8 @@ jobs:
           fi
 
       - name: Notify Discord for stable release
-        if: ${{ inputs.channel == 'stable' && steps.discord_secret.outputs.configured == 'true' && steps.check_cli.outputs.exists == 'false' }}
+        id: notify_discord
+        if: ${{ inputs.channel == 'stable' && steps.discord_secret.outputs.configured == 'true' && steps.owed.outputs.discord == 'true' }}
         env:
           WEBHOOK_URL: ${{ secrets.CHANGELOG_WEBHOOK_URL }}
           RELEASE_TITLE: ${{ steps.validate.outputs.version }}
@@ -812,11 +841,19 @@ jobs:
             raise
           PY
 
+      - name: Record the Discord announcement
+        if: ${{ steps.notify_discord.outcome == 'success' }}
+        env:
+          VERSION: ${{ steps.validate.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/announcement-status.sh record "$VERSION" discord "Posted"
+
       # Posts the release tweet via the X API v2 (OAuth 1.0a user context, signed
       # with the standard library). Dormant until the four X_* secrets are set;
       # if any is missing the step no-ops so releases never block on it.
       - name: Announce on X (Twitter)
-        if: ${{ inputs.channel == 'stable' && steps.check_cli.outputs.exists == 'false' }}
+        id: announce_x
+        if: ${{ inputs.channel == 'stable' && steps.owed.outputs.x == 'true' }}
         env:
           TWEET: ${{ steps.changelog.outputs.tweet }}
           X_API_KEY: ${{ secrets.X_API_KEY }}
@@ -835,14 +872,20 @@ jobs:
           import urllib.parse
           import urllib.request
 
+          def result(text):
+            with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"result={text}\n")
+
           required = ["X_API_KEY", "X_API_SECRET", "X_ACCESS_TOKEN", "X_ACCESS_SECRET"]
           if any(not os.environ.get(name) for name in required):
             print("X_* secrets not configured; skipping tweet.")
+            result("Skipped, the X_* secrets are not set")
             raise SystemExit(0)
 
           text = (os.environ.get("TWEET") or "").strip()
           if not text:
             print("Empty tweet body; skipping.")
+            result("Skipped, the tweet was empty")
             raise SystemExit(0)
 
           url = "https://api.twitter.com/2/tweets"
@@ -882,7 +925,16 @@ jobs:
           )
           with urllib.request.urlopen(req) as resp:
             print(f"Tweet posted: {resp.status}")
+          result("Posted")
           PY
+
+      - name: Record the X announcement
+        if: ${{ steps.announce_x.outcome == 'success' }}
+        env:
+          VERSION: ${{ steps.validate.outputs.version }}
+          RESULT: ${{ steps.announce_x.outputs.result }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/announcement-status.sh record "$VERSION" x "${RESULT:-Posted}"
 
       - name: Create GitHub Deployment (in_progress)
         if: ${{ inputs.channel != 'canary' }}
