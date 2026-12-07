@@ -194,3 +194,43 @@ test('the release waits for the tarballs before extension and before the job end
     assert.equal(job(release, name).needs, 'publish')
   }
 })
+
+test('the release is announced only after every tarball downloads', () => {
+  const names = job(release, 'publish').steps.map((entry) => entry.name)
+  const order = [
+    'Publish extension [OIDC+provenance]',
+    'Wait until every tarball downloads',
+    'Verify the published tarball carries the shipped invariants',
+    'Check Discord webhook secret for stable release',
+    'Notify Discord for stable release',
+    'Announce on X (Twitter)'
+  ].map((name) => names.indexOf(name))
+
+  assert.ok(
+    order.every((at) => at !== -1),
+    names.join('\n')
+  )
+
+  assert.deepEqual(
+    order,
+    [...order].sort((a, b) => a - b)
+  )
+
+  // The run that publishes extension announces it, a resumed one included,
+  // and the Discord link falls back to the tag when this run made no release.
+  for (const name of [
+    'Check Discord webhook secret for stable release',
+    'Notify Discord for stable release',
+    'Announce on X (Twitter)'
+  ]) {
+    const step = anyStep(release, name)
+
+    assert.match(step.if, /steps\.check_cli\.outputs\.exists == 'false'/)
+    assert.doesNotMatch(step.if, /resume/)
+  }
+
+  assert.match(
+    anyStep(release, 'Notify Discord for stable release').env.RELEASE_URL,
+    /steps\.create_release\.outputs\.url \|\| format\('https:\/\/github\.com\/\{0\}\/releases\/tag\/v\{1\}'/
+  )
+})
