@@ -310,6 +310,7 @@ test('a stable publishes only after both gates, and both read the same canary', 
   const publish = job(release, 'publish')
 
   assert.deepEqual(publish.needs, [
+    'inputs',
     'corpus-target',
     'corpus-gate',
     'templates-gate',

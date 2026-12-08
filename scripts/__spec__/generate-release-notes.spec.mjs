@@ -10,6 +10,7 @@ import {
   assertCommentsClosed,
   buildTweet,
   classify,
+  cutAtWord,
   dependencyChanges,
   findAnchor,
   formatDiscord,
@@ -408,6 +409,24 @@ test('buildTweet strips markdown, caps length, and appends the url', () => {
   assert.doesNotMatch(tweet, /[`*]/)
   assert.doesNotMatch(tweet, /\]\(/) // no markdown link syntax
   assert.match(tweet, /https:\/\/example\.com\/notes$/)
+})
+
+test('a headline too long for the tweet ends at a word, outside a quoted phrase', () => {
+  const headline =
+    'A theme project run with `--browser=opera` or `--browser=yandex` now stops before launch with one line saying the browser does not load themes, so Opera never shows its "Failed to load extension" dialog.'
+  const [, , body] = buildTweet({
+    version: '4.4.5',
+    highlights: [headline]
+  }).split('\n')
+
+  assert.ok(body.length <= 180, String(body.length))
+  assert.match(body, /so Opera never shows its\.\.\.$/)
+  assert.equal(body.split('"').length % 2, 1)
+
+  // A word the limit falls inside is dropped whole.
+  assert.equal(cutAtWord('aaaa bbbb cccc dddd', 15), 'aaaa bbbb...')
+  assert.equal(cutAtWord('aaaa bbbb, cccc dddd', 15), 'aaaa bbbb...')
+  assert.equal(cutAtWord('fits whole', 15), 'fits whole')
 })
 
 test('buildTweet never posts a commit subject', () => {

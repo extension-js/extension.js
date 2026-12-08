@@ -45,15 +45,23 @@
 
 ## Highlights
 
+- **A Vue 2 project is told so**: a project on Vue 2, Vuetify 2 included, now stops with a message that names Vue 2, where it failed with an error from a loader plugin.
+- **`extension open popup` names the browser that refused the click**: on a Chromium older than 149 the error names the version it found, such as Chromium 146.0.7670.0, and offers `--browser=chrome` or `extension install chrome`. [Docs](https://extension.js.org/docs/debugging/trigger-actions-and-commands)
+- **A same-day release installs under Deno**: a Deno project made on the day of an Extension.js release now installs it, since the Extension.js packages skip Deno's 24-hour wait for new npm versions and every other dependency keeps it.
+- **Theme runs on Opera and Yandex stop with a reason**: a theme project run with `--browser=opera` or `--browser=yandex` stops before launch with one line saying the browser does not load themes, so Opera never shows its "Failed to load extension" dialog.
+- **A release installs the minute it is out**: `extension` is now published only once the packages it needs download from npm, so `npx extension@latest create` no longer fails in the first minutes after a release.
+
 ## Also
 
-- A theme project run with `--browser=opera` or `--browser=yandex` now stops before launch with one line saying the browser does not load themes, so Opera never shows its "Failed to load extension" dialog.
+- The simulated toolbar click of `extension open popup` and `extension open action` needs Chromium 149 or later, not 146 as the 4.4.4 notes said. `open action` on a button that opens a side panel reports that refusal instead of "no popup and no action.onClicked listener".
+- A session started with `--allow-control` whose Chromium, Chrome or Edge build is older than 149 now says once at launch which binary and version it picked, and that `extension open popup` and `extension open action` need 149 for the simulated toolbar click, with `--browser=chrome` as the way to a current build.
 - `--zip-source` leaves out the `.extension-js-docs/` folder that `extension docs` saves, so a store reviewer no longer gets the saved docs. `AGENTS.md` still ships.
-- The simulated toolbar click of `extension open popup` and `extension open action` needs Chromium 149 or later, not 146 as the 4.4.4 notes said. On an older browser the refusal now names 149 and asks you to update, and `open action` on a button that opens a side panel reports that refusal instead of "no popup and no action.onClicked listener".
-- A Deno project made on the day of an Extension.js release now installs it, since Deno lets the Extension.js packages skip its 24-hour wait for new npm versions and keeps it for every other dependency.
-- A session whose Chromium, Chrome or Edge build is older than 149 now says once at launch which binary and version it picked, and that `extension open popup` and `extension open action` need 149 for the simulated toolbar click, with `--browser=chrome` as the way to a current build.
-- When `extension open popup` or `extension open action` meets a browser too old for the simulated toolbar click, the error now names the version it found, such as Chromium 146.0.7670.0, and suggests `--browser=chrome` or `extension install chrome`.
+- An addons.mozilla.org warning in a Firefox build now quotes at most a short excerpt of the code it flags, where one warning could print a whole minified function, and a check the linter could not finish reads as a limit of the linter.
+- On Ubuntu, `/usr/bin/firefox` and `/usr/bin/chromium-browser` are scripts that start the Snap, and the Snap launch rules now apply to them too, so a launch the Snap cannot do is refused with its reason.
+- A Chrome Beta, Dev or Canary pinned with `--chromium-binary` on Windows or Linux now loads the Extension.js devtools, theme and welcome page, as stable Chrome does.
+- After `extension create` inside an existing git repository, the hint now says `git add <project folder>`, so following it stages the new project and not every change in the repository.
 
 ## Upgrade notes
 
-- Vue 2 projects are not supported. A Vue 2 project with `.vue` files, Vuetify 2 included, now stops with the message naming Vue 2 instead of an error from a loader plugin such as `VuetifyLoaderPlugin`.
+- Vue 2 projects are not supported. A Vue 2 project with `.vue` files, Vuetify 2 included, now stops with the message naming Vue 2 instead of an error from a loader plugin such as `VuetifyLoaderPlugin`. A Vue 2 project written with render functions still builds.
+- A reminder from 4.4.3 for anyone coming from an older version: an env file value that holds `$NAME` or `${NAME}` is filled from that variable, the shell's included, so `EXTENSION_PUBLIC_NOTE="path $HOME"` ships the home path in the bundle. Write `\$` or put the value in single quotes to keep the dollar sign as written.
