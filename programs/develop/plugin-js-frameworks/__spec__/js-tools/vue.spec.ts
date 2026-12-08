@@ -3,6 +3,7 @@ import {createRequire} from 'node:module'
 import * as path from 'node:path'
 import {type RuleSetRule, rspack} from '@rspack/core'
 import {describe, expect, it} from 'vitest'
+import {markProjectPlugins} from '../../../lib/project-plugins'
 import type {JsFrameworkLoaderRule} from '../../../types'
 import {JsFrameworksPlugin} from '../../index'
 import {
@@ -210,8 +211,9 @@ describe('Vue 2', () => {
       /Vue 2\.7\.16 is installed, and Extension\.js compiles \.vue files for Vue 3 only/
     )
 
-    expect(errors[0].message).toContain(path.join(root, 'src', 'A.vue'))
-    expect(errors[0].message).toContain(path.join(root, 'src', 'B.vue'))
+    expect(errors[0].message).toContain(`- ${path.join('src', 'A.vue')}`)
+    expect(errors[0].message).toContain(`- ${path.join('src', 'B.vue')}`)
+    expect(errors[0].message).not.toContain(root)
     expect(errors[0].file).toBe(path.join('src', 'A.vue'))
     expect(errors[0].stack).toBe('')
   })
@@ -228,7 +230,14 @@ describe('Vue 2', () => {
 
     // The framework plugin first and the project's after it, the order
     // extension.config.js appends in. Setup waits for beforeRun.
-    function compilerFor(root: string, rules: RuleSetRule[] = []) {
+    function compilerFor(
+      root: string,
+      rules: RuleSetRule[] = [],
+      projectPlugin: {apply(): void} = vuetifyLike
+    ) {
+      // The config loader marks what extension.config.js added.
+      markProjectPlugins({plugins: []}, {plugins: [vuetifyLike]})
+
       return () =>
         rspack({
           context: root,
@@ -241,7 +250,7 @@ describe('Vue 2', () => {
               manifestPath: path.join(root, 'manifest.json'),
               mode: 'production'
             }),
-            vuetifyLike
+            projectPlugin
           ]
         })
     }
@@ -267,9 +276,42 @@ describe('Vue 2', () => {
         /Vue 2\.7\.16 is installed, and Extension\.js compiles \.vue files for Vue 3 only/
       )
 
-      expect(thrown?.message).toContain(path.join(root, 'src', 'App.vue'))
+      expect(thrown?.message).toContain(`- ${path.join('src', 'App.vue')}`)
+      expect(thrown?.message).not.toContain(root)
       expect(thrown?.message).not.toContain('Old.vue')
       expect(thrown?.message).not.toContain('VuetifyLoaderPlugin')
+    })
+
+    it('lists five files by project path and counts the rest', async () => {
+      const {root} = vueTwoProject()
+      fs.mkdirSync(path.join(root, 'src'), {recursive: true})
+
+      for (const name of ['A', 'B', 'C', 'D', 'E', 'F', 'G']) {
+        fs.writeFileSync(path.join(root, 'src', `${name}.vue`), '<template/>')
+      }
+
+      let message = ''
+
+      try {
+        compilerFor(root)()
+      } catch (error) {
+        message = (error as Error).message
+      }
+
+      expect(message).toContain(`- ${path.join('src', 'E.vue')}`)
+      expect(message).not.toContain('F.vue')
+      expect(message).toContain('- +2 more')
+    })
+
+    it('leaves an unimported .vue file alone when the project adds no plugin', async () => {
+      const {root} = vueTwoProject()
+      fs.mkdirSync(path.join(root, 'tests'), {recursive: true})
+      fs.writeFileSync(path.join(root, 'tests', 'Stray.vue'), '<template/>')
+
+      // A plugin the config loader never marked stands for the base list.
+      const create = compilerFor(root, [], {apply() {}})
+
+      expect(create).not.toThrow()
     })
 
     it('leaves a Vue 2 project with no .vue file to the plugin', async () => {

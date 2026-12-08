@@ -782,7 +782,8 @@ export class JsFrameworksPlugin {
   public apply(compiler: Compiler) {
     const refusal = vueTwoRefusal(
       compiler.options.context as string,
-      compiler.options.module?.rules
+      compiler.options.module?.rules,
+      compiler.options.plugins
     )
     if (refusal) throw refusal
 

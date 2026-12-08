@@ -36,6 +36,7 @@ import * as messages from './messages'
 import {CODES, debugLine, errorLineAt, fatalLine, isDebug} from './messaging'
 import type {ParsedJson} from './parse-json-safe'
 import {resolveProjectStructureSync} from './project'
+import {markProjectPlugins} from './project-plugins'
 import {thrownFrom} from './thrown-location'
 
 // Keys this module introduced into process.env by loading a dotenv file, as
@@ -953,6 +954,8 @@ export async function loadCustomConfig(
           // does not load, and reports under the same code.
           return (config: Configuration) => {
             let changed: unknown
+            // The hook may push onto the same array, so keep the list as it was.
+            const base = {plugins: [...(config.plugins || [])]}
 
             try {
               changed = hook(config, context)
@@ -965,6 +968,8 @@ export async function loadCustomConfig(
                 messages.configHookReturnedNoConfig(configPath, changed)
               )
             }
+
+            markProjectPlugins(base, changed)
 
             return changed
           }
@@ -982,7 +987,10 @@ export async function loadCustomConfig(
               'webpack-merge'
             ) as typeof import('webpack-merge')
 
-            return merge(config, partial)
+            const merged = merge(config, partial)
+            markProjectPlugins(config, merged)
+
+            return merged
           }
         }
       } catch (err: unknown) {

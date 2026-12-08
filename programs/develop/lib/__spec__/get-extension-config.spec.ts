@@ -9,6 +9,7 @@ import {
   loadCommandConfig,
   loadCustomConfig
 } from '../config-loader'
+import {hasProjectPlugin} from '../project-plugins'
 
 const created: string[] = []
 
@@ -52,5 +53,29 @@ describe('get-extension-config defaults', () => {
     const browser = await loadBrowserConfig(tmp, 'chrome', {mode: 'production'})
     expect(browser.browser).toBe('chrome')
     expect(await hasConfigFile(tmp)).toBe(false)
+  })
+})
+
+describe('project plugins', () => {
+  it('marks a plugin the config hook adds, and none of the base ones', async () => {
+    const tmp = makeTempDir('extjs-config-plugins-')
+    fs.writeFileSync(path.join(tmp, 'package.json'), '{"name":"x"}')
+    fs.writeFileSync(
+      path.join(tmp, 'extension.config.js'),
+      'module.exports = {config: (config) => {config.plugins.push({apply() {}}); return config}}'
+    )
+
+    const hook = await loadCustomConfig(tmp, {
+      browser: 'chrome',
+      mode: 'production',
+      command: 'build',
+      rspack
+    })
+    const base = {apply() {}}
+    const changed = hook({plugins: [base]})
+
+    expect(changed.plugins).toHaveLength(2)
+    expect(hasProjectPlugin([base])).toBe(false)
+    expect(hasProjectPlugin(changed.plugins)).toBe(true)
   })
 })

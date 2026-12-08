@@ -22,6 +22,7 @@ import {
   ensureOptionalContractModuleLoaded,
   ensureOptionalContractPackageResolved
 } from '../../lib/optional-deps-resolver'
+import {hasProjectPlugin} from '../../lib/project-plugins'
 import type {JsFramework} from '../../types'
 import {
   loadLoaderOptions,
@@ -154,12 +155,15 @@ function runsVueLoader(rules: unknown): boolean {
   })
 }
 
-// A Vue 2 project with .vue files and no vue-loader rule of its own cannot
-// build, said before a helper such as VuetifyLoaderPlugin throws and hides why.
+// A Vue 2 project with .vue files, no vue-loader rule and a plugin of its own
+// cannot be left to the module check: a helper such as VuetifyLoaderPlugin
+// throws first and hides why. Without one, only imported files are refused.
 export function vueTwoRefusal(
   projectPath: string,
-  rules: unknown
+  rules: unknown,
+  plugins: unknown
 ): Error | undefined {
+  if (!hasProjectPlugin(plugins)) return undefined
   if (!usesVue(projectPath) || runsVueLoader(rules)) return undefined
 
   const version = readInstalledVueVersion(
@@ -172,7 +176,7 @@ export function vueTwoRefusal(
 
   const error = codedError(
     CODES.E_COMPILE_FATAL,
-    messages.vueTwoSingleFileComponent(version, files)
+    messages.vueTwoSingleFileComponent(version, files, projectPath)
   )
   // The message is the whole story, a stack would only point in here.
   error.stack = ''
@@ -208,7 +212,11 @@ class RefuseVueTwoSingleFileComponents {
 
         const sorted = [...files].sort()
         const error = new WebpackError(
-          messages.vueTwoSingleFileComponent(this.version, sorted)
+          messages.vueTwoSingleFileComponent(
+            this.version,
+            sorted,
+            compiler.context
+          )
         ) as Error & {file?: string}
         error.file = path.relative(compiler.context, sorted[0])
         // The message is the whole story, a stack would only point in here.

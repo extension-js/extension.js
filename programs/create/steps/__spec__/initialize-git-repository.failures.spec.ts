@@ -3,6 +3,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {type FakeRun, fakeSpawn, missingBinary} from '../../__spec__/fake-spawn'
+import * as messages from '../../lib/messages'
 import {initializeGitRepository} from '../initialize-git-repository'
 
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g')
@@ -328,7 +329,15 @@ describe('initializeGitRepository when git fails', () => {
     expect(notices).toHaveLength(1)
     expect(notices[0].replace(/^\S+ /, '')).toBe(
       'my-extension is inside a git repository, so it got no repository of its own.\n' +
-        'Left it uncommitted. Review the scaffold and run git add -A && git commit yourself.'
+        `Left it uncommitted. Review the scaffold and, from this folder, run git add ${path.relative(process.cwd(), projectPath)} && git commit yourself.`
+    )
+
+    expect(notices[0]).not.toContain('git add -A')
+  })
+
+  it('quotes a project folder with a space in the add it names', () => {
+    expect(messages.enclosingRepositoryKept('my ext', 'apps/my ext')).toContain(
+      'git add "apps/my ext" && git commit'
     )
   })
 })
