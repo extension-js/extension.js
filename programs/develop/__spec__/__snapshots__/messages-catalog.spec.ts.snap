@@ -23,6 +23,7 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "devServerRestarting: function(1)",
     "devServerStartTimeout: function(1)",
     "devServerStopFailedOnRestart: function(1)",
+    "duplicateBackground: function(1)",
     "emulatorViewerUrl: function(1)",
     "extensionJsRunnerError: function(1)",
     "lateBootRegistration: function(1)",

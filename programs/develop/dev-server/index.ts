@@ -540,6 +540,8 @@ async function startDevSession(
     onReloadApplied: (kind, label) => stampReload?.(kind, label),
     onLateBootRegistration: (afterMs) =>
       humanLineAt('warn', messages.lateBootRegistration(afterMs)),
+    onDuplicateBackground: (restarted) =>
+      humanLineAt('warn', messages.duplicateBackground(restarted)),
     readLoadRefusal: () =>
       readExtensionLoadRefusal(packageJsonDir, browserName, sessionRunId)
   })

@@ -120,6 +120,8 @@ export interface HelloFrame {
   acksReloads?: boolean
   // The build whose background this producer runs, as its bundle names it.
   build?: string
+  // A background of the incognito half of a split extension.
+  incognito?: boolean
 }
 
 export interface ReadyFrame {

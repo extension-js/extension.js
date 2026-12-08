@@ -11,6 +11,8 @@ import type {LogContext} from '../../dev-server/control-bridge/contracts'
 import {buildBridgeRelaySource} from '../../dev-server/control-bridge/producer-runtime'
 import {prependToEmittedAsset} from '../../lib/asset-source-maps'
 import type {DevSessionCoordinates} from '../../lib/dev-session-coordinates'
+import {discoverDevtoolsPanelPages} from '../../plugin-web-extension/shared/discover-devtools-panels'
+import type {DevOptions} from '../../types'
 import {buildDeclaredSheetSignalSource} from '../reload-lib/producer-reload'
 import {BRIDGE_STAGE_AFTER_REPORT} from './stages'
 
@@ -32,11 +34,38 @@ export const RELAY_TARGETS: ReadonlyArray<{
   {re: /^chrome_url_overrides\/bookmarks\.js$/i, context: 'bookmarks'}
 ]
 
+interface RelayProject {
+  manifestPath?: string
+  browser?: DevOptions['browser']
+}
+
+// The scripts of the pages chrome.devtools.panels.create names. The manifest
+// lists none of them, so no target above can match a panel by its path.
+function devtoolsPanelScripts(project: RelayProject): Set<string> {
+  if (!project.manifestPath) return new Set()
+
+  try {
+    return new Set(
+      Object.keys(
+        discoverDevtoolsPanelPages(project.manifestPath, project.browser)
+      ).map((page) => `${page}.js`)
+    )
+  } catch {
+    // A manifest that cannot be read names no panel
+    return new Set()
+  }
+}
+
 export class InjectBridgeRelay {
   private readonly controlPort?: number | null
+  private readonly project: RelayProject
 
-  constructor(session?: Pick<DevSessionCoordinates, 'controlPort'>) {
+  constructor(
+    session?: Pick<DevSessionCoordinates, 'controlPort'>,
+    project: RelayProject = {}
+  ) {
     this.controlPort = session?.controlPort
+    this.project = project
   }
 
   apply(compiler: Compiler) {
@@ -52,6 +81,13 @@ export class InjectBridgeRelay {
       }
     }
 
+    // A panel logs as devtools, where each line carries the panel's own URL.
+    // The eval and inspect verbs of that context stay with the devtools page.
+    const panelSource = buildBridgeRelaySource({
+      context: 'devtools',
+      answersVerbs: false
+    })
+
     compiler.hooks.thisCompilation.tap(
       InjectBridgeRelay.name,
       (compilation) => {
@@ -63,9 +99,12 @@ export class InjectBridgeRelay {
               BRIDGE_STAGE_AFTER_REPORT
           },
           () => {
+            const panels = devtoolsPanelScripts(this.project)
+
             for (const asset of compilation.getAssets()) {
               const target = RELAY_TARGETS.find((t) => t.re.test(asset.name))
-              if (!target) continue
+              const panel = !target && panels.has(asset.name)
+              if (!target && !panel) continue
 
               const original = asset.source.source().toString()
 
@@ -76,14 +115,15 @@ export class InjectBridgeRelay {
               // A content script bundle also names itself to its frame, so
               // the background can tell which declared entries run there.
               const sheetSignal =
-                target.context === 'content'
+                target?.context === 'content'
                   ? buildDeclaredSheetSignalSource(asset.name)
                   : ''
+              const relay = target ? sourceFor.get(target.context) : panelSource
 
               prependToEmittedAsset(
                 compilation,
                 asset,
-                `${sheetSignal}${sourceFor.get(target.context)}\n`
+                `${sheetSignal}${relay}\n`
               )
             }
           }

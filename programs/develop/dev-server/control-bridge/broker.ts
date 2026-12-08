@@ -87,6 +87,9 @@ interface BridgeBrokerOptions {
   onReloadApplied?: (kind: string, label?: string) => void
   // A registration landed after the first page was let go without one.
   onLateBootRegistration?: (afterMs?: number) => void
+  // Two backgrounds of the extension stayed connected at once. True when the
+  // broker asked the newer one to restart the extension.
+  onDuplicateBackground?: (restarted: boolean) => void
   // The reason the browser gave for refusing the extension, read off the
   // ready contract at the time of asking. Null while no refusal stands.
   readLoadRefusal?: () => string | null
@@ -118,6 +121,11 @@ const DEFAULT_CMD_TIMEOUT_MS = 5000
 const MAX_CMD_TIMEOUT_MS = 30_000
 // How long a verb waits for a woken background's producer to say hello.
 const WAKE_HELLO_WAIT_MS = 5000
+// How many log ids the broker remembers to tell a repeated line apart.
+const RECENT_LOG_IDS = 2000
+// A restart hands over from one worker to the next within this long. Two
+// backgrounds still connected after it are two workers, not a handover.
+const DUPLICATE_BACKGROUND_GRACE_MS = 3000
 
 // How long a producer that negotiated the ack protocol has to confirm a
 // reload. The ack is sent from the frame handler itself, so a receipt that
@@ -430,6 +438,9 @@ export class BridgeBroker {
     (outcome: BootRegistrationsOutcome) => void
   >()
   private readonly onLateBootRegistration?: (afterMs?: number) => void
+  private readonly onDuplicateBackground?: (restarted: boolean) => void
+  private duplicateBackgroundHandled = false
+  private readonly incognitoProducers = new Set<BridgeConnection>()
   private readonly readLoadRefusal?: () => string | null
   // Verbs held while a woken background starts, answered on its hello.
   private readonly executorWaiters = new Set<() => void>()
@@ -460,6 +471,8 @@ export class BridgeBroker {
   // The build each connected producer said its background runs.
   private readonly sessionBuilds = new Set<string>()
   private readonly producerBuilds = new Map<BridgeConnection, string>()
+  private readonly recentLogIds = new Set<string>()
+  private readonly recentLogIdOrder: string[] = []
   private reloadSeq = 0
   private reloadAck: {
     reloadId: string
@@ -493,6 +506,7 @@ export class BridgeBroker {
     this.wakeExecutor = options.wakeExecutor
     this.onReloadApplied = options.onReloadApplied
     this.onLateBootRegistration = options.onLateBootRegistration
+    this.onDuplicateBackground = options.onDuplicateBackground
     this.readLoadRefusal = options.readLoadRefusal
     this.sessionCommand = options.sessionCommand ?? 'dev'
     this.now = options.now ?? (() => Date.now())
@@ -572,6 +586,7 @@ export class BridgeBroker {
     this.evalGate.delete(conn)
     this.ackingProducers.delete(conn)
     this.producerBuilds.delete(conn)
+    this.incognitoProducers.delete(conn)
 
     if (role === 'producer') {
       this.lastProducerDisconnectedAt = this.now()
@@ -1040,6 +1055,10 @@ export class BridgeBroker {
   }
 
   ingestLog(incoming: IncomingLogEvent): void {
+    // One console call is one record, whichever way its line arrives twice:
+    // a parked copy two workers both ship, or a relay that sent it again.
+    if (this.seenLogId(incoming.id)) return
+
     // Producers stamp the only id the SW knows (its instanceId); the server owns
     // the session identity, so rows are normalized to ready.json's runId here.
     const code = incoming.code ?? browserConsoleCodeOf(incoming.messageParts)
@@ -1052,6 +1071,68 @@ export class BridgeBroker {
     // Ring eviction only shortens the replay a later consumer gets; a live
     // consumer already holds every event, so it is told in the ready frame.
     this.fanOut({type: 'log', event})
+  }
+
+  // Another live background of the same extension, in the same kind of
+  // window. A split incognito extension runs one per kind, which is not this.
+  private twinBackgroundOf(conn: BridgeConnection): BridgeConnection | null {
+    for (const [other, role] of this.roles) {
+      if (role !== 'producer' || other === conn) continue
+      if (conn.origin && other.origin && conn.origin !== other.origin) continue
+
+      if (
+        this.incognitoProducers.has(conn) !== this.incognitoProducers.has(other)
+      ) {
+        continue
+      }
+
+      return other
+    }
+
+    return null
+  }
+
+  // A relaunch on a kept profile can leave two service workers at the
+  // background URL, and then the background's chrome.* calls throw. One
+  // restart of the extension, once per session, leaves a single worker.
+  private watchForDuplicateBackground(conn: BridgeConnection): void {
+    if (this.duplicateBackgroundHandled || !this.twinBackgroundOf(conn)) return
+
+    this.setTimer(() => {
+      if (this.duplicateBackgroundHandled) return
+      if (this.roles.get(conn) !== 'producer') return
+      if (!this.twinBackgroundOf(conn)) return
+
+      this.duplicateBackgroundHandled = true
+
+      const restarted = conn.send({
+        type: 'reload',
+        reloadType: 'full',
+        label: 'extension (two background workers were running)'
+      })
+
+      try {
+        this.onDuplicateBackground?.(restarted)
+      } catch {
+        // The line is best-effort and never disturbs the bridge
+      }
+    }, DUPLICATE_BACKGROUND_GRACE_MS)
+  }
+
+  private seenLogId(id: unknown): boolean {
+    if (typeof id !== 'string' || !id) return false
+    if (this.recentLogIds.has(id)) return true
+
+    this.recentLogIds.add(id)
+    this.recentLogIdOrder.push(id)
+
+    if (this.recentLogIdOrder.length > RECENT_LOG_IDS) {
+      const dropped = this.recentLogIdOrder.shift()
+
+      if (dropped !== undefined) this.recentLogIds.delete(dropped)
+    }
+
+    return false
   }
 
   private allowStaleProducerResync(): boolean {
@@ -1271,6 +1352,10 @@ export class BridgeBroker {
       if (typeof hello.build === 'string' && hello.build) {
         this.producerBuilds.set(conn, hello.build)
       }
+
+      if (hello.incognito === true) this.incognitoProducers.add(conn)
+
+      this.watchForDuplicateBackground(conn)
 
       // The extension is back after the reload that restarted it.
       this.reloadRestart?.settle(

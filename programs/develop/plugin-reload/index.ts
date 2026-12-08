@@ -177,7 +177,10 @@ export class ReloadPlugin {
 
       // Forward content-script console to the SW relay (multi-context logs).
       // No-ops when the control bridge is unavailable.
-      new InjectBridgeRelay(this.session).apply(compiler)
+      new InjectBridgeRelay(this.session, {
+        manifestPath: this.manifestPath,
+        browser: this.browser
+      }).apply(compiler)
     }
 
     // Hot chunks are fetched from the extension origin (disk), so prune superseded
