@@ -410,7 +410,7 @@ type ConfigEnvTarget = {
 };
 
 ## develop/lib/config-loader#ProjectConfigDefaults
-type ProjectConfigDefaults = Pick<FileConfig, 'extensions' | 'transpilePackages' | 'perfBudgets' | 'define' | 'folders' | 'include' | 'exclude'>;
+type ProjectConfigDefaults = Pick<FileConfig, 'extensions' | 'transpilePackages' | 'perfBudgets' | 'define' | 'folders' | 'include' | 'exclude' | 'registerCssPropertiesOnPage'>;
 
 ## develop/lib/config-loader#PublicConfigEnvTarget
 type PublicConfigEnvTarget = Partial<ConfigEnvTarget>;
@@ -1220,6 +1220,7 @@ interface FileConfig {
     folders?: SpecialFoldersConfig;
     include?: IncludeFilesConfig;
     exclude?: ExcludeFilesConfig;
+    registerCssPropertiesOnPage?: boolean;
     config?: (config: Configuration, context: ConfigHookContext) => Configuration;
     configResolved?: (config: Configuration, context: ConfigHookContext) => Configuration | undefined | Promise<Configuration | undefined>;
 }
