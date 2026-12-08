@@ -20,6 +20,7 @@ import {
 } from '../lib/optional-deps-resolver'
 import {toResourceKey} from '../lib/resource-path'
 import {NOT_RAW_RESOURCE_QUERY, RAW_RESOURCE_QUERY} from '../lib/resource-query'
+import {rulesTakeFile} from '../lib/rules-take-file'
 import {setupInOrder} from '../lib/setup-in-order'
 import {scriptsFolderRoot} from '../lib/special-folders/folders-config'
 import {getSpecialFoldersDataForCompiler} from '../lib/special-folders/get-data'
@@ -454,13 +455,7 @@ export class JsFrameworksPlugin {
       .filter(
         (framework) =>
           !(framework === 'svelte' ? usesSvelte : usesVue)(projectPath) &&
-          !existingRules.some(
-            (rule) =>
-              !!rule &&
-              typeof rule === 'object' &&
-              rule.test instanceof RegExp &&
-              rule.test.test(`component.${framework}`)
-          )
+          !rulesTakeFile(existingRules, `component.${framework}`)
       )
       .map((framework) => ({
         test: new RegExp(`\\.${framework}$`),

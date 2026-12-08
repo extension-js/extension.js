@@ -74,6 +74,8 @@ interface BuildCssRulesOptions {
   baseAttribute?: string
   // The one scheme the build's engine serves an extension under.
   baseScheme?: string
+  // False when the project keeps its @property rules out of the page.
+  registerCssPropertiesOnPage?: boolean
 }
 
 export async function buildCssRules(
@@ -248,6 +250,9 @@ export async function buildCssRules(
             projectPath,
             ...(gecko ? {gecko} : {}),
             ...(missingTool ? {uncompiled: true} : {}),
+            ...(opts.registerCssPropertiesOnPage === false
+              ? {registerCssPropertiesOnPage: false}
+              : {}),
             baseAttribute,
             baseScheme
           }

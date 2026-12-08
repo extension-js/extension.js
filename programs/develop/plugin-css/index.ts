@@ -81,6 +81,7 @@ export class CssPlugin {
 
   public readonly manifestPath: string
   public readonly browser: DevOptions['browser']
+  private readonly registerCssPropertiesOnPage: boolean
 
   // Setup failures found while building the rules, said once per compiler.
   private readonly setupWarnings: string[] = []
@@ -95,6 +96,8 @@ export class CssPlugin {
   constructor(options: PluginInterface) {
     this.manifestPath = options.manifestPath
     this.browser = options.browser || 'chrome'
+    this.registerCssPropertiesOnPage =
+      options.registerCssPropertiesOnPage !== false
   }
 
   private async configureOptions(compiler: Compiler) {
@@ -155,7 +158,8 @@ export class CssPlugin {
         manifestPath,
         mode,
         usage,
-        this.browser
+        this.browser,
+        this.registerCssPropertiesOnPage
       )),
       ...(await cssInHtmlLoader(projectPath, mode, manifestPath, usage)),
       // Post, so it runs after the framework has scoped the block. The block

@@ -4,17 +4,28 @@ import missingFrameworkLoader from '../js-tools/missing-framework-loader'
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-9;]*m/g
 
-function run(resourcePath: string, framework: 'svelte' | 'vue') {
+function run(
+  resourcePath: string,
+  framework: 'svelte' | 'vue',
+  loaders?: Array<{path?: string}>
+) {
   const errors: Error[] = []
   const cacheable: boolean[] = []
-  const result = missingFrameworkLoader.call({
-    resourcePath,
-    rootContext: '/project',
-    getOptions: () => ({framework, install: () => `pnpm add -D ${framework}`}),
-    emitError: (error: Error) => errors.push(error),
-    cacheable: (flag: boolean) => cacheable.push(flag),
-    _compilation: {errors}
-  })
+  const result = missingFrameworkLoader.call(
+    {
+      loaders,
+      resourcePath,
+      rootContext: '/project',
+      getOptions: () => ({
+        framework,
+        install: () => `pnpm add -D ${framework}`
+      }),
+      emitError: (error: Error) => errors.push(error),
+      cacheable: (flag: boolean) => cacheable.push(flag),
+      _compilation: {errors}
+    },
+    '<script>source</script>'
+  )
 
   return {result, errors, cacheable}
 }
@@ -40,5 +51,26 @@ describe('missing-framework-loader', () => {
       expect(cacheable).toEqual([false])
       expect(result).toBe('export default {}')
     }
+  })
+
+  it('leaves a file alone when a loader of the project compiles it', () => {
+    const {result, errors} = run('/project/src/App.vue', 'vue', [
+      {path: '/elsewhere/extension-develop/dist/missing-framework-loader.cjs'},
+      {path: '/project/node_modules/vue-loader/dist/index.js'}
+    ])
+
+    expect(errors).toEqual([])
+    expect(result).toBe('<script>source</script>')
+  })
+
+  it('still fails beside loaders that are the bundler or ours', () => {
+    const {errors} = run('/project/src/App.svelte', 'svelte', [
+      {
+        path: '/link/node_modules/extension-develop/dist/missing-framework-loader.cjs'
+      },
+      {path: 'builtin:swc-loader'}
+    ])
+
+    expect(errors.length).toBe(1)
   })
 })

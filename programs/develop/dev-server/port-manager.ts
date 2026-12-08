@@ -25,11 +25,17 @@ function closeReservation(server: net.Server): Promise<void> {
   })
 }
 
-function reserve(port: number, host: string): Promise<net.Server | null> {
+// Why a bind failed travels with the refusal, so only a port another
+// process holds reads as taken.
+type BindOutcome = {server: net.Server} | {code: string}
+
+function bindPort(port: number, host: string): Promise<BindOutcome> {
   return new Promise((resolve) => {
     const server = net.createServer()
-    server.once('error', () => resolve(null))
-    server.once('listening', () => resolve(server))
+    const failed = (error: unknown) =>
+      resolve({code: String((error as {code?: unknown})?.code || '')})
+    server.once('error', failed)
+    server.once('listening', () => resolve({server}))
     // A reservation is not a server: dropping whatever dials it keeps close()
     // prompt and never answers a request meant for the dev server.
     server.on('connection', (socket) => socket.destroy())
@@ -38,10 +44,33 @@ function reserve(port: number, host: string): Promise<net.Server | null> {
     // and that is still a port this session cannot have.
     try {
       server.listen(port, host)
-    } catch {
-      resolve(null)
+    } catch (error) {
+      failed(error)
     }
   })
+}
+
+async function reserve(port: number, host: string): Promise<net.Server | null> {
+  const outcome = await bindPort(port, host)
+
+  return 'server' in outcome ? outcome.server : null
+}
+
+function toReservation(
+  server: net.Server,
+  port: number,
+  host: string
+): PortReservation {
+  const address = server.address() as net.AddressInfo | null
+  // The reservation must never be the reason the process stays alive.
+  server.unref()
+
+  return {
+    port: address?.port ?? port,
+    host,
+    server,
+    release: () => closeReservation(server)
+  }
 }
 
 // The listener stays bound until the dev server is about to take the port.
@@ -61,18 +90,7 @@ async function reservePortNear(
   for (let i = 0; i < attempts; i++) {
     const server = await reserve(candidate, host)
 
-    if (server) {
-      const address = server.address() as net.AddressInfo | null
-      // The reservation must never be the reason the process stays alive.
-      server.unref()
-
-      return {
-        port: address?.port ?? candidate,
-        host,
-        server,
-        release: () => closeReservation(server)
-      }
-    }
+    if (server) return toReservation(server, candidate, host)
 
     candidate += 1
   }
@@ -87,13 +105,22 @@ async function reservePortNear(
 // cannot edit, so a neighbor port would start a server nothing reaches.
 async function reserveExactPort(
   port: number,
-  host?: string
+  host: string = '127.0.0.1'
 ): Promise<PortReservation> {
-  try {
-    return await reservePortNear(port, 1, host)
-  } catch {
+  const outcome = await bindPort(port, host)
+
+  if ('server' in outcome) return toReservation(outcome.server, port, host)
+
+  if (outcome.code === 'EADDRINUSE') {
     throw codedError(CODES.E_PORT_TAKEN, messages.strictPortTaken(port))
   }
+
+  throw codedError(
+    CODES.E_PORT_UNAVAILABLE,
+    outcome.code === 'EACCES'
+      ? messages.strictPortDenied(port)
+      : messages.strictPortUnbindable(port, host, outcome.code)
+  )
 }
 
 // A restart closes the old server and holds the port in the same tick, so the

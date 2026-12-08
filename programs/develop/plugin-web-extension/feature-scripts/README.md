@@ -150,6 +150,15 @@ A world the reading cannot settle (a parameter, a function call, a spread of an 
 
 The steps take this list once, as the compiler is made. When a later edit changes it, `warn-main-world-registration-changed` restarts the dev session, and warns instead where no session can restart.
 
+## Unicode noncharacters
+
+Chrome refuses a content script or its sheet that holds a raw Unicode noncharacter (U+FDD0 to U+FDEF, or the last two code points of a plane), and the extension with it. `steps/escape-noncharacters.ts` writes each one as its escape in every emitted `.js` and `.css` file. It runs twice: once ahead of the source maps, and once after the last step that can add or rewrite a file.
+
+Two limits are known and accepted:
+
+- The second pass changes a file after its source map is written. When it finds a noncharacter a late step added, the columns after it on that line are off by the length of the escape in the map. The first pass covers everything the project and its dependencies wrote, so this touches only text a late step brings in.
+- An escape names the same character in a string, a regular expression and a template, but not in a raw template. `` String.raw`…` `` holding a raw noncharacter reads the six characters of the escape afterwards. Write the character there as `${'\uFDD0'}`, which survives the escape with its value.
+
 ## Testing
 
 Focused unit coverage for this feature lives in `__spec__/`.

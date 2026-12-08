@@ -744,6 +744,7 @@ const CONFIG_TOP_LEVEL_KEYS = [
   'folders',
   'include',
   'perfBudgets',
+  'registerCssPropertiesOnPage',
   'transpilePackages'
 ] as const
 
@@ -1108,6 +1109,7 @@ export type ProjectConfigDefaults = Pick<
   | 'folders'
   | 'include'
   | 'exclude'
+  | 'registerCssPropertiesOnPage'
 >
 
 // Top-level `extensions`/`transpilePackages`/`perfBudgets` are the weakest
@@ -1150,6 +1152,12 @@ export async function loadProjectConfigDefaults(
             : {}),
           ...(Array.isArray(userConfig?.exclude)
             ? {exclude: userConfig.exclude}
+            : {}),
+          ...(typeof userConfig?.registerCssPropertiesOnPage === 'boolean'
+            ? {
+                registerCssPropertiesOnPage:
+                  userConfig.registerCssPropertiesOnPage
+              }
             : {})
         }
       } catch (err: unknown) {

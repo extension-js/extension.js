@@ -121,4 +121,27 @@ describe('build: a content script sheet that registers CSS properties (real rspa
     expect(pageWorld).toContain(REGISTERED_PROPERTIES_ATTRIBUTE)
     expect(pageWorld).toContain('@property --page-world-width')
   }, 120_000)
+
+  it('keeps the rules out of the page when the config turns that off', async () => {
+    writeFixture()
+    write(
+      'extension.config.js',
+      'export default {registerCssPropertiesOnPage: false}\n'
+    )
+
+    const summary = await build()
+    expect(summary.errors_count).toBe(0)
+
+    const distDir = path.join(ROOT, 'dist', 'chrome')
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(distDir, 'manifest.json'), 'utf8')
+    ) as {content_scripts: Array<{js: string[]}>}
+    const registers = fs.readFileSync(
+      path.join(distDir, manifest.content_scripts[0].js[0]),
+      'utf8'
+    )
+
+    expect(registers).not.toContain(REGISTERED_PROPERTIES_ATTRIBUTE)
+    expect(registers).toContain('--ring-width')
+  }, 120_000)
 })

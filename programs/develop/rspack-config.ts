@@ -244,7 +244,8 @@ export default function webpackConfig(
     new StaticAssetsPlugin(),
     new CssPlugin({
       manifestPath,
-      browser: devOptions.browser
+      browser: devOptions.browser,
+      registerCssPropertiesOnPage: devOptions.registerCssPropertiesOnPage
     }),
     new JsFrameworksPlugin({
       manifestPath,

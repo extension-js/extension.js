@@ -1,5 +1,5 @@
 import * as net from 'node:net'
-import {afterEach, describe, expect, it} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vitest'
 import {PortManager} from '../port-manager'
 
 // A base the OS just handed out sits inside a range this host can bind, which
@@ -132,6 +132,59 @@ describe('PortManager with an exact port', () => {
     })
 
     expect(manager.getCurrentInstance()).toBeNull()
+  })
+
+  it('says the user may not bind the port, not that it is in use', async () => {
+    const port = await freeBase()
+    const listen = vi
+      .spyOn(net.Server.prototype, 'listen')
+      .mockImplementation(function (this: net.Server) {
+        queueMicrotask(() =>
+          this.emit(
+            'error',
+            Object.assign(new Error('denied'), {code: 'EACCES'})
+          )
+        )
+
+        return this
+      })
+    const manager = new PortManager()
+    managers.push(manager)
+
+    await expect(
+      manager.allocatePorts(port, '127.0.0.1', {exact: true})
+    ).rejects.toMatchObject({
+      code: 'E_PORT_UNAVAILABLE',
+      message: expect.stringContaining(`not allowed to listen on port ${port}`)
+    })
+
+    listen.mockRestore()
+  })
+
+  it('names the address and the bind error when the host cannot be bound', async () => {
+    const port = await freeBase()
+    const listen = vi
+      .spyOn(net.Server.prototype, 'listen')
+      .mockImplementation(function (this: net.Server) {
+        queueMicrotask(() =>
+          this.emit(
+            'error',
+            Object.assign(new Error('no address'), {code: 'EADDRNOTAVAIL'})
+          )
+        )
+
+        return this
+      })
+    const manager = new PortManager()
+    managers.push(manager)
+
+    const refusal = manager.allocatePorts(port, '192.0.2.1', {exact: true})
+
+    await expect(refusal).rejects.toMatchObject({code: 'E_PORT_UNAVAILABLE'})
+    await expect(refusal).rejects.toThrow(`192.0.2.1:${port} (EADDRNOTAVAIL)`)
+    await expect(refusal).rejects.not.toThrow('is in use, and')
+
+    listen.mockRestore()
   })
 
   it('moves to another port when the session did not ask for the exact one', async () => {

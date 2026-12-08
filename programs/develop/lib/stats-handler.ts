@@ -8,6 +8,8 @@
 
 import {supportsColor} from 'pintor'
 import {scrubBrand} from './branding'
+import {resolveDevelopDistRoot} from './develop-context'
+import {isOwnLoader, loaderName} from './loader-identity'
 import {fatalLine, isDebug, prefix, prints} from './messaging'
 import {unwrapNamedCauses} from './named-cause'
 
@@ -175,10 +177,11 @@ function messageOfHead(line: string): string {
     .replace(HEAD_SEVERITY_PATTERN, '$1')
 }
 
-// The bundler heads a loader's report with the loader's absolute path, which
-// names a folder inside the installed package and nothing in the project.
+// The bundler heads a loader's report with the loader's absolute path. For a
+// loader of ours that names a folder inside the installed package only.
 const LOADER_HEAD_PATTERN =
-  /^\s*[⚠×]\s+Module (?:Warning|Error) \(from [^\n]*\):\s*$/
+  /^\s*[⚠×]\s+Module (?:Warning|Error) \(from ([^\n]*)\):\s*$/
+
 // The first line of that report: its gutter, then the glyph and severity
 // word the header above it already gave.
 const REPORT_HEAD_PATTERN = new RegExp(
@@ -187,7 +190,10 @@ const REPORT_HEAD_PATTERN = new RegExp(
 
 // The bundler's ERROR/WARNING head lines become standard-anatomy headers; the
 // diagnostic body under them keeps its code frames and squiggles verbatim.
-export function wrapStatsBlocks(raw: string): string {
+export function wrapStatsBlocks(
+  raw: string,
+  ownLoaderRoot: string = resolveDevelopDistRoot()
+): string {
   const lines = String(raw || '').split('\n')
   const wrapped: string[] = []
   let inBlock = false
@@ -196,8 +202,21 @@ export function wrapStatsBlocks(raw: string): string {
   for (const line of lines) {
     const plain = line.replace(ANSI_PATTERN, '')
 
-    if (inBlock && LOADER_HEAD_PATTERN.test(plain)) {
+    const loaderPath = inBlock
+      ? LOADER_HEAD_PATTERN.exec(plain)?.[1]
+      : undefined
+
+    if (loaderPath && isOwnLoader(loaderPath, ownLoaderRoot)) {
       loaderHead = line.slice(0, line.indexOf('Module '))
+      continue
+    }
+
+    if (loaderPath) {
+      const from = line.indexOf('(from ') + '(from '.length
+      wrapped.push(
+        `  ${line.slice(0, from)}${loaderName(loaderPath)}${line.slice(line.lastIndexOf('):'))}`
+      )
+
       continue
     }
 

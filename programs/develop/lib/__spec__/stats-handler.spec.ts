@@ -56,13 +56,42 @@ describe('wrapStatsBlocks', () => {
       '  │ This file was not compiled.'
     ].join('\n')
 
-    expect(plain(wrapStatsBlocks(raw)).split('\n')).toEqual([
+    expect(plain(wrapStatsBlocks(raw, '/pkg/dist')).split('\n')).toEqual([
       '⏵⏵⏵ Build warning in ./src/content/styles.css.',
       '    ⚠ An @import is still in this sheet.',
       '    │ PATH content/styles.css',
       '',
       '⏵⏵⏵ Build error in ./src/App.vue.',
       '    × This file was not compiled.'
+    ])
+  })
+
+  it('keeps the name of a loader that is not ours, without its folder', () => {
+    const raw = [
+      'ERROR in ./src/styles.scss',
+      '  × Module Error (from /repo/node_modules/.pnpm/sass-loader@16/node_modules/sass-loader/dist/cjs.js??ruleSet[1].rules[3].use[1]):',
+      '  │ Undefined variable.',
+      '',
+      'WARNING in ./src/a.txt',
+      '  ⚠ Module Warning (from C:\\repo\\loaders\\text-loader.js):',
+      '  │ Empty file.',
+      '',
+      'ERROR in ./src/b.css',
+      '  × Module Error (from /link/node_modules/extension-develop/dist/some-loader.mjs):',
+      '  │ ⏵⏵⏵ Error: Not compiled.'
+    ].join('\n')
+
+    expect(plain(wrapStatsBlocks(raw, '/pkg/dist')).split('\n')).toEqual([
+      '⏵⏵⏵ Build error in ./src/styles.scss.',
+      '    × Module Error (from sass-loader):',
+      '    │ Undefined variable.',
+      '',
+      '⏵⏵⏵ Build warning in ./src/a.txt.',
+      '    ⚠ Module Warning (from text-loader.js):',
+      '    │ Empty file.',
+      '',
+      '⏵⏵⏵ Build error in ./src/b.css.',
+      '    × Not compiled.'
     ])
   })
 
@@ -89,7 +118,7 @@ describe('wrapStatsBlocks', () => {
       `  ${paint('│')} ${paint('⏵⏵⏵')} An @import is still here.`
     ].join('\n')
 
-    expect(plain(wrapStatsBlocks(raw)).split('\n')).toEqual([
+    expect(plain(wrapStatsBlocks(raw, '/pkg/dist')).split('\n')).toEqual([
       '⏵⏵⏵ Build warning.',
       '    ⚠ Skipped a plugin.',
       '',

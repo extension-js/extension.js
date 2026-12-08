@@ -55,6 +55,8 @@ export interface DeadCssUrlLoaderOptions {
   inlineImports?: boolean
   // Set when the tool that compiles this kind of sheet is not installed.
   uncompiled?: boolean
+  // False when the project keeps its @property rules out of the page.
+  registerCssPropertiesOnPage?: boolean
 }
 
 export interface DeadCssUrlLoaderContext {
@@ -455,6 +457,7 @@ export default function deadCssUrlLoader(
     undefined,
     options.gecko === true,
     options.baseAttribute,
-    options.baseScheme
+    options.baseScheme,
+    options.registerCssPropertiesOnPage !== false
   )
 }

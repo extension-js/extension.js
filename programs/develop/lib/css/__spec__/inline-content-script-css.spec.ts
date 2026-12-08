@@ -246,6 +246,26 @@ describe('toRuntimeStylesheetModule', () => {
     )
   })
 
+  it('writes @property rules for the page unless the project turns that off', () => {
+    const registers =
+      '@property --ring { syntax: "<length>"; inherits: false; initial-value: 2px; }\n.a { outline-width: var(--ring); }'
+    const onPage = toRuntimeStylesheetModule(registers)
+    const offPage = toRuntimeStylesheetModule(
+      registers,
+      [],
+      undefined,
+      false,
+      undefined,
+      undefined,
+      false
+    )
+
+    expect(onPage).toContain('CSSPropertyRule')
+    expect(offPage).not.toContain('CSSPropertyRule')
+    // The sheet itself keeps the rule either way.
+    expect(offPage).toContain('@property --ring')
+  })
+
   it('takes no base from a global the page can set', () => {
     const module = toRuntimeStylesheetModule(css)
     const exported = evaluateModule(module, {
