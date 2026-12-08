@@ -24,11 +24,21 @@ export type CdpEvalOutcome =
   | {ok: true; value: unknown; truncated?: true}
   | {ok: false; error: {name: string; message: string; engine: 'chromium'}}
 
+export interface CdpEvent {
+  method: string
+  params: Record<string, unknown>
+  sessionId?: string
+}
+
 export interface CdpSession {
+  // A sessionId addresses a target this connection attached to.
   send: (
     method: string,
-    params?: Record<string, unknown>
+    params?: Record<string, unknown>,
+    sessionId?: string
   ) => Promise<Record<string, unknown>>
+  // Every event the browser pushes, and the call that stops listening.
+  onEvent?: (listener: (event: CdpEvent) => void) => () => void
   close: () => void
 }
 
@@ -187,6 +197,7 @@ export function connectSession(
         reject: (error: Error) => void
       }
     >()
+    const listeners = new Set<(event: CdpEvent) => void>()
     let nextId = 0
 
     const failPending = (reason: string) => {
@@ -197,6 +208,9 @@ export function connectSession(
     socket.on('message', (data: WebSocket.Data) => {
       let frame: {
         id?: number
+        method?: string
+        params?: Record<string, unknown>
+        sessionId?: string
         result?: Record<string, unknown>
         error?: {message?: string}
       }
@@ -204,6 +218,18 @@ export function connectSession(
       try {
         frame = JSON.parse(data.toString())
       } catch {
+        return
+      }
+
+      if (typeof frame.id !== 'number' && typeof frame.method === 'string') {
+        const event: CdpEvent = {
+          method: frame.method,
+          params: frame.params || {},
+          ...(frame.sessionId ? {sessionId: frame.sessionId} : {})
+        }
+
+        for (const listener of listeners) listener(event)
+
         return
       }
 
@@ -228,12 +254,24 @@ export function connectSession(
 
     socket.on('open', () => {
       resolve({
-        send: (method, params = {}) =>
+        send: (method, params = {}, sessionId) =>
           new Promise((resolveSend, rejectSend) => {
             const id = ++nextId
             pending.set(id, {resolve: resolveSend, reject: rejectSend})
-            socket.send(JSON.stringify({id, method, params}))
+            socket.send(
+              JSON.stringify({
+                id,
+                method,
+                params,
+                ...(sessionId ? {sessionId} : {})
+              })
+            )
           }),
+        onEvent: (listener) => {
+          listeners.add(listener)
+
+          return () => listeners.delete(listener)
+        },
         close: () => socket.close()
       })
     })

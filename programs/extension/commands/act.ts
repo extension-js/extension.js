@@ -43,7 +43,12 @@ import {
 import {LOG_CONTEXTS, type LogContext} from '../helpers/log-contexts'
 import {
   alreadyNamesEngine,
+  clickClosedPopup,
   clickFiredOnClicked,
+  clickLeftPopupOpen,
+  clickShowedNoPopup,
+  clickShowedNoPopupPlain,
+  clickShowedNoPopupStep,
   clickToggledSidePanel,
   commandDescriptions,
   controlDisabledInSession,
@@ -250,6 +255,8 @@ const REFUSAL_TO_CODE: Record<string, ErrorCode> = {
   tab_not_found: CODES.E_TARGET_NOT_FOUND,
   // The manifest never declares the surface, so there is nothing to open.
   surface_not_declared: CODES.E_TARGET_NOT_FOUND,
+  // The toolbar click went out and the declared popup never showed.
+  popup_not_observed: CODES.E_TARGET_NOT_FOUND,
   // The document's own CSP forbids the in-page executor, so no expression
   // runs there. Not a fault in the expression and not a missing feature.
   csp_blocks_eval: CODES.E_CSP_BLOCKS_EVAL,
@@ -726,6 +733,8 @@ function declaresActiveTab(manifest: Record<string, unknown>): boolean {
   )
 }
 
+const POPUP_DECLARED_WAIT_MS = 4000
+
 // Chromium opens a popup only on a user gesture, and the debugger's
 // Extensions.triggerAction (Chromium 149+ over the port) is the toolbar click.
 async function openThroughToolbarClick(
@@ -779,17 +788,24 @@ async function openThroughToolbarClick(
     // The debugger still finds the tab when the session holds only one.
   }
 
+  const manifest = readSessionManifest(bridge, projectPath, browser) ?? {}
+  const declaresPopup = manifestDeclaresPopup(manifest)
+  // A declared popup gets longer to load before the click is called unseen.
+  const popupWaitMs = declaresPopup
+    ? Math.min(timeoutMs, POPUP_DECLARED_WAIT_MS)
+    : undefined
+
   const outcome = await trigger({
     cdpPort,
     extensionId,
     tabUrl,
     timeoutMs,
-    browser
+    browser,
+    ...(popupWaitMs ? {popupWaitMs} : {})
   })
 
   if (!outcome.ok) return refuse(outcome.reason, outcome.browserTooOld)
 
-  const manifest = readSessionManifest(bridge, projectPath, browser) ?? {}
   const manifestKey = actionManifestKey(manifest)
   const value: Record<string, unknown> = {
     via: 'trigger_action',
@@ -800,12 +816,20 @@ async function openThroughToolbarClick(
 
   if (declaresActiveTab(manifest)) value.activeTabGranted = true
 
-  const {page, closedSidebarUrl} = outcome
+  const {page, closedSidebarUrl, closedPopupUrl} = outcome
 
   if (closedSidebarUrl) {
     value.sidebarUrl = closedSidebarUrl
     value.triggered = 'sidebar'
     value.closed = true
+  } else if (closedPopupUrl) {
+    value.popupUrl = closedPopupUrl
+    value.triggered = 'popup'
+    value.closed = true
+  } else if (page && outcome.popupAlreadyOpen) {
+    value.popupUrl = page.url
+    value.opened = 'popup'
+    value.alreadyOpen = true
   } else if (
     page &&
     (page.kind ?? clickedPageKind(manifest, page.url)) === 'sidebar'
@@ -817,8 +841,27 @@ async function openThroughToolbarClick(
 
     if (surface === 'action') value.triggered = 'popup'
     else value.opened = 'popup'
-  } else {
+  } else if (!declaresPopup) {
     value.triggered = 'onClicked'
+  } else if (surface === 'popup') {
+    // The click went out, and nothing shows the popup it was sent to open.
+    return {
+      ok: false,
+      error: {
+        name: 'NotFound',
+        message: clickShowedNoPopupPlain(
+          outcome.tabUrl,
+          popupWaitMs ?? timeoutMs
+        ),
+        engine: 'chromium',
+        code: 'popup_not_observed',
+        hint: clickShowedNoPopupStep()
+      } as ActResultLike['error']
+    }
+  } else {
+    value.triggered = 'click'
+    value.popupObserved = false
+    value.waitedMs = popupWaitMs ?? timeoutMs
   }
 
   return {ok: true, value}
@@ -877,6 +920,19 @@ function openResultLines(value: unknown): string[] | undefined {
         granted
       )
     }
+
+    if (reply.triggered === 'click') {
+      return clickShowedNoPopup(
+        tabUrl,
+        Number((reply as {waitedMs?: unknown}).waitedMs) || 0
+      )
+    }
+
+    if ((reply as {closed?: unknown}).closed === true) {
+      return clickClosedPopup(tabUrl)
+    }
+
+    if (reply.alreadyOpen === true) return clickLeftPopupOpen(tabUrl)
 
     return openedWithToolbarClick(
       reply.triggered === 'popup' ? 'action' : 'popup',

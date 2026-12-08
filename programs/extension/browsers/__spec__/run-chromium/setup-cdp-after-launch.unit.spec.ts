@@ -72,6 +72,7 @@ vi.mock('../../browsers-lib/banner', async () => {
 })
 
 import * as fs from 'node:fs'
+import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import {claimCardKey} from '../../../helpers/messaging'
@@ -248,6 +249,74 @@ describe('setupCdpAfterLaunch', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  describe('a wire that never comes up', () => {
+    const failedHandshake = async (port: number) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-cdp-nowire-'))
+      tempDirs.push(root)
+      const outPath = path.join(root, 'dist', 'chromium')
+      fs.mkdirSync(outPath, {recursive: true})
+
+      const readyPath = readyPathFor(outPath)
+      fs.mkdirSync(path.dirname(readyPath), {recursive: true})
+      fs.writeFileSync(
+        readyPath,
+        JSON.stringify({status: 'ready', browser: 'chromium', runId: 'run-B'})
+      )
+
+      connectSpy.mockRejectedValueOnce(
+        new Error('CDP command timed out (12000ms): Target.setDiscoverTargets')
+      )
+
+      await expect(
+        setupCdpAfterLaunch(
+          {options: {mode: 'development', output: {path: outPath}}},
+          runtime({
+            browser: 'chrome',
+            port,
+            instanceId: 'test-instance',
+            launchRunId: 'run-B'
+          }),
+          [`--load-extension=${outPath}`, `--remote-debugging-port=${port}`]
+        )
+      ).rejects.toThrow('Target.setDiscoverTargets')
+
+      return JSON.parse(fs.readFileSync(readyPath, 'utf-8'))
+    }
+
+    it('still names the debugging port the browser answers on', async () => {
+      const server = http.createServer((request, response) => {
+        response.writeHead(request.url === '/json/list' ? 200 : 404, {
+          'content-type': 'application/json'
+        })
+
+        response.end('[{"id":"A1","type":"page"}]')
+      })
+      await new Promise<void>((resolve) =>
+        server.listen(0, '127.0.0.1', resolve)
+      )
+
+      const port = (server.address() as {port: number}).port
+
+      try {
+        expect((await failedHandshake(port)).cdpPort).toBe(port)
+      } finally {
+        await new Promise((resolve) => server.close(resolve))
+      }
+    })
+
+    it('names no port when nothing answers there', async () => {
+      const probe = http.createServer()
+      await new Promise<void>((resolve) =>
+        probe.listen(0, '127.0.0.1', resolve)
+      )
+
+      const port = (probe.address() as {port: number}).port
+      await new Promise((resolve) => probe.close(resolve))
+
+      expect('cdpPort' in (await failedHandshake(port))).toBe(false)
+    })
   })
 
   it.each([
