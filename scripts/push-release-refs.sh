@@ -30,4 +30,6 @@ printf '%s\n' "$RELEASE_DEPLOY_KEY" > "$key_file"
 printf 'github.com %s\n' "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$known_hosts"
 
 export GIT_SSH_COMMAND="ssh -i $key_file -o IdentitiesOnly=yes -o UserKnownHostsFile=$known_hosts -o StrictHostKeyChecking=yes"
-git push "git@github.com:${GITHUB_REPOSITORY}.git" "$@"
+# --atomic: a branch main refuses must take the tag down with it. A tag left
+# behind alone reads as a release to resume, cut from a commit main never got.
+git push --atomic "git@github.com:${GITHUB_REPOSITORY}.git" "$@"

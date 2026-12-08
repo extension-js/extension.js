@@ -61,7 +61,8 @@ function findCanary({
   runId = '77',
   runState = 'in_progress ',
   skip = 'false',
-  jobs = /** @type {string[]} */ ([])
+  jobs = /** @type {string[]} */ ([]),
+  apiFailures = 0
 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-gates-'))
   const bin = path.join(dir, 'bin')
@@ -71,6 +72,7 @@ function findCanary({
   fs.writeFileSync(output, '')
   fs.writeFileSync(path.join(dir, 'calls'), '0')
   fs.writeFileSync(path.join(dir, 'gh.log'), '')
+  fs.writeFileSync(path.join(dir, 'api-calls'), '0')
   fs.writeFileSync(path.join(dir, 'jobs'), jobs.map((l) => `${l}\n`).join(''))
   stub(bin, 'git', 'exit 0')
   stub(bin, 'sleep', 'exit 0')
@@ -93,7 +95,11 @@ case "$1 $2" in
   "run list") printf '%s' "${runId}" ;;
   "run view") printf '%s' "${runState}" ;;
 esac
-if [ "$1" = "api" ]; then cat "${dir}/jobs"; fi`
+if [ "$1" = "api" ]; then
+  n=$(( $(cat "${dir}/api-calls") + 1 )); echo "$n" > "${dir}/api-calls"
+  if [ "$n" -le "${apiFailures}" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
+  cat "${dir}/jobs"
+fi`
   )
 
   const script = path.join(dir, 'find.sh')
@@ -154,6 +160,30 @@ test('a canary run that read the corpus and the templates green stands for the g
   )
 
   assert.match(result.log, /api repos\/o\/r\/actions\/runs\/77\/jobs/)
+})
+
+test('a jobs read that fails and then answers still proves the commit', () => {
+  const result = findCanary({
+    appearsAt: 1,
+    jobs: GREEN_CANARY_RUN,
+    apiFailures: 3
+  })
+
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.outputs, /proved=true/)
+  assert.equal(result.log.match(/^api /gm)?.length, 4)
+})
+
+test('a jobs read that never answers proves nothing, and the gates run', () => {
+  const result = findCanary({
+    appearsAt: 1,
+    jobs: GREEN_CANARY_RUN,
+    apiFailures: 4
+  })
+
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.outputs, `canary=${CANARY}`)
+  assert.equal(result.log.match(/^api /gm)?.length, 4)
 })
 
 test('a Safari reading split across shards proves the commit', () => {

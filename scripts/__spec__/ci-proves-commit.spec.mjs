@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url'
 import {
   findProof,
   MAX_STEPS,
+  readAgain,
   runsEverySuite,
   SUITE_JOBS
 } from '../ci-proves-commit.mjs'
@@ -221,6 +222,8 @@ function runScript({ghBody}) {
         ...process.env,
         PATH: `${bin}${path.delimiter}${process.env.PATH}`,
         GITHUB_SHA: HEAD,
+        GH_RETRY_DELAY: '0',
+        GH_CALLS: path.join(dir, 'gh-calls'),
         GITHUB_REPOSITORY: 'o/r',
         GITHUB_REF_NAME: 'main',
         GITHUB_SERVER_URL: 'https://github.com',
@@ -267,6 +270,50 @@ test('an API that cannot be read answers no proof and exits clean', () => {
     result.stdout,
     /^The release runs its tests: CI could not be read/
   )
+})
+
+test('a read that fails on a passing error is asked again and then proves', () => {
+  const jobs = FULL.map((entry) => `${entry.conclusion}\\t${entry.name}`).join(
+    '\\n'
+  )
+  const result = runScript({
+    ghBody: `n=$(( $(cat "$GH_CALLS" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$GH_CALLS"
+if [ "$n" -le 2 ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
+case "$1 $2" in
+  "run list") echo '[{"databaseId":7,"conclusion":"success"}]' ;;
+  *) printf '${jobs}\\n' ;;
+esac`
+  })
+
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.outputs, /^proved=true\n/)
+})
+
+test('a read is asked four times at most, and a lasting error once', () => {
+  const failing = (message) => {
+    let calls = 0
+    const waits = []
+
+    assert.throws(() =>
+      readAgain(
+        () => {
+          calls++
+
+          throw Object.assign(new Error('gh failed'), {stderr: message})
+        },
+        {wait: (seconds) => waits.push(seconds), delay: 5}
+      )
+    )
+
+    return {calls, waits}
+  }
+
+  assert.deepEqual(failing('HTTP 502: Bad Gateway'), {
+    calls: 4,
+    waits: [5, 10, 15]
+  })
+
+  assert.deepEqual(failing('HTTP 404: Not Found'), {calls: 1, waits: []})
 })
 
 test('an answer that is not JSON answers no proof and exits clean', () => {
