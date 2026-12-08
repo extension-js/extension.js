@@ -193,6 +193,28 @@ export function renderAgentsBlock(folder: string, cliVersion: string): string {
 
 export type AgentsFileChange = 'created' | 'updated' | 'unchanged'
 
+// A start marker with no end marker before the next start is a stray one,
+// not a block. Replacing from it would take the owner's text with it.
+function findAgentsBlock(
+  text: string
+): {start: number; end: number} | undefined {
+  let start = text.indexOf(AGENTS_BLOCK_START)
+
+  while (start !== -1) {
+    const end = text.indexOf(AGENTS_BLOCK_END, start)
+
+    if (end === -1) return undefined
+
+    const next = text.indexOf(AGENTS_BLOCK_START, start + 1)
+
+    if (next === -1 || next > end) return {start, end}
+
+    start = next
+  }
+
+  return undefined
+}
+
 // Only the marked block is ours. Every other byte of the file stays.
 export function mergeAgentsFile(
   existing: string | undefined,
@@ -202,14 +224,13 @@ export function mergeAgentsFile(
     return {content: `${block}\n`, change: 'created'}
   }
 
-  const start = existing.indexOf(AGENTS_BLOCK_START)
-  const end = existing.indexOf(AGENTS_BLOCK_END)
+  const held = findAgentsBlock(existing)
 
-  if (start !== -1 && end > start) {
+  if (held) {
     const content =
-      existing.slice(0, start) +
+      existing.slice(0, held.start) +
       block +
-      existing.slice(end + AGENTS_BLOCK_END.length)
+      existing.slice(held.end + AGENTS_BLOCK_END.length)
 
     return {content, change: content === existing ? 'unchanged' : 'updated'}
   }

@@ -257,21 +257,28 @@ export function themeNotSupportedByBrowser(browser: string) {
   return lines.join('\n')
 }
 
+// The owner answers for what the extension collects. The one value named is
+// the answer for collecting nothing, and it is said to hold only then.
+function geckoDataCollectionSteps(): string[] {
+  return [
+    `The extension's owner declares what the extension collects. If it collects nothing, and only then, add this under ${colors.blue('browser_specific_settings.gecko')} in the manifest:`,
+    `  ${colors.yellow('"data_collection_permissions": {"required": ["none"]}')}`,
+    `See ${colors.underline('https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/')} for the other values.`
+  ]
+}
+
 export function missingGeckoDataCollectionPermissions() {
-  const lines: string[] = []
-  lines.push(
-    `${prefix('warn')} addons.mozilla.org requires ${colors.blue('browser_specific_settings.gecko.data_collection_permissions')} for new add-ons.`
-  )
+  return [
+    `${prefix('warn')} addons.mozilla.org requires ${colors.blue('browser_specific_settings.gecko.data_collection_permissions')} for new add-ons.`,
+    ...geckoDataCollectionSteps()
+  ].join('\n')
+}
 
-  lines.push(
-    `The extension's owner declares what the extension collects. The build proposes no value.`
-  )
-
-  lines.push(
-    `See ${colors.underline('https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/')} for the accepted values.`
-  )
-
-  return lines.join('\n')
+export function geckoDataCollectionNote() {
+  return [
+    `${prefix('info')} Before this add-on goes to addons.mozilla.org, the manifest needs ${colors.blue('browser_specific_settings.gecko.data_collection_permissions')}.`,
+    ...geckoDataCollectionSteps()
+  ].join('\n')
 }
 
 export function missingGeckoAddonId(declared: unknown) {

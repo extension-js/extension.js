@@ -55,7 +55,11 @@ function compile(
 }
 
 const plugin = (browser: string) =>
-  new UpdateManifest({manifestPath: '/m', browser: asBrowser(browser)})
+  new UpdateManifest({
+    manifestPath: '/m',
+    browser: asBrowser(browser),
+    zip: true
+  })
 
 const mv3 = {name: 'x', version: '1.0.0', manifest_version: 3}
 const mv2 = {name: 'x', version: '1.0.0', manifest_version: 2}

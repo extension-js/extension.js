@@ -45,6 +45,9 @@ import {
 const FETCH_TIMEOUT_MS = 30_000
 // The whole reference is about 1.3 MB. Anything far past it is not the docs.
 const MAX_BYTES = 20 * 1024 * 1024
+// The site documents a release some time after it is published, so a copy
+// saved on release day is checked again once it is this old.
+const RECHECK_AFTER_MS = 3 * 24 * 60 * 60 * 1000
 
 type DocsOptions = {
   output?: 'pretty' | 'json'
@@ -249,28 +252,47 @@ export async function saveDocs(
   const target = resolveTarget(project, opts.dir ?? DOCS_FOLDER)
   const folder = path.relative(project, target).split(path.sep).join('/')
   const held = readTargetStamp(target)
+  const sameVersion = !opts.force && held?.cliVersion === version
+  const age = held ? deps.now().getTime() - Date.parse(held.fetchedAt) : NaN
   // The copy is matched to the CLI that saved it, so the same version
   // answers from disk and a run with no network still succeeds.
-  const current = !opts.force && held?.cliVersion === version
+  const settled = sameVersion && age >= 0 && age < RECHECK_AFTER_MS
   let stamp = held
+  let status: 'saved' | 'current' = 'current'
 
-  if (!current || !stamp) {
-    const {text, snapshot} = await download(deps.fetchDocs, version)
+  if (!settled || !stamp) {
+    let fetched: Awaited<ReturnType<typeof download>> | undefined
 
-    stamp = docsStamp(text, snapshot, {
-      cliVersion: version,
-      source: DOCS_SOURCE_URL,
-      fetchedAt: deps.now().toISOString()
-    })
+    try {
+      fetched = await download(deps.fetchDocs, version)
+    } catch (error) {
+      // An aged copy of this version still serves when the site does not.
+      if (!sameVersion || !stamp || !(error instanceof DocsRefusal)) throw error
+    }
 
-    const files = new Map<string, string>(
-      snapshot.pages.map((page) => [page.file, page.body])
-    )
+    if (fetched) {
+      const {text, snapshot} = fetched
+      const next = docsStamp(text, snapshot, {
+        cliVersion: version,
+        source: DOCS_SOURCE_URL,
+        fetchedAt: deps.now().toISOString()
+      })
+      const files = new Map<string, string>(
+        snapshot.pages.map((page) => [page.file, page.body])
+      )
 
-    files.set('README.md', renderDocsIndex(snapshot, stamp))
-    files.set(DOCS_STAMP_FILE, `${JSON.stringify(stamp, null, 2)}\n`)
-    writeFolder(target, files)
+      // The same bytes for the same version are the copy already on disk.
+      status =
+        sameVersion && stamp?.sha256 === next.sha256 ? 'current' : 'saved'
+
+      stamp = next
+      files.set('README.md', renderDocsIndex(snapshot, stamp))
+      files.set(DOCS_STAMP_FILE, `${JSON.stringify(stamp, null, 2)}\n`)
+      writeFolder(target, files)
+    }
   }
+
+  if (!stamp) throw new Error('unreachable: no docs stamp after a save')
 
   const agentsFile =
     opts.agentsFile === false
@@ -278,7 +300,7 @@ export async function saveDocs(
       : writeAgentsFile(project, folder, version)
 
   return {
-    status: current ? 'current' : 'saved',
+    status,
     value: {
       folder,
       path: target,

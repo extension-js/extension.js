@@ -83,14 +83,17 @@ export class UpdateManifest {
   private reportedKeptPages = new Set<string>()
   // The missing add-on ID warning is said once per build and once per session.
   private reportedGeckoAddonId = false
+  private readonly zip: boolean
+  private notedDataCollection = false
 
   constructor(options: PluginInterface) {
     this.manifestPath = options.manifestPath
     this.browser = options.browser || 'chrome'
+    this.zip = options.zip === true
   }
 
-  // Store-readiness hint for AMO submissions: production artifacts
-  // only, so dev recompiles don't repeat it on every save.
+  // Store-readiness hint for AMO submissions: production artifacts only.
+  // It is a warning once the build packs an archive, and a note before that.
   private warnMissingDataCollection(
     compiler: Compiler,
     compilation: Compilation,
@@ -101,6 +104,15 @@ export class UpdateManifest {
       !isGeckoBasedBrowser(String(this.browser)) ||
       !missingGeckoDataCollectionPermissions(manifest)
     ) {
+      return
+    }
+
+    if (!this.zip) {
+      if (!this.notedDataCollection) {
+        this.notedDataCollection = true
+        humanLine(messages.geckoDataCollectionNote())
+      }
+
       return
     }
 

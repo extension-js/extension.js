@@ -97,6 +97,8 @@ export type BrowserDefaulted<T extends {browser: unknown}> = Omit<
 export type PluginInterface = {
   manifestPath: string
   browser?: DevOptions['browser']
+  /** This build packs an archive for a store (`--zip` or `--zip-source`). */
+  zip?: boolean
   includeList?: FilepathList
   /** The HTML page entries of this build, for a step that reads page scripts. */
   pageList?: FilepathList

@@ -41,12 +41,14 @@ export class WebExtensionPlugin {
   public readonly browser: DevOptions['browser']
   public readonly devSession?: boolean
   public readonly define?: Record<string, unknown>
+  public readonly zip?: boolean
 
   constructor(options: PluginInterface) {
     this.manifestPath = options.manifestPath
     this.browser = options.browser || 'chrome'
     this.devSession = options.devSession
     this.define = options.define
+    this.zip = options.zip
   }
 
   public apply(compiler: Compiler): void {
@@ -101,7 +103,8 @@ export class WebExtensionPlugin {
     new ManifestPlugin({
       browser: this.browser,
       devSession: this.devSession,
-      manifestPath
+      manifestPath,
+      zip: this.zip
     }).apply(compiler)
 
     const pageEntries = forThisBuild(

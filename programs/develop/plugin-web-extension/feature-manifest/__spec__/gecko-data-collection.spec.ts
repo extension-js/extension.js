@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vitest'
 import {
   asCompilation,
   asCompiler,
@@ -53,6 +53,9 @@ describe('missingGeckoDataCollectionPermissions', () => {
   })
 })
 
+// eslint-disable-next-line no-control-regex
+const plain = (text: string) => text.replace(/\u001b\[[0-9;]*m/g, '')
+
 describe('UpdateManifest AMO data-collection warning', () => {
   const make = (
     mode: 'development' | 'production',
@@ -92,7 +95,8 @@ describe('UpdateManifest AMO data-collection warning', () => {
     mode: 'development' | 'production',
     browser: string,
     manifest: object | string,
-    errors: Error[] = []
+    errors: Error[] = [],
+    zip = true
   ) => {
     const {compiler, compilation} = make(
       mode,
@@ -100,9 +104,11 @@ describe('UpdateManifest AMO data-collection warning', () => {
       typeof manifest === 'string' ? manifest : JSON.stringify(manifest),
       errors
     )
-    new UpdateManifest({manifestPath: '/m', browser: asBrowser(browser)}).apply(
-      compiler
-    )
+    new UpdateManifest({
+      manifestPath: '/m',
+      browser: asBrowser(browser),
+      zip
+    }).apply(compiler)
 
     return compilation.warnings as Array<Error & {name?: string}>
   }
@@ -116,24 +122,74 @@ describe('UpdateManifest AMO data-collection warning', () => {
     )
   })
 
-  it('leaves the declaration to the owner and proposes no value', () => {
+  it('names the one value for collecting nothing, and says when it holds', () => {
     const warnings = run('production', 'firefox', bare)
     const warning = warnings.find((w) => w.name === 'AmoDataCollectionWarning')
-    // eslint-disable-next-line no-control-regex
-    const text = String(warning?.message).replace(/\u001b\[[0-9;]*m/g, '')
+    const text = plain(String(warning?.message))
 
     expect(text).toContain(
       'browser_specific_settings.gecko.data_collection_permissions'
     )
 
     expect(text).toContain("extension's owner")
+    expect(text).toContain('If it collects nothing, and only then')
+    expect(text).toContain(
+      '"data_collection_permissions": {"required": ["none"]}'
+    )
+
     expect(text).toContain(
       'https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/'
     )
+  })
 
-    expect(text).not.toMatch(/none/i)
-    expect(text).not.toContain('required"')
-    expect(text).not.toContain('{')
+  describe('on a build that packs no archive', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    const printed = (log: {mock: {calls: unknown[][]}}): string[] =>
+      log.mock.calls.map((call) => plain(call.join(' ')))
+
+    it('says it once as a note and adds no warning', () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+      const warnings = run('production', 'firefox', bare, [], false)
+
+      expect(
+        warnings.filter((w) => w.name === 'AmoDataCollectionWarning')
+      ).toEqual([])
+
+      expect(printed(log)).toHaveLength(1)
+      expect(printed(log)[0]).toContain(
+        'Before this add-on goes to addons.mozilla.org'
+      )
+
+      expect(printed(log)[0]).toContain(
+        '"data_collection_permissions": {"required": ["none"]}'
+      )
+
+      expect(printed(log)[0]).not.toMatch(/warning/i)
+    })
+
+    it('stays silent in development, for Chromium and once declared', () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+      run('development', 'firefox', bare, [], false)
+      run('production', 'chrome', bare, [], false)
+      run(
+        'production',
+        'firefox',
+        {
+          ...bare,
+          browser_specific_settings: {
+            gecko: {data_collection_permissions: {required: ['none']}}
+          }
+        },
+        [],
+        false
+      )
+
+      expect(printed(log).filter((line) => line.includes('addons'))).toEqual([])
+    })
   })
 
   it('stays quiet in development so watch recompiles do not repeat it', () => {

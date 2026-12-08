@@ -22,11 +22,15 @@ const tempFolder = trackTempFolders()
 const AMO_WARNING =
   'addons.mozilla.org requires browser_specific_settings.gecko.data_collection_permissions for new add-ons.'
 
+const AMO_OWNER_LINE =
+  "The extension's owner declares what the extension collects. If it collects nothing, and only then, add this under browser_specific_settings.gecko in the manifest:"
+
 // Captured from a build of this fixture before the word existed.
 const WARNING_FRAME_TEXT =
   `W_STORE_READINESS: ${AMO_WARNING}\n` +
-  "The extension's owner declares what the extension collects. The build proposes no value.\n" +
-  'See https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/ for the accepted values.'
+  `${AMO_OWNER_LINE}\n` +
+  '  "data_collection_permissions": {"required": ["none"]}\n' +
+  'See https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/ for the other values.'
 const ERROR_FRAME = {
   code: 'E_COMPILE',
   message: 'Build failed with errors',
@@ -100,7 +104,15 @@ function build(root: string, color: 'off' | 'on', flags: string[] = []) {
 
   return spawnSync(
     process.execPath,
-    [CLI_DIST, 'build', '--browser=firefox', '--no-addon-lint', ...flags],
+    // The store hint is a warning once the build packs an archive.
+    [
+      CLI_DIST,
+      'build',
+      '--browser=firefox',
+      '--no-addon-lint',
+      '--zip',
+      ...flags
+    ],
     {
       cwd: root,
       encoding: 'utf-8',
@@ -129,9 +141,7 @@ describe('a build with one warning, read without color (built CLI)', () => {
     expect(lines[at]).toBe(`${GLYPH} Warning: ${AMO_WARNING}`)
 
     // The lines under it are the same block, so they take no word.
-    expect(lines[at + 1]).toBe(
-      "The extension's owner declares what the extension collects. The build proposes no value."
-    )
+    expect(lines[at + 1]).toBe(AMO_OWNER_LINE)
 
     // The summary names the warning count itself, so it opens with the glyph alone.
     expect(lines[0]).toMatch(

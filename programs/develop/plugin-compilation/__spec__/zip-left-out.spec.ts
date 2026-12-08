@@ -250,6 +250,47 @@ describe('what the source zip leaves out beside the build output', () => {
     expect(warnings).toEqual([])
   })
 
+  it('leaves out the docs `extension docs --dir` saved under any name', async () => {
+    const stamp = JSON.stringify({generator: 'extension docs', pages: 2})
+
+    write(path.join(root, 'docs', 'extension', 'docs.json'), stamp)
+    write(path.join(root, 'docs', 'extension', 'README.md'), '# Saved')
+    write(path.join(root, 'docs', 'extension', 'commands', 'build.md'), '# B')
+    // A docs.json of the project's own, and a folder beside the saved one.
+    write(path.join(root, 'site', 'docs.json'), '{"name":"my docs"}')
+    write(path.join(root, 'site', 'intro.md'), 'SHIPPED')
+    write(path.join(root, 'docs', 'extension-notes.md'), 'SHIPPED')
+    write(path.join(root, 'docs', 'broken', 'docs.json'), '{not json')
+
+    const {warnings, names} = await sourceZip()
+
+    expect(names).toEqual(
+      [
+        ...SOURCE,
+        'docs/broken/docs.json',
+        'docs/extension-notes.md',
+        'site/docs.json',
+        'site/intro.md'
+      ].sort()
+    )
+
+    expect(warnings).toEqual([])
+
+    const included = await zipProject(root, outPath, {
+      zipSource: true,
+      zipSourceInclude: ['docs/extension']
+    })
+
+    expect(included.warnings).toEqual([])
+    expect(Object.keys(readZip(zipPath))).toEqual(
+      expect.arrayContaining([
+        'docs/extension/docs.json',
+        'docs/extension/README.md',
+        'docs/extension/commands/build.md'
+      ])
+    )
+  })
+
   it('packs the lockfile a .gitignore lists, so the reviewer installs the same versions', async () => {
     write(
       path.join(root, '.gitignore'),
