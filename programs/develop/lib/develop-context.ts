@@ -80,11 +80,17 @@ export function resolveDevelopInstallRoot(): string | undefined {
   }
 }
 
-export function resolveDevelopDistFile(stem: string): string {
+export function resolveDevelopDistRoot(): string {
   const installRoot = resolveDevelopInstallRoot()
-  const distRoot = installRoot
+
+  return installRoot
     ? path.join(installRoot, 'dist')
     : path.resolve(__dirname, '..')
+}
+
+export function resolveDevelopDistFile(stem: string): string {
+  const installRoot = resolveDevelopInstallRoot()
+  const distRoot = resolveDevelopDistRoot()
   const base = path.join(distRoot, stem)
   const candidates = [`${base}.js`, `${base}.cjs`, `${base}.mjs`, base]
 

@@ -23,9 +23,11 @@ export async function cssInContentScriptLoader(
   manifestPath: string,
   mode: DevOptions['mode'],
   usage: PreprocessorUsage = {},
-  browser: DevOptions['browser'] = 'chrome'
+  browser: DevOptions['browser'] = 'chrome',
+  registerCssPropertiesOnPage = true
 ): Promise<RuleSetRule[]> {
   return buildCssRules(projectPath, mode, usage, {
+    registerCssPropertiesOnPage,
     gecko: isGeckoBasedBrowser(String(browser)),
     baseAttribute: extensionBaseAttributeFor(manifestPath, browser),
     baseScheme: extensionSchemeFor(String(browser)),

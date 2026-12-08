@@ -107,6 +107,8 @@ export type PluginInterface = {
    * top-level map for that browser.
    */
   define?: Record<string, unknown>
+  /** `false` keeps `@property` rules of a content script sheet off the page. */
+  registerCssPropertiesOnPage?: boolean
   /** True inside `extension dev`: the one axis that turns dev instrumentation
    * (dev CSP, injected permissions, reload client, page HMR) on. A build in
    * development mode is shippable and keeps the author's manifest. */
@@ -690,6 +692,7 @@ export interface CommonWebpackOptions {
   include?: IncludeFilesConfig
   exclude?: ExcludeFilesConfig
   perfBudgets?: PerfBudgetsConfig
+  registerCssPropertiesOnPage?: boolean
   /**
    * Companion extensions (load-only). Each entry must be an unpacked extension root
    * containing a manifest.json. These are loaded alongside the user extension in
@@ -935,6 +938,13 @@ export interface FileConfig {
    * `browser.<vendor>.exclude` and `commands.<name>.exclude` add to it.
    */
   exclude?: ExcludeFilesConfig
+  /**
+   * A content script sheet lives in a shadow root, where an `@property` rule
+   * registers nothing, so its registrations are also written into the page's
+   * document. `false` keeps them out of the page: a framework that relies on
+   * them, Tailwind v4 among them, then loses those defaults in the shadow root.
+   */
+  registerCssPropertiesOnPage?: boolean
   /**
    * Customizes the bundler config before the compiler is built. The second
    * argument names the target browser, the bundler mode and the command.

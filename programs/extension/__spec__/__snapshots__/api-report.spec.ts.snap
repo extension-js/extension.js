@@ -122,6 +122,7 @@ interface FileConfig {
     folders?: SpecialFoldersConfig;
     include?: IncludeFilesConfig;
     exclude?: ExcludeFilesConfig;
+    registerCssPropertiesOnPage?: boolean;
     config?: (config: any, context: ConfigHookContext) => any;
     configResolved?: (config: any, context: ConfigHookContext) => any;
 }

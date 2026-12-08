@@ -379,6 +379,21 @@ describe('JsFrameworksPlugin and a framework that is not installed', () => {
 
     expect(missingRules(compiler)).toEqual([])
   })
+
+  it('finds a rule the user nested or wrote with a function', async () => {
+    const root = makeProject({'manifest.json': MANIFEST})
+    const compiler = await configure(root, {
+      rules: [
+        {oneOf: [{test: /\.vue$/, loader: fromDevelop.resolve('vue-loader')}]},
+        {
+          test: (file: string) => file.endsWith('.svelte'),
+          loader: fromDevelop.resolve('vue-loader')
+        }
+      ]
+    })
+
+    expect(missingRules(compiler)).toEqual([])
+  })
 })
 
 describe('JsFrameworksPlugin and user rules', () => {

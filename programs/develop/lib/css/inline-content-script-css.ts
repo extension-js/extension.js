@@ -263,7 +263,8 @@ export function toRuntimeStylesheetModule(
   baseAttribute: string = EXTENSION_BASE_ATTRIBUTE,
   baseScheme: string = gecko
     ? GECKO_EXTENSION_SCHEME
-    : CHROMIUM_EXTENSION_SCHEME
+    : CHROMIUM_EXTENSION_SCHEME,
+  registerPropertiesOnPage = true
 ): string {
   const root = JSON.stringify(EXTENSION_ROOT_PLACEHOLDER)
   const rooted = `__extjsCssText.split(${root}).join(__extjsExtensionRoot())`
@@ -337,11 +338,13 @@ export function toRuntimeStylesheetModule(
           ...registeredPropertyLines(
             // A rule that names an extension file has no address until the
             // sheet is read, and a registration takes no such value anyway.
-            readRegisteredProperties(css).filter(
-              (rule) =>
-                !rule.includes(EXTENSION_ROOT_PLACEHOLDER) &&
-                !rule.includes('__EXTENSIONJS_CSS_FILE_')
-            )
+            registerPropertiesOnPage
+              ? readRegisteredProperties(css).filter(
+                  (rule) =>
+                    !rule.includes(EXTENSION_ROOT_PLACEHOLDER) &&
+                    !rule.includes('__EXTENSIONJS_CSS_FILE_')
+                )
+              : []
           ),
           `module.exports = "data:text/css;charset=utf-8," + encodeURIComponent(${text});`,
           ''

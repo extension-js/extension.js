@@ -190,6 +190,23 @@ export function strictPortTaken(port: number) {
   )
 }
 
+// --port 80 without the rights to bind it: no other process holds the port.
+export function strictPortDenied(port: number) {
+  return (
+    `${getLoggingPrefix('error')} This user is not allowed to listen on port ${port}, and strict port allows no other.\n` +
+    `Ports below 1024 need elevated rights on most systems. Pick a port from 1024 up, or drop ${colors.blue('--strict-port')} (${colors.blue('strictPort')} in extension.config.js) to let the dev server move to the next free one.`
+  )
+}
+
+export function strictPortUnbindable(port: number, host: string, code: string) {
+  const reason = code ? ` (${code})` : ''
+
+  return (
+    `${getLoggingPrefix('error')} The dev server cannot listen on ${host}:${port}${reason}, and strict port allows no other.\n` +
+    `The port is not reported as in use, so check that ${colors.blue('--host')} names an address of this machine and that the port is a number from 0 to 65535.`
+  )
+}
+
 export function portInUse(requestedPort: number, newPort: number) {
   return (
     `${getLoggingPrefix('warn')} Port ${requestedPort} is in use.\n` +

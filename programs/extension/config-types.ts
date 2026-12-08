@@ -479,6 +479,13 @@ export interface FileConfig {
    */
   exclude?: ExcludeFilesConfig
   /**
+   * A content script sheet lives in a shadow root, where an `@property` rule
+   * registers nothing, so its registrations are also written into the page's
+   * document. `false` keeps them out of the page: a framework that relies on
+   * them, Tailwind v4 among them, then loses those defaults in the shadow root.
+   */
+  registerCssPropertiesOnPage?: boolean
+  /**
    * Escape hatch to customize the underlying Rspack/webpack-compatible
    * configuration. Receives and returns a bundler `Configuration` object.
    * Typed loosely to avoid requiring bundler types in consumer projects.

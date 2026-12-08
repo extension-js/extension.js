@@ -55,6 +55,7 @@ A browser honors an `@property` rule only in a sheet of the document. Inside a s
 - A sheet with no `@property` rule adds no code and no element.
 - The element goes ahead of the page's own sheets, so a page that registers the same name, by rule or by `CSS.registerProperty`, keeps its own definition. The shadow root then reads the page's definition too, since a document holds one registration per name.
 - A page that uses the same name without registering it starts to read the registration. A property registered with `inherits: false` stops inheriting on that page. Pick names a page is unlikely to use for properties of your own.
+- `registerCssPropertiesOnPage: false` at the top level of `extension.config.js` turns this off for every content script sheet. No rule reaches the page, and a sheet that leans on registered properties loses them in a shadow root again. It is on by default, since that is what makes a Tailwind v4 sheet render in a shadow root.
 - A rule inside `@media` or `@supports` keeps its condition. A rule inside `@layer` is placed without the layer, which would otherwise join the page's layer order. A rule whose value names a file of the extension is left out.
 - Where a page's `style-src` refuses the element, which happens to a MAIN world script, the rules go into a constructed sheet at the start of `adoptedStyleSheets`.
 - A browser with no `@property` support gets no element.

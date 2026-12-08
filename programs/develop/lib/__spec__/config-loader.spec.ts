@@ -39,6 +39,18 @@ describe('config-loader', () => {
     expect(defaults.perfBudgets).toBe(5)
   })
 
+  it('keeps the switch that holds @property rules off the page', async () => {
+    const dir = makeTempFolder('tmp-extjs-css-properties-')
+    fs.writeFileSync(
+      path.join(dir, 'extension.config.js'),
+      'module.exports = {registerCssPropertiesOnPage: false}\n',
+      'utf-8'
+    )
+
+    const defaults = await loadProjectConfigDefaults(dir, {mode: 'production'})
+    expect(defaults.registerCssPropertiesOnPage).toBe(false)
+  })
+
   it('loadCommandConfig on a remote URL resolves empty without walking the disk', async () => {
     // dev asks for commands.dev.* before the URL is cloned; 4.1.13 walked
     // the URL as a relative path and never returned.
