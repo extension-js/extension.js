@@ -1,3 +1,6 @@
+import * as fs from 'node:fs'
+import * as os from 'node:os'
+import * as path from 'node:path'
 import {type Compilation, type Compiler, sources} from '@rspack/core'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {DEV_BUILD_GLOBAL} from '../reload-dispatch'
@@ -502,6 +505,79 @@ describe('InjectBridgeRelay', () => {
     setAsset('content_scripts/content-0.js', body)
     runProcessAssets()
     expect(getAssetSource('content_scripts/content-0.js')).toBe(body)
+  })
+
+  // The manifest names no panel page. The devtools page creates each one at
+  // runtime, so the relay finds them where the build does: in that call.
+  it('prepends the relay to a page chrome.devtools.panels.create names', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'extjs-panel-relay-'))
+
+    const write = (file: string, body: string) => {
+      fs.mkdirSync(path.dirname(path.join(root, file)), {recursive: true})
+      fs.writeFileSync(path.join(root, file), body)
+    }
+
+    write(
+      'manifest.json',
+      JSON.stringify({
+        manifest_version: 3,
+        name: 'panel',
+        version: '1.0.0',
+        devtools_page: 'devtools/index.html'
+      })
+    )
+
+    write('devtools/index.html', '<script src="./index.js"></script>')
+    write(
+      'devtools/index.js',
+      'chrome.devtools.panels.create("Mine", "", "panel/index.html", () => {})'
+    )
+
+    write('panel/index.html', '<script src="./index.js"></script>')
+    write('panel/index.js', 'console.log("panel says hi")')
+
+    try {
+      const {compiler, runProcessAssets, setAsset, getAssetSource} =
+        makeCompiler()
+      new InjectBridgeRelay(bridgeOn, {
+        manifestPath: path.join(root, 'manifest.json'),
+        browser: 'chrome'
+      }).apply(compiler)
+
+      setAsset('panel/index.js', '/* panel */')
+      setAsset('devtools/index.js', '/* registrar */')
+      setAsset('other/index.js', '/* other */')
+      runProcessAssets()
+
+      const panel = getAssetSource('panel/index.js')
+
+      expect(panel).toContain('__extjsBridgeRelayInstalled')
+      expect(panel).toContain('var CONTEXT = "devtools"')
+      expect(panel.indexOf('__extjsBridgeRelayInstalled')).toBeLessThan(
+        panel.indexOf('/* panel */')
+      )
+
+      // The eval and inspect verbs of the devtools context stay with the
+      // page the manifest names, which answers alone.
+      expect(panel).toContain('var ANSWERS_VERBS = "0" !== "0"')
+      expect(getAssetSource('devtools/index.js')).toContain(
+        'var ANSWERS_VERBS = "1" !== "0"'
+      )
+
+      expect(getAssetSource('other/index.js')).toBe('/* other */')
+    } finally {
+      fs.rmSync(root, {recursive: true, force: true})
+    }
+  })
+
+  it('names no panel for a project with no manifest path', () => {
+    const {compiler, runProcessAssets, setAsset, getAssetSource} =
+      makeCompiler()
+    new InjectBridgeRelay(bridgeOn).apply(compiler)
+    setAsset('panel/index.js', '/* panel */')
+    runProcessAssets()
+
+    expect(getAssetSource('panel/index.js')).toBe('/* panel */')
   })
 
   it('does nothing when the bridge is off', () => {

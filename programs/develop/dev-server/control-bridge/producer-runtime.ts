@@ -6,6 +6,8 @@
 // ╚═════╝ ╚══════╝  ╚═══╝        ╚══════╝╚══════╝╚═╝  ╚═╝  ╚═══╝  ╚══════╝╚═╝  ╚═╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
+import {DEV_ENGINE_STORE_SOURCE} from '../../lib/dev-engine-store'
+
 export const CONTROL_PORT_ASSET_NAME = 'extension-js-control.json'
 
 // The bridge core: the connection, the control verbs and the logs. The
@@ -105,6 +107,11 @@ const PRODUCER_HEAD = `;(function () {
     var PENDING_ERRORS_KEY = "__extjsPendingErrors";
     var MAX_PENDING_ERRORS = 100;
     var PENDING_ERROR_TTL = 300000;
+
+    // A split incognito extension runs a second background of its own.
+    function inIncognito() {
+      try { return !!(g.chrome && g.chrome.extension && g.chrome.extension.inIncognitoContext) || undefined; } catch (e) { return undefined; }
+    }
 
     function nowId() {
       return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -626,15 +633,16 @@ const PRODUCER_HEAD = `;(function () {
           // The dev runtime keeps its own bookkeeping under __extjs* keys in
           // the same area: a whole-area read hides them and a clear keeps them.
           var isFrameworkKey = function (k) { return String(k).indexOf("__extjs") === 0; };
-          var withoutFrameworkKeys = function (r) {
-            if (args.key != null || !r || typeof r !== "object") return r;
+          var ownKeysOnly = function (r) {
+            if (!r || typeof r !== "object") return r;
             var own = {};
             for (var k in r) {
               if (Object.prototype.hasOwnProperty.call(r, k) && !isFrameworkKey(k)) own[k] = r[k];
             }
             return own;
           };
-          var onStorageOk = function (r) { replyOk(cmdId, isSet ? {set: Object.keys(args.items || {})} : withoutFrameworkKeys(r)); };
+          // A read that names its key answers with what that key holds.
+          var withoutFrameworkKeys = function (r) { return args.key != null ? r : ownKeysOnly(r); };
           var onStorageErr = function (e) { replyErr(cmdId, "StorageError", (e && e.message) || String(e)); };
           var callStorage = function (method, callArgs, onOk) {
             var storageFn = storageArea[method];
@@ -674,7 +682,7 @@ const PRODUCER_HEAD = `;(function () {
             // A clear removes every key but the runtime's own, so the session
             // keeps working. area.clear() would wipe those too.
             callStorage("get", [null], function (r) {
-              var ownKeys = Object.keys(withoutFrameworkKeys(r || {}) || {});
+              var ownKeys = Object.keys(ownKeysOnly(r || {}) || {});
               if (!ownKeys.length) { replyOk(cmdId, {removed: []}); return; }
               callStorage("remove", [ownKeys], function () { replyOk(cmdId, {removed: ownKeys}); });
             });
@@ -1027,8 +1035,8 @@ const PRODUCER_MIDDLE = `    function sanitize(args) {
 
     // The queue above lives in this context's memory only, so a background
     // that throws while it evaluates dies with the error still queued: the
-    // socket has not finished its handshake yet. Park log frames in extension
-    // storage too, where the NEXT context to connect can ship them.
+    // socket has not finished its handshake yet. Park log frames in the dev
+    // runtime's store too, where the NEXT context to connect can ship them.
     // Best effort by construction: the write is asynchronous, so a teardown
     // can cut it before the browser records anything.
     var parkedErrors = [];
@@ -1036,12 +1044,12 @@ const PRODUCER_MIDDLE = `    function sanitize(args) {
     // until read: the key is rewritten whole, so a write before the read
     // would erase the lines a background that just unloaded left behind.
     var inheritedParked = null;
+    // The dev runtime's own store, so the extension's storage.onChanged
+    // listeners and whole-area reads never see these lines.
     function storageLocalArea() {
       try {
-        var ns = (g.chrome && g.chrome.storage) || (g.browser && g.browser.storage);
-        var area = ns && ns.local;
-        if (!area || typeof area.get !== "function" || typeof area.set !== "function") return null;
-        return area;
+        var store = g.__extjsDevEngineStore;
+        return store && store.readsBack() ? store : null;
       } catch (e) { return null; }
     }
     function trimParked(list) {
@@ -1241,7 +1249,7 @@ const PRODUCER_MIDDLE = `    function sanitize(args) {
         backoff = 250;
         connectFailures = 0;
         try {
-          socket.send(JSON.stringify({type: "hello", v: 1, role: "producer", instanceId: INSTANCE_ID, acksReloads: true, build: g.__extjsDevBuild}));
+          socket.send(JSON.stringify({type: "hello", v: 1, role: "producer", instanceId: INSTANCE_ID, acksReloads: true, build: g.__extjsDevBuild, incognito: inIncognito()}));
         } catch (e) {
           // Ignore
         }
@@ -1375,11 +1383,13 @@ const PRODUCER_MIDDLE = `    function sanitize(args) {
     // they can't open the WS under page CSP, and sendMessage can echo-loop.
     function shipRelayedLog(ev, sender) {
       try {
+        // The page's own id for the line, so the server keeps one record of it.
+        var lineId = typeof ev.lid === "string" && ev.lid && ev.lid.length <= 64 ? "r" + ev.lid : nowId();
         send({
           type: "log",
           event: {
             v: 1,
-            id: nowId(),
+            id: lineId,
             timestamp: Date.now(),
             level: ev.level || "log",
             context: ev.context || "content",
@@ -1447,6 +1457,7 @@ export interface ProducerExecutor {
 
 function composeBridgeProducer(executor?: ProducerExecutor): string {
   return (
+    DEV_ENGINE_STORE_SOURCE +
     PRODUCER_HEAD +
     (executor?.handlers ?? '') +
     PRODUCER_MIDDLE +
@@ -1464,6 +1475,10 @@ const BRIDGE_RELAY_SOURCE = `;(function () {
     if (!g || g.__extjsBridgeRelayInstalled) return;
 
     var CONTEXT = "__EXTJS_CONTEXT__";
+    // A page the extension opens at runtime, such as a DevTools panel, logs
+    // under its surface's context and leaves that context's verbs to the
+    // page the manifest names.
+    var ANSWERS_VERBS = "__EXTJS_RELAY_ANSWERS__" !== "0";
     var chrome = g.chrome;
     if (!chrome || !chrome.runtime) return;
     var canRelay = typeof chrome.runtime.connect === "function";
@@ -1521,6 +1536,9 @@ const BRIDGE_RELAY_SOURCE = `;(function () {
       }
     }
 
+    var DOC_ID = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    var lineCount = 0;
+
     // Lazy named port to the SW producer: connecting wakes an idle SW, but
     // port frames never reach the extension's own onMessage listeners.
     var logPort = null;
@@ -1542,6 +1560,9 @@ const BRIDGE_RELAY_SOURCE = `;(function () {
     // Relay one log payload to the SW producer over the named port, redialing
     // once if the port went stale (SW restarted).
     function postLog(payload) {
+      // One id per console call, so a line that reaches the background twice
+      // is still one record.
+      payload.lid = DOC_ID + "-" + (++lineCount);
       if (!relayOverPort) return sendLog(payload);
 
       var p = getLogPort();
@@ -1626,6 +1647,7 @@ const BRIDGE_RELAY_SOURCE = `;(function () {
       if (chrome.runtime && chrome.runtime.onMessage) {
         chrome.runtime.onMessage.addListener(function (msg, _sender, sendResponse) {
           if (!msg || !msg.__extjsEvalRequest) return;
+          if (!ANSWERS_VERBS) return;
           if (!msg.target || msg.target.context !== CONTEXT) return; // not for me
           // The reply crosses as JSON on Chromium and as a clone on Firefox.
           // Its JSON form, with each cycle nulled, reads the same on both.
@@ -1681,6 +1703,7 @@ const BRIDGE_RELAY_SOURCE = `;(function () {
       if (chrome.runtime && chrome.runtime.onMessage) {
         chrome.runtime.onMessage.addListener(function (msg, _sender, sendResponse) {
           if (!msg || !msg.__extjsInspectRequest) return;
+          if (!ANSWERS_VERBS) return;
           if (!msg.target || msg.target.context !== CONTEXT) return; // not for me
           try {
             var args = msg.args || {};
@@ -1729,13 +1752,15 @@ const BRIDGE_RELAY_SOURCE = `;(function () {
 
 interface BuildRelayOptions {
   context: string
+  // False for a page that only logs: its context's verbs go to another page.
+  answersVerbs?: boolean
 }
 
 export function buildBridgeRelaySource(opts: BuildRelayOptions): string {
   return BRIDGE_RELAY_SOURCE.replace(
     /__EXTJS_CONTEXT__/g,
     String(opts.context || 'content')
-  )
+  ).replace(/__EXTJS_RELAY_ANSWERS__/g, opts.answersVerbs === false ? '0' : '1')
 }
 
 export interface BuildProducerOptions {

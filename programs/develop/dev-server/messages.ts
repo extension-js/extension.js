@@ -265,6 +265,14 @@ export function lateBootRegistration(afterMs?: number) {
   return `${getLoggingPrefix('warn')} The background registered a content script ${when}, when the first page was already open. If the script did not run on that page, reload it.`
 }
 
+export function duplicateBackground(restarted: boolean) {
+  const action = restarted
+    ? 'so the extension was restarted once to leave a single one.'
+    : 'and the extension could not be restarted. Reload it from the extensions page.'
+
+  return `${getLoggingPrefix('warn')} Two background workers of this extension were running at once, ${action} If its background still fails, stop this session and start it again.`
+}
+
 export function browserReopening(browser: string) {
   return `${getLoggingPrefix('info')} Reopening ${browser}…`
 }

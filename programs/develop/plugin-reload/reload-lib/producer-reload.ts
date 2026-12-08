@@ -285,6 +285,16 @@ const RELOAD_HANDLERS = `    // The manifest glob dialect: * is any run of chara
     // the open override tabs on its stock page. Only a fresh navigation to the
     // browser url (a tab reload does not) picks the override up again.
     var OVERRIDE_TABS_KEY = "__extjsDevOverrideTabs";
+
+    // The dev runtime's own store. Records kept in the extension's storage
+    // would fire its storage.onChanged listeners and show in its reads.
+    function engineStore() {
+      try {
+        var store = g.__extjsDevEngineStore;
+        return store && store.usable() ? store : null;
+      // A background with no readable global keeps no record between restarts
+      } catch (e) { return null; }
+    }
     var OVERRIDE_KINDS = ["newtab", "history", "bookmarks"];
 
     function overriddenKinds() {
@@ -336,7 +346,8 @@ const RELOAD_HANDLERS = `    // The manifest glob dialect: * is any run of chara
         }
       };
       var kinds = overriddenKinds();
-      if (!chrome.tabs || !chrome.tabs.query || !chrome.storage || !chrome.storage.local) return answer([]);
+      var store = engineStore();
+      if (!chrome.tabs || !chrome.tabs.query || !store) return answer([]);
       try { guard = setTimeout(function () { answer([]); }, 1000); } catch (e) {
         // Without a guard timer the tabs query answer still settles the call
       }
@@ -359,7 +370,7 @@ const RELOAD_HANDLERS = `    // The manifest glob dialect: * is any run of chara
             var rec = {};
             if (list.length) rec[OVERRIDE_TABS_KEY] = {at: Date.now(), tabs: list};
             if (pages.length) rec[PAGE_TABS_KEY] = {at: Date.now(), tabs: pages};
-            chrome.storage.local.set(rec, function () { noopLastError(); answer(list); });
+            store.set(rec, function () { answer(list); });
           // Unrecorded tabs only stay on the stock page, the restart goes on
           } catch (e) { answer([]); }
         });
@@ -373,9 +384,8 @@ const RELOAD_HANDLERS = `    // The manifest glob dialect: * is any run of chara
       // Every restart path flags the next generation's heal, so open tabs get
       // their content scripts back whichever path asked for the reload.
       try {
-        if (g.chrome && g.chrome.storage && g.chrome.storage.local) {
-          g.chrome.storage.local.set({__extjsDevPendingReinject: Date.now()}, noopLastError);
-        }
+        var flagStore = engineStore();
+        if (flagStore) flagStore.set({__extjsDevPendingReinject: Date.now()});
       } catch (e) {
         // An unwritten heal flag only skips the next generation's tab heal
       }
@@ -396,12 +406,12 @@ const RELOAD_HANDLERS = `    // The manifest glob dialect: * is any run of chara
     // unless the tab has navigated elsewhere since.
     function restoreOverrideTabsAtBoot() {
       var chrome = g.chrome;
-      if (!chrome || !chrome.storage || !chrome.storage.local || !chrome.tabs || !chrome.tabs.update) return;
-      chrome.storage.local.get(OVERRIDE_TABS_KEY, function (res) {
-        noopLastError();
+      var store = engineStore();
+      if (!chrome || !store || !chrome.tabs || !chrome.tabs.update) return;
+      store.get(OVERRIDE_TABS_KEY, function (res) {
         var rec = res && res[OVERRIDE_TABS_KEY];
         if (!rec || typeof rec !== "object" || !Array.isArray(rec.tabs)) return;
-        try { chrome.storage.local.remove(OVERRIDE_TABS_KEY, noopLastError); } catch (e) {
+        try { store.remove(OVERRIDE_TABS_KEY); } catch (e) {
           // A record left behind expires after 30 seconds and is ignored then
         }
         if (typeof rec.at !== "number" || Date.now() - rec.at > 30000) return;
@@ -457,12 +467,12 @@ const RELOAD_HANDLERS = `    // The manifest glob dialect: * is any run of chara
     // unless the extension did so itself. Each recorded tab once.
     function restorePageTabsAtBoot() {
       var chrome = g.chrome;
-      if (!chrome || !chrome.storage || !chrome.storage.local || !chrome.tabs || !chrome.tabs.query) return;
-      chrome.storage.local.get(PAGE_TABS_KEY, function (res) {
-        noopLastError();
+      var store = engineStore();
+      if (!chrome || !store || !chrome.tabs || !chrome.tabs.query) return;
+      store.get(PAGE_TABS_KEY, function (res) {
         var rec = res && res[PAGE_TABS_KEY];
         if (!rec || typeof rec !== "object" || !Array.isArray(rec.tabs)) return;
-        try { chrome.storage.local.remove(PAGE_TABS_KEY, noopLastError); } catch (e) {
+        try { store.remove(PAGE_TABS_KEY); } catch (e) {
           // A record left behind expires after 30 seconds and is ignored then
         }
         if (typeof rec.at !== "number" || Date.now() - rec.at > 30000) return;
@@ -1240,7 +1250,8 @@ const RELOAD_HANDLERS = `    // The manifest glob dialect: * is any run of chara
       try {
         var rec = {};
         rec[REGISTERED_RELOAD_KEY] = {at: Date.now(), tabs: tabIds, scripts: scriptIds};
-        g.chrome.storage.local.set(rec, noopLastError);
+        var reloadStore = engineStore();
+        if (reloadStore) reloadStore.set(rec);
       } catch (e) {
         // An unsaved record only skips the tab reload after the restart
       }
@@ -1325,12 +1336,12 @@ const RELOAD_HANDLERS = `    // The manifest glob dialect: * is any run of chara
     // reads in a row show the scripts registered, or a few seconds passed.
     function reloadRegisteredScriptTabsAtBoot() {
       var chrome = g.chrome;
-      if (!chrome || !chrome.storage || !chrome.storage.local) return;
-      chrome.storage.local.get(REGISTERED_RELOAD_KEY, function (res) {
-        noopLastError();
+      var store = engineStore();
+      if (!chrome || !store) return;
+      store.get(REGISTERED_RELOAD_KEY, function (res) {
         var rec = res && res[REGISTERED_RELOAD_KEY];
         if (!rec || typeof rec !== "object") return;
-        try { chrome.storage.local.remove(REGISTERED_RELOAD_KEY, noopLastError); } catch (e) {
+        try { store.remove(REGISTERED_RELOAD_KEY); } catch (e) {
           // A record left behind expires after 30 seconds and is ignored then
         }
         if (typeof rec.at !== "number" || Date.now() - rec.at > 30000 || !Array.isArray(rec.tabs)) return;
@@ -1833,13 +1844,12 @@ const RELOAD_BOOT = `    // Dev registrations outlive runtime.reload(), while th
     // Chromium 146 fires no onInstalled on runtime.reload() while 151 reports
     // an "update": the pre-reload storage flag (fresh only) covers the former.
     try {
-      var stBoot = g.chrome;
-      if (stBoot && stBoot.storage && stBoot.storage.local) {
-        stBoot.storage.local.get("__extjsDevPendingReinject", function (res) {
-          noopLastError();
+      var stBoot = engineStore();
+      if (stBoot) {
+        stBoot.get("__extjsDevPendingReinject", function (res) {
           var ts = res && res.__extjsDevPendingReinject;
           if (ts == null) return;
-          try { stBoot.storage.local.remove("__extjsDevPendingReinject", noopLastError); } catch (e) {
+          try { stBoot.remove("__extjsDevPendingReinject"); } catch (e) {
             // A flag left behind expires after 30 seconds and is ignored then
           }
           if (typeof ts !== "number" || Date.now() - ts > 30000) return;

@@ -6,6 +6,7 @@
 // ╚═╝  ╚═╝╚══════╝╚══════╝ ╚═════╝ ╚═╝  ╚═╝╚═════╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
+import {DEV_ENGINE_STORE_SOURCE} from '../../lib/dev-engine-store'
 import {
   getCanonicalContentScriptEntryName,
   parseCanonicalContentScriptAsset
@@ -253,13 +254,23 @@ export function buildDevContentScriptMarkerPrelude(
 // after a worker restart and reloads the tabs an edited entry matches. The
 // bridge producer calls the two exported hooks and falls back to its own
 // manifest path when this runtime is absent (Firefox, MV2, no worker).
-export const DEV_CONTENT_SCRIPTS_RUNTIME_SOURCE = `;(function () {
+export const DEV_CONTENT_SCRIPTS_RUNTIME_SOURCE = `${DEV_ENGINE_STORE_SOURCE};(function () {
   try {
     var g = (typeof globalThis !== "undefined" ? globalThis : self);
     if (!g || g.__extjsDevContentScriptsInstalled) return;
     var chrome = g.chrome;
     if (!chrome || !chrome.runtime || !chrome.scripting || !chrome.tabs) return;
     g.__extjsDevContentScriptsInstalled = true;
+
+    // The dev runtime's own store. Records kept in the extension's storage
+    // would fire its storage.onChanged listeners and show in its reads.
+    function engineStore() {
+      try {
+        var store = g.__extjsDevEngineStore;
+        return store && store.usable() ? store : null;
+      // A background with no readable global keeps no record between restarts
+      } catch (e) { return null; }
+    }
 
     var REGISTRY = ${JSON.stringify(DEV_CONTENT_SCRIPT_REGISTRY_ASSET)};
     var MARKER = ${JSON.stringify(DEV_CONTENT_SCRIPT_MARKER_KEY)};
@@ -634,10 +645,11 @@ export const DEV_CONTENT_SCRIPTS_RUNTIME_SOURCE = `;(function () {
       var names = [];
       for (var i = 0; i < entries.length; i++) names.push(entries[i].entry);
       try {
-        if (chrome.storage && chrome.storage.local) {
+        var flagStore = engineStore();
+        if (flagStore) {
           var flags = {__extjsDevPendingReinject: Date.now()};
           flags[STATIC_RELOAD_KEY] = {entries: names, at: Date.now()};
-          chrome.storage.local.set(flags, noop);
+          flagStore.set(flags);
         }
       } catch (e) {
         // Without the flag the next generation heals by bundle names alone
@@ -663,13 +675,13 @@ export const DEV_CONTENT_SCRIPTS_RUNTIME_SOURCE = `;(function () {
     // static entry too, and nothing but the name says its tabs are stale.
     function healStaticEntries() {
       try {
-        if (!chrome.storage || !chrome.storage.local) return;
-        chrome.storage.local.get([STATIC_RELOAD_KEY, STATIC_BUNDLES_KEY], function (res) {
-          noop();
+        var store = engineStore();
+        if (!store) return;
+        store.get([STATIC_RELOAD_KEY, STATIC_BUNDLES_KEY], function (res) {
           var flag = res && res[STATIC_RELOAD_KEY];
           var recorded = res && res[STATIC_BUNDLES_KEY];
           if (flag) {
-            try { chrome.storage.local.remove(STATIC_RELOAD_KEY, noop); } catch (e) {
+            try { store.remove(STATIC_RELOAD_KEY); } catch (e) {
               // A stale flag expires after 30 seconds, so a failed remove is safe
             }
           }
@@ -689,7 +701,7 @@ export const DEV_CONTENT_SCRIPTS_RUNTIME_SOURCE = `;(function () {
             try {
               var record = {};
               record[STATIC_BUNDLES_KEY] = current;
-              chrome.storage.local.set(record, noop);
+              store.set(record);
             } catch (e) {
               // Without the record the next boot skips the bundle name compare
             }

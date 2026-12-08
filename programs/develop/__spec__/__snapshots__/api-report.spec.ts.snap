@@ -1726,6 +1726,7 @@ interface HelloFrame {
     token?: string;
     acksReloads?: boolean;
     build?: string;
+    incognito?: boolean;
 }
 
 ## develop/dev-server/control-bridge/contracts#IncomingLogEvent
@@ -2335,6 +2336,7 @@ interface HelloFrame {
     token?: string;
     acksReloads?: boolean;
     build?: string;
+    incognito?: boolean;
 }
 
 ## develop/dev-server/control-bridge/contracts#IncomingLogEvent
