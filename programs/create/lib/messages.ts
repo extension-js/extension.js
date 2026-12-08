@@ -811,9 +811,10 @@ export function keepingExistingAgentsFile(projectName: string) {
 }
 
 // The add names the project folder: a bare `git add -A` would stage every
-// other change in the enclosing repository along with the scaffold.
+// other change in the enclosing repository. Forward slashes suit every shell.
 export function enclosingRepositoryKept(projectName: string, folder: string) {
-  const target = /^[\w./\\:-]+$/.test(folder) ? folder : `"${folder}"`
+  const posix = folder.replace(/\\/g, '/')
+  const target = /^[\w./:-]+$/.test(posix) ? posix : `"${posix}"`
 
   return (
     `${prefix('info')} ${colors.blue(projectName)} is inside a git repository, so it got no repository of its own.\n` +
