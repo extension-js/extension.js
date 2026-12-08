@@ -305,6 +305,36 @@ const LOCAL_TOOL_DIRS = new Set([
   '.extension-js-docs'
 ])
 const LOCAL_TOOL_FILES = new Set(['.mcp.json'])
+const SAVED_DOCS_STAMP = 'docs.json'
+const SAVED_DOCS_GENERATOR = 'extension docs'
+
+// `extension docs --dir <path>` saves under any name, so a saved copy is
+// known by the stamp it carries and not by its folder.
+function findSavedDocsFolders(projectDir: string, files: string[]): string[] {
+  const folders: string[] = []
+
+  for (const file of files) {
+    const posix = toPosix(file)
+
+    if (lowerBasename(posix) !== SAVED_DOCS_STAMP || !posix.includes('/')) {
+      continue
+    }
+
+    try {
+      const stamp = JSON.parse(
+        fs.readFileSync(path.join(projectDir, posix), 'utf8')
+      )
+
+      if (stamp?.generator === SAVED_DOCS_GENERATOR) {
+        folders.push(posix.slice(0, posix.lastIndexOf('/')))
+      }
+    } catch {
+      // Not a stamp of ours: the folder is the project's own.
+    }
+  }
+
+  return folders
+}
 
 export function isLocalToolConfig(file: string): boolean {
   const posix = toPosix(file)
@@ -808,11 +838,13 @@ export async function getFilesToZip(
   const ownFolder = manifestPath
     ? relativeWithin(projectDir, path.dirname(manifestPath))
     : undefined
+  const savedDocs = findSavedDocsFolders(projectDir, files)
   const candidates = files.filter(
     (file) =>
       !isDeniedFromSourceZip(file) &&
       !(output && isBuildOutput(file, projectDir, output)) &&
       !isLocalToolConfig(file) &&
+      !isUnderAny(file, savedDocs) &&
       (isRootLockfile(file) || !isGitIgnored(file)) &&
       !(!keepCompanions && isCompanionExtension(file, ownFolder))
   )

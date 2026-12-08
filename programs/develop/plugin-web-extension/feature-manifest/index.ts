@@ -28,11 +28,13 @@ export class ManifestPlugin {
   public readonly manifestPath: string
   public readonly browser: DevOptions['browser']
   private readonly devSession?: boolean
+  private readonly zip?: boolean
 
   constructor(options: PluginInterface) {
     this.manifestPath = options.manifestPath
     this.browser = options.browser || 'chrome'
     this.devSession = options.devSession
+    this.zip = options.zip
   }
 
   public apply(compiler: Compiler) {
@@ -57,7 +59,8 @@ export class ManifestPlugin {
 
     new UpdateManifest({
       manifestPath: this.manifestPath,
-      browser: this.browser
+      browser: this.browser,
+      zip: this.zip
     }).apply(compiler)
 
     // 3 - Patch web_accessible_resources from content script imports.

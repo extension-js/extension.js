@@ -59,7 +59,13 @@ interface Call {
 
 function depsFor(
   cwd: string,
-  options: {version?: string; text?: string; fail?: string; status?: number}
+  options: {
+    version?: string
+    text?: string
+    fail?: string
+    status?: number
+    now?: string
+  }
 ) {
   const calls: Call[] = []
 
@@ -67,7 +73,7 @@ function depsFor(
     calls,
     deps: {
       cwd: () => cwd,
-      now: () => new Date('2026-12-04T12:00:00.000Z'),
+      now: () => new Date(options.now ?? '2026-12-04T12:00:00.000Z'),
       cliVersion: () => options.version ?? '4.4.3',
       fetchDocs: async (
         url: string,
@@ -190,6 +196,70 @@ describe('extension docs', () => {
     expect(status).toBe('current')
     expect(value.agentsFile).toBe('unchanged')
     expect(offline.calls).toEqual([])
+  })
+
+  it('checks a copy of the same version again once it is three days old', async () => {
+    await saveDocs(undefined, {}, depsFor(project, {}).deps)
+
+    const stampPath = path.join(project, '.extension-js-docs/docs.json')
+    const fresh = depsFor(project, {now: '2026-12-07T11:59:00.000Z'})
+
+    expect((await saveDocs(undefined, {}, fresh.deps)).status).toBe('current')
+    expect(fresh.calls).toEqual([])
+
+    // The site still serves the same bytes: one read, and the clock restarts.
+    const same = depsFor(project, {now: '2026-12-07T12:00:00.000Z'})
+
+    expect((await saveDocs(undefined, {}, same.deps)).status).toBe('current')
+    expect(same.calls).toHaveLength(1)
+    expect(JSON.parse(fs.readFileSync(stampPath, 'utf8')).fetchedAt).toBe(
+      '2026-12-07T12:00:00.000Z'
+    )
+
+    const settled = depsFor(project, {now: '2026-12-08T12:00:00.000Z'})
+
+    await saveDocs(undefined, {}, settled.deps)
+    expect(settled.calls).toEqual([])
+
+    // The release docs landed since: the copy is replaced with no --force.
+    const released = depsFor(project, {
+      now: '2026-12-11T12:00:00.000Z',
+      text: SITE.replace('Build the extension.', 'Build it, as of 4.4.3.')
+    })
+    const {status, value} = await saveDocs(undefined, {}, released.deps)
+
+    expect(status).toBe('saved')
+    expect(value.fetchedAt).toBe('2026-12-11T12:00:00.000Z')
+    expect(
+      fs.readFileSync(
+        path.join(project, '.extension-js-docs/commands/build.md'),
+        'utf8'
+      )
+    ).toContain('as of 4.4.3')
+  })
+
+  it('answers from an aged copy when the site does not', async () => {
+    await saveDocs(undefined, {}, depsFor(project, {}).deps)
+
+    const stampPath = path.join(project, '.extension-js-docs/docs.json')
+    const before = fs.readFileSync(stampPath, 'utf8')
+
+    for (const options of [
+      {fail: 'getaddrinfo ENOTFOUND'},
+      {status: 503},
+      {text: 'not the docs'}
+    ]) {
+      const late = depsFor(project, {
+        ...options,
+        now: '2026-12-20T12:00:00.000Z'
+      })
+      const {status, value} = await saveDocs(undefined, {}, late.deps)
+
+      expect(status).toBe('current')
+      expect(value.pages).toBe(2)
+      expect(late.calls).toHaveLength(1)
+      expect(fs.readFileSync(stampPath, 'utf8')).toBe(before)
+    }
   })
 
   it('fetches again on --force and after an upgrade', async () => {
@@ -361,6 +431,24 @@ describe('extension docs', () => {
     expect(next.content).toContain('Extension.js 4.5.0')
     expect(next.content).not.toContain('Extension.js 4.4.3')
     expect(next.content.split(AGENTS_BLOCK_START)).toHaveLength(2)
+  })
+
+  it('removes no owner text when AGENTS.md holds one marker alone', () => {
+    const block = renderAgentsBlock('.extension-js-docs', '4.4.3')
+    const newer = renderAgentsBlock('.extension-js-docs', '4.5.0')
+
+    for (const stray of [AGENTS_BLOCK_START, AGENTS_BLOCK_END]) {
+      const mine = `# My rules\n\n${stray}\nNever push to main.\n\n## Mine too\n`
+      const first = mergeAgentsFile(mine, block)
+
+      expect(first.content).toBe(`${mine}\n${block}\n`)
+      expect(mergeAgentsFile(first.content, block).change).toBe('unchanged')
+
+      // The second run replaces its own block and nothing before it.
+      const second = mergeAgentsFile(first.content, newer)
+
+      expect(second.content).toBe(`${mine}\n${newer}\n`)
+    }
   })
 })
 
