@@ -23,6 +23,8 @@ export interface SnapProbes {
   describeSnap?: (name: string) => string
   // The table `snap connections <name>` prints, which needs no root.
   listConnections?: (name: string) => string
+  // The text of a small file, or nothing for a program or a missing file.
+  readScript?: (target: string) => string
 }
 
 export const snapProbes: SnapProbes = {
@@ -36,7 +38,11 @@ export const snapProbes: SnapProbes = {
       encoding: 'utf8',
       timeout: 3000,
       stdio: ['ignore', 'pipe', 'ignore']
-    })
+    }),
+  readScript: (target) =>
+    fs.statSync(target).size > WRAPPER_SIZE_LIMIT
+      ? ''
+      : fs.readFileSync(target, 'utf8')
 }
 
 // A classic Snap runs unconfined and reads what any program reads.
@@ -47,6 +53,26 @@ function isClassicSnap(name: string, probes: SnapProbes): boolean {
     )
   } catch {
     return false
+  }
+}
+
+// Ubuntu's /usr/bin/firefox and /usr/bin/chromium-browser are short shell
+// scripts that hand over to the Snap, so the browser that runs is confined.
+const WRAPPER_SIZE_LIMIT = 8 * 1024
+const WRAPPER_PATH = /^\/usr\/bin\/[^/]+$/
+const WRAPPER_HANDOVER = /^\s*(?:exec\s+)?\/snap\/bin\/([^/.\s"']+)/m
+
+function snapBehindWrapper(binary: string, probes: SnapProbes): string | null {
+  if (!WRAPPER_PATH.test(binary)) return null
+
+  try {
+    const script = probes.readScript?.(binary) ?? ''
+
+    if (!script.startsWith('#!')) return null
+
+    return WRAPPER_HANDOVER.exec(script)?.[1] ?? null
+  } catch {
+    return null
   }
 }
 
@@ -63,11 +89,13 @@ export function snapNameOf(
   if (probes.platform !== 'linux') return null
 
   const binary = String(binaryPath || '').trim()
-  const named = SNAP_COMMAND.exec(binary) || SNAP_PROGRAM.exec(binary)
+  const name =
+    (SNAP_COMMAND.exec(binary) || SNAP_PROGRAM.exec(binary))?.[1] ??
+    snapBehindWrapper(binary, probes)
 
-  if (!named || isClassicSnap(named[1], probes)) return null
+  if (!name || isClassicSnap(name, probes)) return null
 
-  return named[1]
+  return name
 }
 
 function placeUnder(root: string, target: string, probes: SnapProbes) {

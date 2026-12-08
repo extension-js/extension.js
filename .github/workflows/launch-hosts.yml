@@ -105,8 +105,8 @@ jobs:
           apt-get -o Acquire::Retries=5 update -qq
           apt-get -o Acquire::Retries=5 install -y -qq curl ca-certificates procps xvfb x11-utils imagemagick >/dev/null
           id dev >/dev/null 2>&1 || useradd -m -s /bin/bash dev
-          NODE_TGZ=$(curl -fsSL --retry 5 https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep 'linux-x64.tar.gz' | awk '{print $2}')
-          curl -fsSL --retry 5 "https://nodejs.org/dist/latest-v22.x/$NODE_TGZ" | tar -xz -C /usr/local --strip-components=1
+          NODE_TGZ=$(curl -fsSL --retry 5 --retry-all-errors https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep 'linux-x64.tar.gz' | awk '{print $2}')
+          curl -fsSL --retry 5 --retry-all-errors "https://nodejs.org/dist/latest-v22.x/$NODE_TGZ" | tar -xz -C /usr/local --strip-components=1
           node --version
           cp -r /mnt/c/launch-lane /home/dev/launch-lane
           chown -R dev /home/dev/launch-lane
@@ -143,13 +143,13 @@ jobs:
         run: |
           set -euo pipefail
           export DEBIAN_FRONTEND=noninteractive
-          curl -fsSL --retry 5 -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          curl -fsSL --retry 5 --retry-all-errors -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
           apt-get -o Acquire::Retries=5 install -y -qq /tmp/chrome.deb >/dev/null
           install -d -m 0755 /etc/apt/keyrings
-          curl -fsSL --retry 5 https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc
+          curl -fsSL --retry 5 --retry-all-errors https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc
           echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" > /etc/apt/sources.list.d/mozilla.list
           printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' > /etc/apt/preferences.d/mozilla
-          curl -fsSL --retry 5 https://packages.microsoft.com/keys/microsoft.asc -o /etc/apt/keyrings/microsoft.asc
+          curl -fsSL --retry 5 --retry-all-errors https://packages.microsoft.com/keys/microsoft.asc -o /etc/apt/keyrings/microsoft.asc
           echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.asc] https://packages.microsoft.com/repos/edge stable main" > /etc/apt/sources.list.d/microsoft-edge.list
           apt-get -o Acquire::Retries=5 update -qq
           apt-get -o Acquire::Retries=5 install -y -qq firefox microsoft-edge-stable >/dev/null
@@ -215,17 +215,17 @@ jobs:
           apt-get -o Acquire::Retries=5 update -qq
           apt-get -o Acquire::Retries=5 install -y -qq curl ca-certificates procps >/dev/null
           id dev >/dev/null 2>&1 || useradd -m -s /bin/bash dev
-          NODE_TGZ=$(curl -fsSL --retry 5 https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep 'linux-x64.tar.gz' | awk '{print $2}')
-          curl -fsSL --retry 5 "https://nodejs.org/dist/latest-v22.x/$NODE_TGZ" | tar -xz -C /usr/local --strip-components=1
+          NODE_TGZ=$(curl -fsSL --retry 5 --retry-all-errors https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep 'linux-x64.tar.gz' | awk '{print $2}')
+          curl -fsSL --retry 5 --retry-all-errors "https://nodejs.org/dist/latest-v22.x/$NODE_TGZ" | tar -xz -C /usr/local --strip-components=1
           node --version
           uname -r
-          curl -fsSL --retry 5 -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          curl -fsSL --retry 5 --retry-all-errors -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
           apt-get -o Acquire::Retries=5 install -y -qq /tmp/chrome.deb >/dev/null
           install -d -m 0755 /etc/apt/keyrings
-          curl -fsSL --retry 5 https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc
+          curl -fsSL --retry 5 --retry-all-errors https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc
           echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" > /etc/apt/sources.list.d/mozilla.list
           printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' > /etc/apt/preferences.d/mozilla
-          curl -fsSL --retry 5 https://packages.microsoft.com/keys/microsoft.asc -o /etc/apt/keyrings/microsoft.asc
+          curl -fsSL --retry 5 --retry-all-errors https://packages.microsoft.com/keys/microsoft.asc -o /etc/apt/keyrings/microsoft.asc
           echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.asc] https://packages.microsoft.com/repos/edge stable main" > /etc/apt/sources.list.d/microsoft-edge.list
           apt-get -o Acquire::Retries=5 update -qq
           apt-get -o Acquire::Retries=5 install -y -qq firefox microsoft-edge-stable >/dev/null
@@ -282,9 +282,9 @@ jobs:
           node node_modules/extension/bin/extension.cjs --version
       - name: Install the branded Chrome, Edge and Xvfb
         run: |
-          curl -fsSL --retry 5 -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          curl -fsSL --retry 5 --retry-all-errors -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
           sudo install -d -m 0755 /etc/apt/keyrings
-          curl -fsSL --retry 5 https://packages.microsoft.com/keys/microsoft.asc | sudo tee /etc/apt/keyrings/microsoft.asc >/dev/null
+          curl -fsSL --retry 5 --retry-all-errors https://packages.microsoft.com/keys/microsoft.asc | sudo tee /etc/apt/keyrings/microsoft.asc >/dev/null
           echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.asc] https://packages.microsoft.com/repos/edge stable main" | sudo tee /etc/apt/sources.list.d/launch-lane-edge.list >/dev/null
           sudo apt-get -o Acquire::Retries=5 update -qq
           sudo apt-get -o Acquire::Retries=5 install -y -qq /tmp/chrome.deb microsoft-edge-stable xvfb x11-utils imagemagick >/dev/null
@@ -346,6 +346,11 @@ jobs:
           sudo apt-get -o Acquire::Retries=5 update -qq
           sudo apt-get -o Acquire::Retries=5 install -y -qq xvfb x11-utils imagemagick >/dev/null
           ls -la /usr/bin/firefox
+          for snap in firefox chromium; do
+            printf '%s\n' '#!/bin/sh' "if ! [ -x /snap/bin/$snap ]; then" "    echo \"Command '\$0' requires the $snap snap to be installed.\"" '    exit 1' 'fi' "exec /snap/bin/$snap \"\$@\"" | sudo tee "/usr/bin/launch-lane-$snap-wrapper" >/dev/null
+            sudo chmod 0755 "/usr/bin/launch-lane-$snap-wrapper"
+          done
+          cat /usr/bin/launch-lane-firefox-wrapper
           for place in /opt /srv /mnt; do
             sudo mkdir -p "$place/launch-hosts"
             sudo chown "$USER" "$place/launch-hosts"

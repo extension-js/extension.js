@@ -1080,8 +1080,10 @@ export class ChromiumLaunchPlugin {
     )?.[1]
 
     // The pick stays the person's browser. Said once per binary, so a relaunch
-    // after a restart does not repeat it.
+    // after a restart does not repeat it, and only to a session that takes
+    // act verbs: no other session can ask for the click.
     if (
+      this.options.allowControl === true &&
       !saidTooOldForToolbarClick.has(browserBinaryLocation) &&
       utils.chromiumBuildBelow(
         {

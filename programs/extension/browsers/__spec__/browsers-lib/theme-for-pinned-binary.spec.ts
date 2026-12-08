@@ -27,7 +27,9 @@ describe('the built-in theme under a binary pinned by path', () => {
     '/Applications/Opera.app/Contents/MacOS/Opera',
     '/usr/bin/opera',
     '/Applications/Yandex.app/Contents/MacOS/Yandex',
-    '/usr/bin/yandex-browser'
+    '/usr/bin/yandex-browser',
+    // Yandex on Windows runs a file named browser.exe.
+    'C:\\Users\\me\\AppData\\Local\\Yandex\\YandexBrowser\\Application\\browser.exe'
   ])('is left out for %s', (binaryPath) => {
     expect(withoutThemeForBinary(ALL, binaryPath)).toEqual([DEVTOOLS, USER])
   })
@@ -39,6 +41,9 @@ describe('the built-in theme under a binary pinned by path', () => {
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
     // A folder named after Edge that holds another browser.
     '/home/me/microsoft-edge-tests/chrome',
+    // A person or a company folder named Yandex is not the browser's folder.
+    '/home/yandex/chromium/chrome',
+    'C:\\Users\\me\\AppData\\Local\\Yandex\\Tools\\chrome.exe',
     '',
     undefined
   ])('stays for %s', (binaryPath) => {
@@ -166,7 +171,12 @@ describe('the built-in theme beside a theme the project loads', () => {
   it.each([
     ['opera', undefined, 'opera'],
     ['yandex', undefined, 'yandex'],
-    ['chromium', '/Applications/Opera.app/Contents/MacOS/Opera', 'opera']
+    ['chromium', '/Applications/Opera.app/Contents/MacOS/Opera', 'opera'],
+    [
+      'chromium',
+      'C:\\Users\\me\\AppData\\Local\\Yandex\\YandexBrowser\\Application\\browser.exe',
+      'yandex'
+    ]
   ])('is left out with every companion theme for %s at %s', (browser, binary, refusedBy) => {
     const builtIn = folder('extension-js-theme/chromium', THEME_MANIFEST)
     const companion = folder('my-theme', THEME_MANIFEST)

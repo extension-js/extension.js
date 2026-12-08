@@ -257,6 +257,7 @@ describe('extensionPreview, which runs what a build left', () => {
     // The copy carries the control runtime, so the launcher is told where
     // the author's own files are.
     expect(launched().shippedPath).toBe(dist(root))
+    expect(launched().allowControl).toBe(true)
 
     expect(session.controlPort).toBeGreaterThan(0)
     expect(readReady(root)).toMatchObject({
@@ -363,6 +364,7 @@ describe('extensionPreview, which runs what a build left', () => {
     expect(control.calls).toHaveLength(0)
     expect(launched().outPath).toBe(dist(root))
     expect('shippedPath' in launched()).toBe(false)
+    expect(launched().allowControl).toBe(false)
     expect(readReady(root)).not.toHaveProperty('controlPath')
   })
 

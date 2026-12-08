@@ -233,6 +233,7 @@ export async function extensionDev(
           geckoBinary: merged.geckoBinary || merged.firefoxBinary,
           ...pinSources,
           port: merged.port,
+          allowControl: Boolean(merged.allowControl || merged.allowEval),
           ...logOptionsOf(merged)
         }
       })

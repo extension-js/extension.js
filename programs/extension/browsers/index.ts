@@ -88,6 +88,8 @@ export interface BrowserLaunchOptions {
   // Set by a dev session that brings a closed browser back on a line typed
   // at its terminal, so the exit line can say so.
   reopenable?: boolean
+  // Set by a session that takes act verbs.
+  allowControl?: boolean
 }
 
 export type {ExtensionLoadRetryResult}
@@ -197,7 +199,8 @@ async function launchChromium(
     logTab: opts.logTab,
     logSink: opts.logSink,
     awaitBootRegistrations: opts.awaitBootRegistrations,
-    reopenable: opts.reopenable
+    reopenable: opts.reopenable,
+    allowControl: opts.allowControl
   }
 
   const ctx = createChromiumContext()

@@ -223,6 +223,21 @@ describe('extensionDev', () => {
     expect(pluginBrowserOptions().profile).toBe('/from/cli')
   })
 
+  it.each([
+    [{allowControl: true}, true],
+    [{allowEval: true}, true],
+    [{}, false]
+  ])('tells the launcher whether a session with %j takes act verbs', async (flags, takes) => {
+    await extensionDev(project(), {
+      browser: 'chrome',
+      port: 0,
+      launcher: vi.fn(),
+      ...flags
+    })
+
+    expect(pluginBrowserOptions().allowControl).toBe(takes)
+  })
+
   describe('option precedence (CLI > commands.dev > browser > defaults)', () => {
     it('applies stock defaults when neither config nor CLI sets a value', async () => {
       await extensionDev(project(), {
