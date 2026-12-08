@@ -216,11 +216,53 @@ function textOf(finding: AddonLintFinding): string {
   return isOneSentence && namesMore ? description : message
 }
 
+// The longest stretch of source a finding line quotes, and of any message.
+const CODE_EXCERPT_MAX = 80
+const MESSAGE_MAX = 240
+
+// Head and tail both stay: in a minified callee the tail names the method.
+function excerpt(code: string, max = CODE_EXCERPT_MAX): string {
+  if (code.length <= max) return code
+
+  const half = Math.floor((max - 1) / 2)
+
+  return `${code.slice(0, half)}…${code.slice(code.length - half)}`
+}
+
+// A rule that crashed on a syntax form asks for an upstream report. That is
+// the linter's own gap, so it reads as one and not as a task for the user.
+function linterGapText(message: string): string | undefined {
+  const crash = message.match(
+    /^Error in ([\w@/-]+): (.+?)\.?\s+Please report\b/
+  )
+  if (!crash) return undefined
+
+  const form = message.match(/title=unexpected%20(\w+)%20in/)?.[1]
+  const what = form ? `an unexpected ${form}` : crash[2].toLowerCase()
+
+  return `addons-linter could not check this code (its ${crash[1]} rule stopped at ${what}), a limit of the linter and not a finding`
+}
+
+// no-unsanitized quotes the whole callee or target, which in a minified
+// bundle can be a function several KB long.
+function withShortCode(message: string): string {
+  const unsafe = message.match(
+    /^(Unsafe (?:call|assignment) to )(.+?)( for argument \d+(?: \(.*\))?)?$/
+  )
+  const text = unsafe
+    ? `${unsafe[1]}${excerpt(unsafe[2])}${unsafe[3] || ''}`
+    : message
+
+  return excerpt(text, MESSAGE_MAX)
+}
+
 function toLine(level: AddonLintLevel, finding: AddonLintFinding) {
+  const text = textOf(finding)
+
   return {
     level,
     code: String(finding.code || 'UNKNOWN').trim(),
-    message: textOf(finding),
+    message: linterGapText(text) ?? withShortCode(text),
     location: locationOf(finding)
   } satisfies AddonLintLine
 }

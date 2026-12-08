@@ -334,6 +334,67 @@ describe('addon lint mapping', () => {
     expect(plain[2]).toContain('support for "sbx". (other.json)')
   })
 
+  it('quotes a minified callee as a short excerpt and keeps the file and line', () => {
+    const callee = `(function(e){${'let t=(0,eb.y)([i]);'.repeat(200)}})(o).document().write`
+    const {lines} = formatAddonLintFindings(
+      {
+        errors: [],
+        warnings: [
+          {
+            code: 'UNSAFE_VAR_ASSIGNMENT',
+            message: `Unsafe call to ${callee} for argument 0`,
+            file: 'pages/panel-1.js',
+            line: 157
+          }
+        ]
+      },
+      'dist/firefox'
+    )
+    const line = stripAnsi(lines[1])
+    const quoted = line.match(/Unsafe call to (.+) for argument 0/)?.[1] || ''
+
+    expect(quoted.length).toBeLessThanOrEqual(80)
+    expect(quoted).toMatch(
+      /^\(function\(e\)\{let t=.*….*\(o\)\.document\(\)\.write$/
+    )
+
+    expect(line).toContain('for argument 0 (pages/panel-1.js:157)')
+  })
+
+  it('reads a no-unsanitized crash as a linter limit, not a request to report it', () => {
+    const {lines} = formatAddonLintFindings(
+      {
+        errors: [],
+        warnings: [
+          {
+            code: 'UNSAFE_VAR_ASSIGNMENT',
+            message:
+              'Error in no-unsanitized: Unexpected callable. Please report a minimal code snippet to the developers at https://github.com/mozilla/eslint-plugin-no-unsanitized/issues/new?title=unexpected%20SequenceExpression%20in%20normalizeMethodCall',
+            file: 'pages/panel-1.js',
+            line: 157
+          }
+        ]
+      },
+      'dist/firefox'
+    )
+    const line = stripAnsi(lines[1])
+
+    expect(line).toContain(
+      'addons-linter could not check this code (its no-unsanitized rule stopped at an unexpected SequenceExpression), a limit of the linter and not a finding (pages/panel-1.js:157)'
+    )
+
+    expect(line).not.toMatch(/Please report|github\.com/)
+  })
+
+  it('cuts any long message to a bounded line', () => {
+    const {lines} = formatAddonLintFindings(
+      {errors: [], warnings: [{code: 'X', message: 'a'.repeat(5000)}]},
+      'dist/firefox'
+    )
+
+    expect(stripAnsi(lines[1]).length).toBeLessThan(300)
+  })
+
   it('prints one line per finding under a summary line', () => {
     const {findings, lines} = formatAddonLintFindings(
       FAKE_OUTPUT,
