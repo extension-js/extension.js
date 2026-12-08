@@ -33,10 +33,6 @@ function git(cwd, ...args) {
   return result.stdout.trim()
 }
 
-// ---------------------------------------------------------------------------
-// check-release-version.sh
-// ---------------------------------------------------------------------------
-
 function check(channel, version) {
   return spawnSync(
     'bash',
@@ -103,10 +99,6 @@ test('the version is checked in a first job every other job waits for', () => {
     /check-release-version\.sh "\$CHANNEL" "\$VERSION"/
   )
 })
-
-// ---------------------------------------------------------------------------
-// ensure-github-release.sh
-// ---------------------------------------------------------------------------
 
 // A stand-in gh that keeps releases in one JSON file and logs every call. It
 // writes only under the state folder it is given.
@@ -289,10 +281,6 @@ test('the release step runs on a resumed run too', () => {
   assert.match(create.run, /ensure-github-release\.sh "\$VERSION"$/)
 })
 
-// ---------------------------------------------------------------------------
-// resume-changelog.sh
-// ---------------------------------------------------------------------------
-
 const TEMPLATE = fs.readFileSync(
   path.join(scripts, 'release-highlights.template.md'),
   'utf8'
@@ -313,10 +301,12 @@ function changelogFixture({after = () => {}, orphan = false} = {}) {
     path.join(seed, 'CHANGELOG.md'),
     '## Unreleased\n\n## 1.0.0 (January 1, 2026)\n\n- First.\n'
   )
+
   fs.writeFileSync(
     path.join(seed, 'RELEASE_HIGHLIGHTS.md'),
     '## Highlights\n\n- Shipped in 1.0.1\n'
   )
+
   git(seed, 'add', '.')
   git(seed, 'commit', '--quiet', '-m', 'base')
   git(seed, 'remote', 'add', 'origin', origin)
@@ -397,14 +387,17 @@ test('a resumed release moves the changelog on the branch head, not on the tagge
       git(tree, 'log', '-1', '--format=%s'),
       'Move the changelog to v1.0.1'
     )
+
     assert.match(
       fs.readFileSync(path.join(tree, 'CHANGELOG.md'), 'utf8'),
       /^## Unreleased\n\n## 1\.0\.1 \([^)]+\)\n\n- Shipped in 1\.0\.1\n\n## 1\.0\.0 /
     )
+
     assert.equal(
       fs.readFileSync(path.join(tree, 'RELEASE_HIGHLIGHTS.md'), 'utf8'),
       TEMPLATE
     )
+
     assert.ok(fs.existsSync(path.join(tree, 'later.txt')))
 
     // The job still publishes the tagged commit, with a clean tree.
@@ -412,6 +405,7 @@ test('a resumed release moves the changelog on the branch head, not on the tagge
       git(clone, 'rev-parse', 'HEAD'),
       git(clone, 'rev-parse', 'refs/tags/v1.0.1^{commit}')
     )
+
     assert.equal(git(clone, 'status', '--porcelain'), '')
   } finally {
     fixture.done()
@@ -425,6 +419,7 @@ test('highlights written since the tag belong to the next release and stay', () 
         path.join(seed, 'RELEASE_HIGHLIGHTS.md'),
         '## Highlights\n\n- For 1.0.2\n'
       )
+
       git(seed, 'add', '.')
       git(seed, 'commit', '--quiet', '-m', 'Write the next highlights')
     }
@@ -451,6 +446,7 @@ test('a branch that carries the move is left alone', () => {
         path.join(seed, 'CHANGELOG.md'),
         '## Unreleased\n\n## 1.0.1 (January 2, 2026)\n\n- Shipped.\n'
       )
+
       git(seed, 'add', '.')
       git(seed, 'commit', '--quiet', '-m', 'Move the changelog to v1.0.1')
     }
@@ -495,20 +491,18 @@ test('the resumed changelog is pushed by a step that runs only the push script',
     push['working-directory'],
     /steps\.resume_changelog\.outputs\.dir/
   )
+
   assert.match(
     push.run,
     /^bash "\$GITHUB_WORKSPACE\/scripts\/push-release-refs\.sh" "HEAD:refs\/heads\/\$\{GITHUB_REF_NAME\}"$/
   )
+
   assert.ok(names.indexOf(move.name) < names.indexOf(push.name))
   assert.ok(
     names.indexOf(push.name) <
       names.indexOf('Publish extension-create [OIDC+provenance]')
   )
 })
-
-// ---------------------------------------------------------------------------
-// The announcement steps
-// ---------------------------------------------------------------------------
 
 // Runs a step's shell with a stand-in scripts/announcement-status.sh that
 // answers `owed` from OWED_<CHANNEL> and fails `record` when told to.
@@ -532,6 +526,7 @@ if [ "\${RECORD_FAILS:-}" = "1" ]; then exit 1; fi
 echo "recorded $*"
 `
   )
+
   fs.writeFileSync(path.join(dir, 'step.sh'), anyStep(release, name).run)
 
   const result = spawnSync('bash', ['-e', path.join(dir, 'step.sh')], {
@@ -571,6 +566,7 @@ test('a draft release posts nothing, stays owed and says how to post later', () 
     held.summary,
     /run this workflow again with channel stable and version 4\.4\.5/
   )
+
   assert.match(held.stdout, /::warning title=Announcements held/)
 
   const open = runStep('Read which announcements are owed', {
@@ -702,6 +698,7 @@ test('a Discord post made by hand is recorded on the release commit', () => {
   assert.ok(
     names.indexOf('Send Release Notification') < names.indexOf(record.name)
   )
+
   assert.match(record.if, /steps\.notify\.outcome == 'success'/)
   assert.match(
     record.run,
@@ -709,12 +706,9 @@ test('a Discord post made by hand is recorded on the release commit', () => {
   )
 })
 
-// ---------------------------------------------------------------------------
-// The publish job's time limit
-// ---------------------------------------------------------------------------
-
 function waitMinutes(file, polls, interval) {
   const text = fs.readFileSync(path.join(scripts, file), 'utf8')
+
   const read = (name) => {
     const found = text.match(new RegExp(`${name}="\\$\\{[A-Z_]+:-(\\d+)\\}"`))
 
