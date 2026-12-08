@@ -272,6 +272,7 @@ interface ResolvedPreviewOptions {
     browser: BrowserType;
     outPath: string;
     shippedPath?: string;
+    allowControl?: boolean;
     contextDir: string;
     readyPath: string;
     extensionsToLoad: string[];
@@ -959,6 +960,7 @@ interface BrowserLaunchOptions {
     logSink?: BrowserLogSink;
     awaitBootRegistrations?: (timeoutMs: number) => Promise<'settled' | 'timeout'>;
     reopenable?: boolean;
+    allowControl?: boolean;
 }
 
 ## develop/plugin-browsers/index#BrowserLauncherFn
@@ -2595,6 +2597,7 @@ interface ResolvedPreviewOptions {
     browser: BrowserType;
     outPath: string;
     shippedPath?: string;
+    allowControl?: boolean;
     contextDir: string;
     readyPath: string;
     extensionsToLoad: string[];

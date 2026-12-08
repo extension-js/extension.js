@@ -426,6 +426,7 @@ interface BrowserLaunchOptions {
     awaitBootRegistrations?: BootRegistrationsWait;
     emulatorViewerUrl?: string;
     reopenable?: boolean;
+    allowControl?: boolean;
 }
 
 ## extension/browsers/index#launchBrowser
@@ -470,6 +471,7 @@ type PreviewRunOptions = {
     logTab?: number | string;
     command?: 'preview' | 'start';
     shippedPath?: string;
+    allowControl?: boolean;
 };
 
 ## extension/browsers/run-only#runOnlyPreviewBrowser
