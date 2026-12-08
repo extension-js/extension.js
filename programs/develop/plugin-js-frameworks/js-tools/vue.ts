@@ -15,8 +15,9 @@ import {
   type RspackPluginInstance,
   WebpackError
 } from '@rspack/core'
+import {codedError} from '../../lib/coded-error'
 import {usesVue} from '../../lib/framework-detect'
-import {debugLine, isDebug, prefix} from '../../lib/messaging'
+import {CODES, debugLine, isDebug, prefix} from '../../lib/messaging'
 import {
   ensureOptionalContractModuleLoaded,
   ensureOptionalContractPackageResolved
@@ -92,6 +93,91 @@ function readInstalledVueVersion(
   } catch {
     return undefined
   }
+}
+
+const NOT_SOURCE = new Set(['node_modules', 'dist', 'build', 'coverage'])
+const SOURCE_SCAN_LIMIT = 20000
+
+// The project's own .vue files, by a bounded walk that skips dependencies,
+// output folders and dot folders.
+function projectVueFiles(root: string): string[] {
+  const found: string[] = []
+  const pending = [root]
+  let visited = 0
+
+  while (pending.length > 0 && visited < SOURCE_SCAN_LIMIT) {
+    const dir = pending.pop() as string
+    let entries: fs.Dirent[]
+
+    try {
+      entries = fs.readdirSync(dir, {withFileTypes: true})
+    } catch {
+      continue
+    }
+
+    for (const entry of entries) {
+      visited++
+      if (entry.name.startsWith('.')) continue
+
+      const full = path.join(dir, entry.name)
+
+      if (entry.isDirectory()) {
+        if (!NOT_SOURCE.has(entry.name)) pending.push(full)
+      } else if (entry.isFile() && entry.name.endsWith('.vue')) {
+        found.push(full)
+      }
+    }
+  }
+
+  return found.sort()
+}
+
+// A rule anywhere in the config, nested ones included, that runs vue-loader.
+function runsVueLoader(rules: unknown): boolean {
+  if (!Array.isArray(rules)) return false
+
+  return rules.some((rule) => {
+    if (!rule || typeof rule !== 'object') return false
+
+    const {loader, use, oneOf, rules: nested} = rule as Record<string, unknown>
+    const uses = Array.isArray(use) ? use : [use]
+    const named = [loader, ...uses].some((entry) => {
+      const id =
+        typeof entry === 'string'
+          ? entry
+          : (entry as {loader?: unknown} | undefined)?.loader
+
+      return typeof id === 'string' && /vue-loader/.test(id)
+    })
+
+    return named || runsVueLoader(oneOf) || runsVueLoader(nested)
+  })
+}
+
+// A Vue 2 project with .vue files and no vue-loader rule of its own cannot
+// build, said before a helper such as VuetifyLoaderPlugin throws and hides why.
+export function vueTwoRefusal(
+  projectPath: string,
+  rules: unknown
+): Error | undefined {
+  if (!usesVue(projectPath) || runsVueLoader(rules)) return undefined
+
+  const version = readInstalledVueVersion(
+    createRequire(path.join(projectPath, 'package.json'))
+  )
+  if (!version || !/^2\./.test(version)) return undefined
+
+  const files = projectVueFiles(projectPath)
+  if (files.length === 0) return undefined
+
+  const error = codedError(
+    CODES.E_COMPILE_FATAL,
+    messages.vueTwoSingleFileComponent(version, files)
+  )
+  // The message is the whole story, a stack would only point in here.
+  error.stack = ''
+
+  return error
 }
 
 // vue-loader 15 throws on the layer keys the content script rules carry, so

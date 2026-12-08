@@ -1,8 +1,10 @@
+import * as fs from 'node:fs'
 import {createRequire} from 'node:module'
 import * as path from 'node:path'
-import {rspack} from '@rspack/core'
+import {type RuleSetRule, rspack} from '@rspack/core'
 import {describe, expect, it} from 'vitest'
 import type {JsFrameworkLoaderRule} from '../../../types'
+import {JsFrameworksPlugin} from '../../index'
 import {
   maybeUseVue,
   resolveVueBundlerEntry,
@@ -212,6 +214,82 @@ describe('Vue 2', () => {
     expect(errors[0].message).toContain(path.join(root, 'src', 'B.vue'))
     expect(errors[0].file).toBe(path.join('src', 'A.vue'))
     expect(errors[0].stack).toBe('')
+  })
+
+  describe('ahead of a project plugin that needs vue-loader', () => {
+    // What VuetifyLoaderPlugin 1 does when no rule uses vue-loader.
+    const vuetifyLike = {
+      apply() {
+        throw new Error(
+          '[VuetifyLoaderPlugin Error] No matching rule for vue-loader found.'
+        )
+      }
+    }
+
+    // The framework plugin first and the project's after it, the order
+    // extension.config.js appends in. Setup waits for beforeRun.
+    function compilerFor(root: string, rules: RuleSetRule[] = []) {
+      return () =>
+        rspack({
+          context: root,
+          mode: 'production',
+          entry: {},
+          output: {path: path.join(root, 'dist')},
+          module: {rules},
+          plugins: [
+            new JsFrameworksPlugin({
+              manifestPath: path.join(root, 'manifest.json'),
+              mode: 'production'
+            }),
+            vuetifyLike
+          ]
+        })
+    }
+
+    it('names Vue 2 and the .vue files before that plugin throws', async () => {
+      const {root} = vueTwoProject()
+      fs.mkdirSync(path.join(root, 'src'), {recursive: true})
+      fs.writeFileSync(path.join(root, 'src', 'App.vue'), '<template/>')
+      fs.mkdirSync(path.join(root, 'dist'), {recursive: true})
+      fs.writeFileSync(path.join(root, 'dist', 'Old.vue'), '')
+
+      const create = compilerFor(root)
+      let thrown: (Error & {code?: string}) | undefined
+
+      try {
+        create()
+      } catch (error) {
+        thrown = error as Error & {code?: string}
+      }
+
+      expect(thrown?.code).toBe('E_COMPILE_FATAL')
+      expect(thrown?.message).toMatch(
+        /Vue 2\.7\.16 is installed, and Extension\.js compiles \.vue files for Vue 3 only/
+      )
+
+      expect(thrown?.message).toContain(path.join(root, 'src', 'App.vue'))
+      expect(thrown?.message).not.toContain('Old.vue')
+      expect(thrown?.message).not.toContain('VuetifyLoaderPlugin')
+    })
+
+    it('leaves a Vue 2 project with no .vue file to the plugin', async () => {
+      const {root} = vueTwoProject()
+      const create = compilerFor(root)
+
+      expect(create).toThrow(/No matching rule for vue-loader/)
+    })
+
+    it('leaves a project with its own vue-loader rule to its own pipeline', async () => {
+      const {root} = vueTwoProject()
+      fs.mkdirSync(path.join(root, 'src'), {recursive: true})
+      fs.writeFileSync(path.join(root, 'src', 'App.vue'), '<template/>')
+
+      const create = compilerFor(root, [
+        {test: /\.vue$/, oneOf: [{loader: 'vue-loader'}]}
+      ])
+
+      expect(create).toThrow(/No matching rule for vue-loader/)
+    })
   })
 
   it('leaves a .vue file the project compiles with its own loader alone', async () => {
