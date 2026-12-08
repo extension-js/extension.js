@@ -1,4 +1,3 @@
-
 type Listener = (() => void) | null | undefined
 
 interface FakeRequest {
