@@ -107,11 +107,24 @@ jobs:
               process.exit(proved ? 0 : 1)
             '
           }
+          # One 502 from the API dropped the proof and sent the stable through
+          # every gate again. A read is asked up to four times before it fails.
+          read_gh() {
+            local out try
+            for try in 1 2 3 4; do
+              if out=$(gh "$@"); then
+                printf '%s\n' "$out"
+                return 0
+              fi
+              if [ "$try" -lt 4 ]; then sleep "$(( ${READ_RETRY_SECONDS:-5} * try ))"; fi
+            done
+            return 1
+          }
           CANARY=$(find_canary)
           PROOF=""
           if [ -n "$CANARY" ]; then
-            for RUN in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow publish-release.yml --event workflow_dispatch --commit "$GITHUB_SHA" --status success --json databaseId --jq '.[].databaseId' || true); do
-              if gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN}/jobs?per_page=100" --paginate --jq '.jobs[] | "\(.conclusion)\t\(.name)"' | proves_release; then
+            for RUN in $(read_gh run list --repo "$GITHUB_REPOSITORY" --workflow publish-release.yml --event workflow_dispatch --commit "$GITHUB_SHA" --status success --json databaseId --jq '.[].databaseId' || true); do
+              if read_gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN}/jobs?per_page=100" --paginate --jq '.jobs[] | "\(.conclusion)\t\(.name)"' | proves_release; then
                 PROOF="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${RUN}"
                 break
               fi
@@ -178,10 +191,10 @@ jobs:
     if: ${{ needs.corpus-target.outputs.canary != '' && needs.corpus-target.outputs.proved != 'true' }}
     permissions:
       contents: read
-    uses: extension-js/templates/.github/workflows/ci.yml@dc0fc897c7d7f9da770797360a9a193703e7f766 # main, 2026-12-04
+    uses: extension-js/templates/.github/workflows/ci.yml@a21679ca1bc365438cb415258b7e69b2a708034d # main, 2026-12-08
     with:
       cli-version: ${{ needs.corpus-target.outputs.canary }}
-      ref: dc0fc897c7d7f9da770797360a9a193703e7f766
+      ref: a21679ca1bc365438cb415258b7e69b2a708034d
 
   # The release job runs the suites CI already ran on main. When CI on main
   # ran every suite green on this commit, that reading stands. Any doubt, a
@@ -540,6 +553,16 @@ jobs:
           RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
         run: bash scripts/push-release-refs.sh "HEAD:refs/heads/${GITHUB_REF_NAME}" "refs/tags/v${VERSION}"
 
+      # The announcements post at the end of the job. Marking them owed as soon
+      # as the tag is out lets a resumed run post the ones this run never
+      # reached, a run that failed while creating the GitHub Release included.
+      - name: Mark the announcements of this stable release as owed
+        if: ${{ inputs.channel == 'stable' && steps.validate.outputs.resume != 'true' }}
+        env:
+          VERSION: ${{ steps.validate.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/announcement-status.sh owe "$VERSION" discord x
+
       - name: Create GitHub Release
         if: ${{ inputs.channel != 'canary' && steps.validate.outputs.resume != 'true' }}
         id: create_release
@@ -570,15 +593,6 @@ jobs:
               prerelease: process.env.CHANNEL === 'next'
             });
             core.setOutput('url', release.data.html_url);
-
-      # The announcements post at the end of the job. Marking them owed on the
-      # tagged commit lets a resumed run post the ones this run never reached.
-      - name: Mark the announcements of this stable release as owed
-        if: ${{ inputs.channel == 'stable' && steps.validate.outputs.resume != 'true' }}
-        env:
-          VERSION: ${{ steps.validate.outputs.version }}
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/announcement-status.sh owe "$VERSION" discord x
 
       - name: Update changelog for stable release
         if: ${{ inputs.channel == 'stable' && steps.validate.outputs.resume != 'true' }}
@@ -1014,7 +1028,7 @@ jobs:
     if: ${{ !cancelled() && needs.publish.result == 'success' && (inputs.channel != 'canary' || inputs.readings) }}
     permissions:
       contents: read
-    uses: extension-js/templates/.github/workflows/ci.yml@dc0fc897c7d7f9da770797360a9a193703e7f766 # main, 2026-12-04
+    uses: extension-js/templates/.github/workflows/ci.yml@a21679ca1bc365438cb415258b7e69b2a708034d # main, 2026-12-08
     with:
       cli-version: ${{ needs.publish.outputs.version }}
-      ref: dc0fc897c7d7f9da770797360a9a193703e7f766
+      ref: a21679ca1bc365438cb415258b7e69b2a708034d

@@ -189,6 +189,9 @@ test('the release owes its announcements at the tag and records each one it post
   const order = [
     'Push the release commit and tag',
     'Mark the announcements of this stable release as owed',
+    // Owed before the release exists, so a run that fails creating it is
+    // still announced by the run that resumes it.
+    'Create GitHub Release',
     'Publish extension [OIDC+provenance]',
     'Wait until every tarball downloads',
     'Read which announcements are owed',

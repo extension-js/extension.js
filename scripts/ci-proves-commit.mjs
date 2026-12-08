@@ -75,8 +75,41 @@ export function findProof(sha, read, maxSteps = MAX_STEPS) {
   }
 }
 
+// An error a later call can outlive, as gh words it.
+const TRANSIENT =
+  /HTTP 5\d\d|HTTP 429|rate limit|connection reset|connection refused|broken pipe|timeout|timed out|EOF|TLS handshake|temporary failure|no such host|server misbehaving|stream error/i
+
+export function isTransient(error) {
+  const text = `${error?.stderr || ''}\n${error?.message || ''}`
+
+  return TRANSIENT.test(text)
+}
+
+// One 502 used to cost the release a full test run. A read that fails on a
+// passing error is asked again, any other failure is final at once.
+export function readAgain(read, {attempts = 4, wait = pause, delay = 5} = {}) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return read()
+    } catch (error) {
+      if (attempt >= attempts || !isTransient(error)) throw error
+
+      wait(delay * attempt)
+    }
+  }
+}
+
+function pause(seconds) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000)
+}
+
 function gh(args) {
-  return execFileSync('gh', args, {encoding: 'utf8', stdio: 'pipe'})
+  const delay = Number(process.env.GH_RETRY_DELAY ?? 5)
+
+  return readAgain(
+    () => execFileSync('gh', args, {encoding: 'utf8', stdio: 'pipe'}),
+    {delay}
+  )
 }
 
 function reader(repo, branch) {
