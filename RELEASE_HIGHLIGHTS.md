@@ -60,8 +60,16 @@
 - On Ubuntu, `/usr/bin/firefox` and `/usr/bin/chromium-browser` are scripts that start the Snap, and the Snap launch rules now apply to them too, so a launch the Snap cannot do is refused with its reason.
 - A Chrome Beta, Dev or Canary pinned with `--chromium-binary` on Windows or Linux now loads the Extension.js devtools, theme and welcome page, as stable Chrome does.
 - After `extension create` inside an existing git repository, the hint now says `git add <project folder>`, so following it stages the new project and not every change in the repository.
+- With `--strict-port`, a port this user may not listen on or a host that cannot be bound is now reported as that, where every bind failure read as a port in use.
+- A build error from a loader your project configured keeps the line that names the loader.
+- `registerCssPropertiesOnPage: false` in `extension.config.js` stops content script sheets from registering their `@property` rules on the page they run in.
+- `extension docs` checks saved docs again once they are three days old, so docs saved on the day of a release are not kept as current.
+- `--zip-source` also leaves out docs that `extension docs --dir` saved under a folder name of your own.
+- The reminder that addons.mozilla.org needs `data_collection_permissions` is a note with the line to add on a plain Firefox build, and a warning only when the build is zipped for the store.
+- The dev session no longer writes its own records into your extension's `chrome.storage.local`, so `storage.onChanged` listeners fire only for your own changes, and `console.log` from a DevTools panel page reaches the dev log.
 
 ## Upgrade notes
 
 - Vue 2 projects are not supported. A Vue 2 project with `.vue` files, Vuetify 2 included, now stops with the message naming Vue 2 instead of an error from a loader plugin such as `VuetifyLoaderPlugin`. A Vue 2 project written with render functions still builds.
+- `--strict-port` fails with the new code `E_PORT_UNAVAILABLE` when the port cannot be bound for a reason other than being in use.
 - A reminder from 4.4.3 for anyone coming from an older version: an env file value that holds `$NAME` or `${NAME}` is filled from that variable, the shell's included, so `EXTENSION_PUBLIC_NOTE="path $HOME"` ships the home path in the bundle. Write `\$` or put the value in single quotes to keep the dollar sign as written.
