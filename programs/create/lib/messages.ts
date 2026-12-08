@@ -810,10 +810,15 @@ export function keepingExistingAgentsFile(projectName: string) {
   )
 }
 
-export function enclosingRepositoryKept(projectName: string) {
+// The add names the project folder: a bare `git add -A` would stage every
+// other change in the enclosing repository. Forward slashes suit every shell.
+export function enclosingRepositoryKept(projectName: string, folder: string) {
+  const posix = folder.replace(/\\/g, '/')
+  const target = /^[\w./:-]+$/.test(posix) ? posix : `"${posix}"`
+
   return (
     `${prefix('info')} ${colors.blue(projectName)} is inside a git repository, so it got no repository of its own.\n` +
-    `Left it uncommitted. Review the scaffold and run ${colors.blue('git add -A && git commit')} yourself.`
+    `Left it uncommitted. Review the scaffold and, from this folder, run ${colors.blue(`git add ${target} && git commit`)} yourself.`
   )
 }
 

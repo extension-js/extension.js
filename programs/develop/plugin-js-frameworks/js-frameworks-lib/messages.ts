@@ -14,8 +14,18 @@ export {isUsingIntegration} from '../../lib/integration-message'
 
 // Only a single-file component needs vue-loader, so only that is refused:
 // a Vue 2 project written with render functions builds like any script.
-export function vueTwoSingleFileComponent(version: string, files: string[]) {
-  const list = files.map((file) => `- ${colors.underline(file)}`).join('\n')
+const VUE_FILES_SHOWN = 5
+
+export function vueTwoSingleFileComponent(
+  version: string,
+  files: string[],
+  projectPath: string
+) {
+  const shown = files
+    .slice(0, VUE_FILES_SHOWN)
+    .map((file) => `- ${colors.underline(path.relative(projectPath, file))}`)
+  const rest = files.length - shown.length
+  const list = [...shown, ...(rest > 0 ? [`- +${rest} more`] : [])].join('\n')
 
   return (
     `Vue ${version} is installed, and Extension.js compiles .vue files for Vue 3 only.\n` +

@@ -3,6 +3,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {type FakeRun, fakeSpawn, missingBinary} from '../../__spec__/fake-spawn'
+import * as messages from '../../lib/messages'
 import {initializeGitRepository} from '../initialize-git-repository'
 
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g')
@@ -326,9 +327,36 @@ describe('initializeGitRepository when git fails', () => {
 
     expect(await scaffoldOnDisk()).toEqual(before)
     expect(notices).toHaveLength(1)
-    expect(notices[0].replace(/^\S+ /, '')).toBe(
-      'my-extension is inside a git repository, so it got no repository of its own.\n' +
-        'Left it uncommitted. Review the scaffold and run git add -A && git commit yourself.'
+    // The folder is relative to where create ran, the same on every OS.
+    const hint = messages
+      .enclosingRepositoryKept(
+        'my-extension',
+        path.relative(process.cwd(), projectPath)
+      )
+      .replace(/^\S+ /, '')
+
+    expect(notices[0].replace(/^\S+ /, '')).toBe(hint)
+    expect(hint).toMatch(
+      /^my-extension is inside a git repository, so it got no repository of its own\.\nLeft it uncommitted\. Review the scaffold and, from this folder, run git add \S.* && git commit yourself\.$/
+    )
+
+    expect(notices[0]).not.toContain('git add -A')
+    expect(notices[0]).not.toContain('\\')
+  })
+
+  it('names a Windows project folder with forward slashes', () => {
+    expect(
+      messages.enclosingRepositoryKept('my-ext', 'apps\\my-ext')
+    ).toContain('git add apps/my-ext && git commit')
+
+    expect(
+      messages.enclosingRepositoryKept('my-ext', 'C:\\Users\\RUNNER~1\\my-ext')
+    ).toContain('git add "C:/Users/RUNNER~1/my-ext" && git commit')
+  })
+
+  it('quotes a project folder with a space in the add it names', () => {
+    expect(messages.enclosingRepositoryKept('my ext', 'apps/my ext')).toContain(
+      'git add "apps/my ext" && git commit'
     )
   })
 })

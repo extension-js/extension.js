@@ -144,7 +144,12 @@ export async function initializeGitRepository(
   // A repository inside a repository is tracked by neither: the outer one
   // records the folder as an empty entry and its files drop out of view.
   if (insideWorkTree && !ownsRepository(projectPath)) {
-    logger.log(messages.enclosingRepositoryKept(projectName))
+    logger.log(
+      messages.enclosingRepositoryKept(
+        projectName,
+        path.relative(process.cwd(), projectPath) || '.'
+      )
+    )
 
     return
   }
