@@ -728,11 +728,15 @@ export function triggerActionRefused(browserAnswer: string) {
 
 export function triggerActionNeedsNewerChromium(
   browserAnswer: string,
-  found?: {browser: string; version: string}
+  found?: {browser: string; version: string; base?: true}
 ) {
-  const runs = found
-    ? `This session runs ${browserRowValue(found.browser, found.version)}, and the`
-    : 'The'
+  // A browser with release numbers of its own is named beside the Chromium
+  // it is built on, never as if its own number were Chromium's.
+  const runs = !found
+    ? 'The'
+    : found.base
+      ? `This session runs ${browserDisplayName(found.browser)} on Chromium ${found.version}, and the`
+      : `This session runs ${browserRowValue(found.browser, found.version)}, and the`
 
   return `${triggerActionRefused(browserAnswer)}. ${runs} simulated toolbar click needs Chromium ${TRIGGER_ACTION_PORT_MIN_VERSION} or later over the debugging port`
 }

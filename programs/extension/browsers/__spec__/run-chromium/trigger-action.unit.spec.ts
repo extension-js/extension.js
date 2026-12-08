@@ -1,6 +1,8 @@
 import {describe, expect, it} from 'vitest'
 import type {CdpSession} from '../../run-chromium/cdp/evaluate-tab-document'
 import {
+  type ChromiumBuild,
+  chromiumBuildOf,
   pickTabTarget,
   triggerChromiumAction
 } from '../../run-chromium/cdp/trigger-action'
@@ -53,7 +55,7 @@ function fakeBrowser(
       timeoutMs: 1000,
       popupWaitMs: 50,
       browserSocketUrl: async () => 'ws://127.0.0.1:9222/devtools/browser/x',
-      browserVersion: async (): Promise<string | undefined> => undefined,
+      browserVersion: async (): Promise<ChromiumBuild | undefined> => undefined,
       connect: async (url: string): Promise<CdpSession> => {
         const pageId = /\/devtools\/page\/(.+)$/.exec(url)?.[1]
         if (!pageId) return session
@@ -156,10 +158,39 @@ describe('triggerChromiumAction', () => {
     })
   })
 
-  it('a popup that went away is not a closed side panel', async () => {
+  it('a popup that went away is a closed popup, not a closed side panel', async () => {
     expect(
       await click([[site, page('P9', POPUP)], [site]], {P9: 'popup'})
-    ).toEqual({ok: true, tabUrl: 'https://example.com/'})
+    ).toEqual({
+      ok: true,
+      tabUrl: 'https://example.com/',
+      closedPopupUrl: POPUP
+    })
+  })
+
+  it('a popup open before the click that stays is named as already open', async () => {
+    expect(await click([[site, page('P9', POPUP)]], {P9: 'popup'})).toEqual({
+      ok: true,
+      tabUrl: 'https://example.com/',
+      page: {url: POPUP, kind: 'popup'},
+      popupAlreadyOpen: true
+    })
+  })
+
+  it('a new popup wins over the one that was open before', async () => {
+    expect(
+      await click(
+        [
+          [site, page('P9', POPUP)],
+          [site, page('P10', POPUP)]
+        ],
+        {P9: 'popup', P10: 'popup'}
+      )
+    ).toEqual({
+      ok: true,
+      tabUrl: 'https://example.com/',
+      page: {url: POPUP, kind: 'popup'}
+    })
   })
 
   it('a tab that onClicked opened is neither', async () => {
@@ -228,7 +259,7 @@ describe('triggerChromiumAction', () => {
     const outcome = await triggerChromiumAction({
       ...browser.options,
       browser: 'chromium',
-      browserVersion: async () => '146.0.7670.0',
+      browserVersion: async () => ({version: '146.0.7670.0'}),
       tabUrl: 'https://example.com/'
     })
 
@@ -267,7 +298,7 @@ describe('triggerChromiumAction', () => {
 
     const outcome = await triggerChromiumAction({
       ...browser.options,
-      browserVersion: async () => '158.0.8104.0',
+      browserVersion: async () => ({version: '158.0.8104.0'}),
       tabUrl: 'https://example.com/'
     })
 
@@ -275,6 +306,202 @@ describe('triggerChromiumAction', () => {
       ok: false,
       reason:
         'the browser refused Extensions.triggerAction (Method not allowed)'
+    })
+  })
+
+  it('names the Chromium a fork is built on, never the fork number as Chromium', async () => {
+    const browser = fakeBrowser([[tab('T1', 'https://example.com/')]], {
+      'Extensions.triggerAction': 'Method not allowed'
+    })
+
+    const outcome = await triggerChromiumAction({
+      ...browser.options,
+      browser: 'opera',
+      browserVersion: async () =>
+        chromiumBuildOf({
+          Browser: 'Opera/125.0.5729.49',
+          'User-Agent':
+            'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 OPR/125.0.0.0'
+        }),
+      tabUrl: 'https://example.com/'
+    })
+
+    expect(outcome).toEqual({
+      ok: false,
+      browserTooOld: true,
+      reason:
+        'the browser refused Extensions.triggerAction (Method not allowed). This session runs Opera on Chromium 141, and the simulated toolbar click needs Chromium 149 or later over the debugging port'
+    })
+  })
+
+  it('keeps the too-old hint on a fork whose own number is past 149', async () => {
+    const browser = fakeBrowser([[tab('T1', 'https://example.com/')]], {
+      'Extensions.triggerAction': 'Method not allowed'
+    })
+
+    const outcome = await triggerChromiumAction({
+      ...browser.options,
+      browser: 'yandex',
+      browserVersion: async () =>
+        chromiumBuildOf({
+          Browser: 'YaBrowser/160.1.0.0',
+          'User-Agent': 'Mozilla/5.0 Chrome/140.0.0.0 YaBrowser/160.1.0.0'
+        }),
+      tabUrl: 'https://example.com/'
+    })
+
+    expect(outcome.ok === false && outcome.browserTooOld).toBe(true)
+  })
+
+  it('reads a Chromium build from the product, a fork base from the user agent', () => {
+    expect(chromiumBuildOf({Browser: 'HeadlessChrome/146.0.7670.0'})).toEqual({
+      version: '146.0.7670.0'
+    })
+
+    expect(chromiumBuildOf({Browser: 'Chrome/158.0.8127.88'})).toEqual({
+      version: '158.0.8127.88'
+    })
+
+    expect(
+      chromiumBuildOf({
+        Browser: 'Edg/150.0.3800.12',
+        'User-Agent': 'Mozilla/5.0 Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0'
+      })
+    ).toEqual({version: '150', base: true})
+
+    expect(chromiumBuildOf({Browser: 'Opera/125.0'})).toBeUndefined()
+  })
+
+  // A browser that answers for each tab's document once the tab is attached.
+  // The sight of a tab is 3 in front and focused, 1 shown, 0 behind.
+  function twoTabBrowser(sights: Record<string, number | undefined>) {
+    const base = fakeBrowser([
+      [
+        tab('T1', 'https://example.com/'),
+        tab('T2', 'https://example.com/'),
+        tab('T3', 'https://other.test/')
+      ]
+    ])
+    const listeners = new Set<
+      (event: {
+        method: string
+        params: Record<string, unknown>
+        sessionId?: string
+      }) => void
+    >()
+    const sent: Array<{
+      method: string
+      sessionId?: string
+      targetId?: unknown
+    }> = []
+    const session: CdpSession = {
+      send: async (method, params = {}, sessionId) => {
+        sent.push({method, sessionId, targetId: params.targetId})
+
+        if (method === 'Target.getTargets') {
+          return {
+            targetInfos: [
+              tab('T1', 'https://example.com/'),
+              tab('T2', 'https://example.com/'),
+              tab('T3', 'https://other.test/')
+            ]
+          }
+        }
+
+        if (method === 'Target.attachToTarget') {
+          return {sessionId: `S-${String(params.targetId)}`}
+        }
+
+        if (method === 'Target.setAutoAttach' && sessionId) {
+          const tabId = sessionId.slice(2)
+
+          if (tabId in sights) {
+            queueMicrotask(() => {
+              for (const listener of listeners) {
+                listener({
+                  method: 'Target.attachedToTarget',
+                  sessionId,
+                  params: {
+                    sessionId: `P-${tabId}`,
+                    targetInfo: {type: 'page'}
+                  }
+                })
+              }
+            })
+          }
+
+          return {}
+        }
+
+        if (method === 'Runtime.evaluate' && sessionId) {
+          return {result: {value: sights[sessionId.slice(2)]}}
+        }
+
+        return {}
+      },
+      onEvent: (listener) => {
+        listeners.add(listener)
+
+        return () => listeners.delete(listener)
+      },
+      close: () => {}
+    }
+
+    return {
+      sent,
+      options: {...base.options, connect: async () => session}
+    }
+  }
+
+  it('with two tabs on one url, clicks the one in front', async () => {
+    const browser = twoTabBrowser({T1: 0, T2: 3})
+
+    const outcome = await triggerChromiumAction({
+      ...browser.options,
+      tabUrl: 'https://example.com/'
+    })
+
+    expect(outcome.ok).toBe(true)
+    expect(
+      browser.sent.find((s) => s.method === 'Extensions.triggerAction')
+    ).toMatchObject({targetId: 'T2'})
+
+    // Each tab is let go once it has answered.
+    expect(
+      browser.sent.filter((s) => s.method === 'Target.detachFromTarget')
+    ).toHaveLength(2)
+  })
+
+  it('with no url from the extension, clicks the one focused tab', async () => {
+    const browser = twoTabBrowser({T1: 1, T2: 0, T3: 3})
+
+    const outcome = await triggerChromiumAction(browser.options)
+
+    expect(outcome).toMatchObject({ok: true, tabUrl: 'https://other.test/'})
+    expect(
+      browser.sent.find((s) => s.method === 'Extensions.triggerAction')
+    ).toMatchObject({targetId: 'T3'})
+  })
+
+  it('keeps the first tab on the url when no tab says it is in front', async () => {
+    const browser = twoTabBrowser({})
+
+    await triggerChromiumAction({
+      ...browser.options,
+      tabUrl: 'https://example.com/'
+    })
+
+    expect(
+      browser.sent.find((s) => s.method === 'Extensions.triggerAction')
+    ).toMatchObject({targetId: 'T1'})
+  })
+
+  it('still refuses with no url when two shown tabs tie', async () => {
+    const browser = twoTabBrowser({T1: 1, T2: 1, T3: 1})
+
+    expect(await triggerChromiumAction(browser.options)).toEqual({
+      ok: false,
+      reason: 'the active tab could not be told apart from the other open tabs'
     })
   })
 

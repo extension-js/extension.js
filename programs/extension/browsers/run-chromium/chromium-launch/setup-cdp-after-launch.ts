@@ -51,6 +51,7 @@ import {
   devtoolsCompanionWelcomeUrl
 } from '../cdp/cdp-extension-controller'
 import {codedError, declaredCode} from '../cdp/coded-error'
+import {targetIdsOnDebugPort} from '../cdp/debug-port-owner'
 import {developerModeFlipIsSafe} from '../cdp/ensure-developer-mode'
 import {
   startupPreferenceIsDue,
@@ -230,6 +231,25 @@ async function publishDebugPort(
   }
 
   stampReadyCdpPort(extensionOutputPath, port, plugin.launchRunId)
+}
+
+// A session whose own wire never came up still names the port this launch
+// claimed and passed, once something answers there, as a run-only one does.
+async function publishDebugPortWithoutWire(
+  plugin: ChromiumPluginRuntime,
+  extensionOutputPath: string,
+  port: number,
+  requested: boolean
+): Promise<void> {
+  if (!requested) return
+
+  try {
+    if ((await targetIdsOnDebugPort(port)) === null) return
+
+    stampReadyCdpPort(extensionOutputPath, port, plugin.launchRunId)
+  } catch {
+    // best-effort only, the wire fault is what the caller reports
+  }
 }
 
 // The companions only reach a browser that ignores --load-extension over
@@ -417,7 +437,18 @@ export async function setupCdpAfterLaunch(
 
   // connectToChromeCdp already performs bounded startup retries internally.
   // Avoid layering another retry loop here, which can make startup feel hung.
-  await cdpExtensionController.connect()
+  try {
+    await cdpExtensionController.connect()
+  } catch (error) {
+    await publishDebugPortWithoutWire(
+      plugin,
+      extensionOutputPath,
+      chromeRemoteDebugPort,
+      debugPortRequested
+    )
+
+    throw error
+  }
 
   if (isDebug()) {
     humanLine(messages.cdpClientConnected('127.0.0.1', chromeRemoteDebugPort))

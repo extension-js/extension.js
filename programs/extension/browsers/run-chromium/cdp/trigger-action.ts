@@ -7,9 +7,14 @@
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
 import * as messages from '../../browsers-lib/messages'
-import {type CdpSession, connectSession} from './evaluate-tab-document'
+import {
+  type CdpEvent,
+  type CdpSession,
+  connectSession
+} from './evaluate-tab-document'
 
 const PAGE_KIND_TIMEOUT_MS = 1000
+const TAB_SIGHT_TIMEOUT_MS = 500
 
 interface TargetInfo {
   targetId?: unknown
@@ -28,6 +33,10 @@ export type TriggerActionOutcome =
       page?: {url: string; kind?: ClickedPageKind}
       // The side panel page a second click closed.
       closedSidebarUrl?: string
+      // The popup that was open before the click, and went away with it.
+      closedPopupUrl?: string
+      // The popup was open before the click and is still the one showing.
+      popupAlreadyOpen?: true
     }
   | {ok: false; reason: string; browserTooOld?: boolean}
 
@@ -44,7 +53,7 @@ export interface TriggerChromiumActionOptions {
   browserVersion?: (
     cdpPort: number,
     timeoutMs: number
-  ) => Promise<string | undefined>
+  ) => Promise<ChromiumBuild | undefined>
   connect?: (webSocketUrl: string, timeoutMs: number) => Promise<CdpSession>
 }
 
@@ -65,17 +74,46 @@ async function readBrowserSocketUrl(
   return url
 }
 
-// "HeadlessChrome/146.0.7670.0" names the build whatever the product is.
+// The Chromium build a session runs. `base` marks a browser that numbers its
+// own releases, where only the Chromium it is built on is known.
+export interface ChromiumBuild {
+  version: string
+  base?: true
+}
+
+// "HeadlessChrome/146.0.7670.0" is the Chromium build itself. A browser with
+// numbers of its own ("Opera/125.0") names its Chromium in the user agent,
+// which keeps the major alone ("Chrome/141.0.0.0").
+export function chromiumBuildOf(version: {
+  Browser?: unknown
+  'User-Agent'?: unknown
+}): ChromiumBuild | undefined {
+  const product = /^([^/]+)\/(\d+(?:\.\d+){1,3})/.exec(
+    String(version?.Browser ?? '').trim()
+  )
+
+  if (product && /^(?:Headless)?Chrom(?:e|ium)$/i.test(product[1])) {
+    return {version: product[2]}
+  }
+
+  const base = /\bChrom(?:e|ium)\/(\d+)/.exec(
+    String(version?.['User-Agent'] ?? '')
+  )?.[1]
+
+  return base ? {version: base, base: true} : undefined
+}
+
 async function readBrowserVersion(
   cdpPort: number,
   timeoutMs: number
-): Promise<string | undefined> {
+): Promise<ChromiumBuild | undefined> {
   const response = await fetch(`http://127.0.0.1:${cdpPort}/json/version`, {
     signal: AbortSignal.timeout(timeoutMs)
   })
-  const version = (await response.json()) as {Browser?: unknown}
 
-  return /\/(\d+(?:\.\d+){1,3})/.exec(String(version?.Browser ?? ''))?.[1]
+  return chromiumBuildOf(
+    (await response.json()) as {Browser?: unknown; 'User-Agent'?: unknown}
+  )
 }
 
 // The answers a browser too old for the click gives over the port.
@@ -89,15 +127,16 @@ async function refusedClick(
     return {ok: false, reason: messages.triggerActionRefused(answer)}
   }
 
-  const version = await (options.browserVersion || readBrowserVersion)(
+  const build = await (options.browserVersion || readBrowserVersion)(
     options.cdpPort,
     Math.min(options.timeoutMs, PAGE_KIND_TIMEOUT_MS)
   ).catch(() => undefined)
 
   // A browser new enough for the click refused it for another reason.
   if (
-    version &&
-    Number(version.split('.')[0]) >= messages.TRIGGER_ACTION_PORT_MIN_VERSION
+    build &&
+    Number(build.version.split('.')[0]) >=
+      messages.TRIGGER_ACTION_PORT_MIN_VERSION
   ) {
     return {ok: false, reason: messages.triggerActionRefused(answer)}
   }
@@ -107,7 +146,7 @@ async function refusedClick(
     browserTooOld: true,
     reason: messages.triggerActionNeedsNewerChromium(
       answer,
-      version ? {browser: options.browser || 'chromium', version} : undefined
+      build ? {browser: options.browser || 'chromium', ...build} : undefined
     )
   }
 }
@@ -120,33 +159,143 @@ async function listTargets(session: CdpSession): Promise<TargetInfo[]> {
     : []
 }
 
+interface TabTarget {
+  targetId: string
+  url: string
+}
+
 // Only a tab target takes the click: the page target inside it is refused
 // with "Action can only be triggered on a tab target."
+function tabCandidates(
+  targets: readonly TargetInfo[],
+  extensionId: string,
+  tabUrl: string | undefined
+): TabTarget[] {
+  const popupPrefix = `chrome-extension://${extensionId}/`
+  const tabs = targets
+    .filter(
+      (target): target is {targetId: string; type: 'tab'; url: string} =>
+        target.type === 'tab' &&
+        typeof target.targetId === 'string' &&
+        typeof target.url === 'string'
+    )
+    .map((tab) => ({targetId: tab.targetId, url: tab.url}))
+
+  if (tabUrl) return tabs.filter((tab) => tab.url === tabUrl)
+
+  // An open popup is a tab target too, and never the tab a click lands on.
+  return tabs.filter((tab) => !tab.url.startsWith(popupPrefix))
+}
+
 export function pickTabTarget(
   targets: readonly TargetInfo[],
   extensionId: string,
   tabUrl: string | undefined
-): {targetId: string; url: string} | undefined {
-  const popupPrefix = `chrome-extension://${extensionId}/`
-  const tabs = targets.filter(
-    (target): target is {targetId: string; type: 'tab'; url: string} =>
-      target.type === 'tab' &&
-      typeof target.targetId === 'string' &&
-      typeof target.url === 'string'
-  )
+): TabTarget | undefined {
+  const candidates = tabCandidates(targets, extensionId, tabUrl)
 
-  if (tabUrl) {
-    const hit = tabs.find((tab) => tab.url === tabUrl)
+  // Two tabs on the reported url are told apart by tabInSight. Without a
+  // url there is nothing to prefer one tab by.
+  return tabUrl || candidates.length === 1 ? candidates[0] : undefined
+}
 
-    return hit ? {targetId: hit.targetId, url: hit.url} : undefined
+const TAB_SIGHT_EXPRESSION =
+  "(document.visibilityState === 'visible' ? 1 : 0) + (document.hasFocus() ? 2 : 0)"
+
+// How much a tab is the one in front: 3 shown and focused, 1 shown in a
+// window that is not, 0 behind another tab, undefined when it never said.
+async function tabSight(
+  session: CdpSession,
+  targetId: string,
+  timeoutMs: number
+): Promise<number | undefined> {
+  if (!session.onEvent) return undefined
+
+  let tabSession: string | undefined
+  let timer: NodeJS.Timeout | undefined
+  let stop: (() => void) | undefined
+
+  try {
+    const attached = await session.send('Target.attachToTarget', {
+      targetId,
+      flatten: true
+    })
+
+    tabSession = String(attached.sessionId || '')
+    if (!tabSession) return undefined
+
+    // The document lives in the page target under the tab, which the tab
+    // session announces once it is told to attach to its children.
+    const page = new Promise<string | undefined>((resolve) => {
+      stop = session.onEvent?.((event: CdpEvent) => {
+        const info = event.params.targetInfo as {type?: unknown} | undefined
+
+        if (
+          event.method === 'Target.attachedToTarget' &&
+          event.sessionId === tabSession &&
+          info?.type === 'page' &&
+          typeof event.params.sessionId === 'string'
+        ) {
+          resolve(event.params.sessionId)
+        }
+      })
+
+      timer = setTimeout(() => resolve(undefined), timeoutMs)
+    })
+
+    await session.send(
+      'Target.setAutoAttach',
+      {autoAttach: true, waitForDebuggerOnStart: false, flatten: true},
+      tabSession
+    )
+
+    const pageSession = await page
+    if (!pageSession) return undefined
+
+    const answer = await session.send(
+      'Runtime.evaluate',
+      {expression: TAB_SIGHT_EXPRESSION, returnByValue: true},
+      pageSession
+    )
+    const sight = (answer.result as {value?: unknown} | undefined)?.value
+
+    return typeof sight === 'number' ? sight : undefined
+  } catch {
+    // A tab that cannot be asked takes no part in the choice
+    return undefined
+  } finally {
+    if (timer) clearTimeout(timer)
+
+    stop?.()
+
+    // Detaching from the tab lets go of the page under it as well.
+    if (tabSession) {
+      await session
+        .send('Target.detachFromTarget', {sessionId: tabSession})
+        .catch(() => {})
+    }
+  }
+}
+
+// The tab the user sees among several that the url cannot tell apart.
+async function tabInSight(
+  session: CdpSession,
+  candidates: readonly TabTarget[],
+  timeoutMs: number
+): Promise<TabTarget | undefined> {
+  const sights: Array<number | undefined> = []
+
+  // One at a time: each attach is let go before the next tab is asked.
+  for (const candidate of candidates) {
+    sights.push(await tabSight(session, candidate.targetId, timeoutMs))
   }
 
-  // An open popup is a tab target too, and never the tab a click lands on.
-  const browserTabs = tabs.filter((tab) => !tab.url.startsWith(popupPrefix))
+  const best = Math.max(...sights.map((sight) => sight ?? 0))
+  if (best === 0) return undefined
 
-  return browserTabs.length === 1
-    ? {targetId: browserTabs[0].targetId, url: browserTabs[0].url}
-    : undefined
+  const front = candidates.filter((_, index) => sights[index] === best)
+
+  return front.length === 1 ? front[0] : undefined
 }
 
 function extensionPageIds(
@@ -245,7 +394,15 @@ export async function triggerChromiumAction(
 
   try {
     const before = await listTargets(session)
-    const tab = pickTabTarget(before, extensionId, tabUrl)
+    const candidates = tabCandidates(before, extensionId, tabUrl)
+    const tab =
+      (candidates.length > 1
+        ? await tabInSight(
+            session,
+            candidates,
+            Math.min(timeoutMs, TAB_SIGHT_TIMEOUT_MS)
+          )
+        : undefined) ?? pickTabTarget(before, extensionId, tabUrl)
 
     if (!tab) {
       return {
@@ -265,12 +422,14 @@ export async function triggerChromiumAction(
 
     const knownPages = extensionPageIds(before, extensionId)
     const openPanels = new Map<string, string>()
+    const openPopups = new Map<string, string>()
 
     await Promise.all(
       [...knownPages].map(async ([targetId, url]) => {
-        if ((await kindOf(targetId)) === 'sidebar') {
-          openPanels.set(targetId, url)
-        }
+        const kind = await kindOf(targetId)
+
+        if (kind === 'sidebar') openPanels.set(targetId, url)
+        if (kind === 'popup') openPopups.set(targetId, url)
       })
     )
 
@@ -288,9 +447,10 @@ export async function triggerChromiumAction(
     // extension page is looked for over a short window.
     const deadline = Date.now() + popupWaitMs
     let unnamedPage: string | undefined
+    let pages = knownPages
 
     while (true) {
-      const pages = extensionPageIds(await listTargets(session), extensionId)
+      pages = extensionPageIds(await listTargets(session), extensionId)
 
       unnamedPage = undefined
 
@@ -319,11 +479,26 @@ export async function triggerChromiumAction(
       await new Promise((resolve) => setTimeout(resolve, 100))
     }
 
-    return {
-      ok: true,
-      tabUrl: tab.url,
-      ...(unnamedPage ? {page: {url: unnamedPage}} : {})
+    if (unnamedPage) {
+      return {ok: true, tabUrl: tab.url, page: {url: unnamedPage}}
     }
+
+    // A popup open before the click either went away with it or stayed, and
+    // neither is a click that reached action.onClicked.
+    const [openPopup] = openPopups
+
+    if (!openPopup) return {ok: true, tabUrl: tab.url}
+
+    const [targetId, url] = openPopup
+
+    return pages.has(targetId)
+      ? {
+          ok: true,
+          tabUrl: tab.url,
+          page: {url, kind: 'popup'},
+          popupAlreadyOpen: true
+        }
+      : {ok: true, tabUrl: tab.url, closedPopupUrl: url}
   } catch (error) {
     return {
       ok: false,

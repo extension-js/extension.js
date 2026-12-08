@@ -43,6 +43,8 @@ const click = {
         tabUrl: string
         page?: {url: string; kind?: 'popup' | 'sidebar'}
         closedSidebarUrl?: string
+        closedPopupUrl?: string
+        popupAlreadyOpen?: true
       }
     | {ok: false; reason: string; browserTooOld?: boolean}
 }
@@ -656,6 +658,107 @@ describe('open popup on Chromium sends a simulated toolbar click', () => {
       expect(printed()).not.toContain('Opened')
       // No activeTab in the manifest, so no grant is claimed.
       expect(printed()).not.toContain('activeTab')
+    } finally {
+      fs.rmSync(dist, {recursive: true, force: true})
+    }
+  })
+
+  const declaredPopup = {
+    manifest_version: 3,
+    action: {default_popup: 'popup.html'}
+  }
+
+  it('open popup fails when the declared popup never showed, and never says onClicked', async () => {
+    const dist = session(declaredPopup)
+    bridge.result = activeTab
+    click.outcome = {ok: true, tabUrl: 'https://example.com/'}
+
+    try {
+      expect(await run(['open', 'popup', '--output', 'json'])).toBe(1)
+
+      const envelope = JSON.parse(String(logSpy.mock.calls[0][0]))
+      expect(envelope).toMatchObject({
+        ok: false,
+        error: {code: 'E_TARGET_NOT_FOUND'}
+      })
+
+      expect(envelope.error.message).toContain(
+        'the popup the manifest declares did not appear within 4 seconds'
+      )
+
+      expect(envelope.error.hint).toContain('a second one would close a popup')
+      expect(JSON.stringify(envelope)).not.toContain('onClicked')
+      // The declared popup gets the longer wait before it is called unseen.
+      expect(click.calls.at(-1)).toMatchObject({popupWaitMs: 4000})
+    } finally {
+      fs.rmSync(dist, {recursive: true, force: true})
+    }
+  })
+
+  it('open action says the click was sent and the declared popup was not seen', async () => {
+    const dist = session(declaredPopup)
+    bridge.result = activeTab
+    click.outcome = {ok: true, tabUrl: 'https://example.com/'}
+
+    try {
+      expect(await run(['open', 'action', '--output', 'json'])).toBe(0)
+      expect(JSON.parse(String(logSpy.mock.calls[0][0])).value).toMatchObject({
+        via: 'trigger_action',
+        triggered: 'click',
+        popupObserved: false,
+        waitedMs: 4000
+      })
+
+      logSpy.mockClear()
+      expect(await run(['open', 'action'])).toBe(0)
+      expect(printed()).toContain('did not appear within 4 seconds')
+      expect(printed()).not.toContain('onClicked')
+      expect(printed()).not.toContain('Opened')
+    } finally {
+      fs.rmSync(dist, {recursive: true, force: true})
+    }
+  })
+
+  it('names a popup the click closed, and one it left open', async () => {
+    const dist = session(declaredPopup)
+    bridge.result = activeTab
+
+    try {
+      click.outcome = {
+        ok: true,
+        tabUrl: 'https://example.com/',
+        closedPopupUrl: POPUP
+      }
+
+      expect(await run(['open', 'popup', '--output', 'json'])).toBe(0)
+      expect(JSON.parse(String(logSpy.mock.calls[0][0])).value).toMatchObject({
+        popupUrl: POPUP,
+        triggered: 'popup',
+        closed: true
+      })
+
+      logSpy.mockClear()
+      expect(await run(['open', 'popup'])).toBe(0)
+      expect(printed()).toContain('closed the popup, which was already open')
+
+      click.outcome = {
+        ok: true,
+        tabUrl: 'https://example.com/',
+        page: {url: POPUP, kind: 'popup'},
+        popupAlreadyOpen: true
+      }
+
+      logSpy.mockClear()
+      expect(await run(['open', 'popup', '--output', 'json'])).toBe(0)
+      expect(JSON.parse(String(logSpy.mock.calls[0][0])).value).toMatchObject({
+        popupUrl: POPUP,
+        opened: 'popup',
+        alreadyOpen: true
+      })
+
+      logSpy.mockClear()
+      expect(await run(['open', 'popup'])).toBe(0)
+      expect(printed()).toContain('The popup was already open')
     } finally {
       fs.rmSync(dist, {recursive: true, force: true})
     }

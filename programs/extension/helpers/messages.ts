@@ -1467,6 +1467,38 @@ export function clickFiredOnClicked(
   ]
 }
 
+// The click was sent and a declared popup never showed. It is not said to
+// have fired onClicked: a popup can load late or be cleared at runtime.
+export function clickShowedNoPopupPlain(tabUrl: string, waitedMs: number) {
+  const waited =
+    waitedMs > 0 ? ` within ${Math.round(waitedMs / 100) / 10} seconds` : ''
+
+  return `The simulated toolbar click was sent on ${tabUrl}, and the popup the manifest declares did not appear${waited}.`
+}
+
+export function clickShowedNoPopupStep(): string {
+  return 'The click did go through, so a second one would close a popup that opened late. Read extension logs for an error in the popup page, and check whether the extension cleared the popup with action.setPopup.'
+}
+
+export function clickShowedNoPopup(tabUrl: string, waitedMs: number): string[] {
+  return [
+    `${getLoggingPrefix('warn')} ${clickShowedNoPopupPlain(tabUrl, waitedMs)}`,
+    clickShowedNoPopupStep()
+  ]
+}
+
+export function clickClosedPopup(tabUrl: string): string[] {
+  return [
+    `${getLoggingPrefix('success')} The simulated toolbar click on ${fmt.val(tabUrl)} closed the popup, which was already open. Run the command again to open it.`
+  ]
+}
+
+export function clickLeftPopupOpen(tabUrl: string): string[] {
+  return [
+    `${getLoggingPrefix('success')} The popup was already open on ${fmt.val(tabUrl)}, and the simulated toolbar click left it open.`
+  ]
+}
+
 export function clickToggledSidePanel(
   tabUrl: string,
   closed: boolean,
