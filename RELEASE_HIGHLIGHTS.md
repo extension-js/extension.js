@@ -67,9 +67,12 @@
 - `--zip-source` also leaves out docs that `extension docs --dir` saved under a folder name of your own.
 - The reminder that addons.mozilla.org needs `data_collection_permissions` is a note with the line to add on a plain Firefox build, and a warning only when the build is zipped for the store.
 - The dev session no longer writes its own records into your extension's `chrome.storage.local`, so `storage.onChanged` listeners fire only for your own changes, and `console.log` from a DevTools panel page reaches the dev log.
+- With two tabs open on the same URL, the simulated toolbar click of `extension open popup` and `extension open action` lands on the tab in front, and on a browser built on Chromium the refusal names the browser and the Chromium it runs, such as "Opera on Chromium 141".
+- A headless Chromium dev session whose debugging pipe times out still records the debugging port in `ready.json` when the browser answers on it.
 
 ## Upgrade notes
 
 - Vue 2 projects are not supported. A Vue 2 project with `.vue` files, Vuetify 2 included, now stops with the message naming Vue 2 instead of an error from a loader plugin such as `VuetifyLoaderPlugin`. A Vue 2 project written with render functions still builds.
 - `--strict-port` fails with the new code `E_PORT_UNAVAILABLE` when the port cannot be bound for a reason other than being in use.
 - A reminder from 4.4.3 for anyone coming from an older version: an env file value that holds `$NAME` or `${NAME}` is filled from that variable, the shell's included, so `EXTENSION_PUBLIC_NOTE="path $HOME"` ships the home path in the bundle. Write `\$` or put the value in single quotes to keep the dollar sign as written.
+- `extension open popup` now fails with `E_TARGET_NOT_FOUND` when the popup the manifest declares does not appear within 4 seconds, where it answered ok and said `action.onClicked` fired. `extension open action` answers ok with `triggered: "click"` and `popupObserved: false`.
