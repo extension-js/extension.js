@@ -125,7 +125,7 @@ const WAKE_HELLO_WAIT_MS = 5000
 const RECENT_LOG_IDS = 2000
 // A restart hands over from one worker to the next within this long. Two
 // backgrounds still connected after it are two workers, not a handover.
-const DUPLICATE_BACKGROUND_GRACE_MS = 3000
+const DUPLICATE_BACKGROUND_GRACE_MS = 2500
 
 // How long a producer that negotiated the ack protocol has to confirm a
 // reload. The ack is sent from the frame handler itself, so a receipt that

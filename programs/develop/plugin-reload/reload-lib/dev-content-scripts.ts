@@ -268,6 +268,7 @@ export const DEV_CONTENT_SCRIPTS_RUNTIME_SOURCE = `${DEV_ENGINE_STORE_SOURCE};(f
       try {
         var store = g.__extjsDevEngineStore;
         return store && store.usable() ? store : null;
+      // A background with no readable global keeps no record between restarts
       } catch (e) { return null; }
     }
 

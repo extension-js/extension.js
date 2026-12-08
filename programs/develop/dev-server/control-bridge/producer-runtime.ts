@@ -1049,7 +1049,7 @@ const PRODUCER_MIDDLE = `    function sanitize(args) {
     function storageLocalArea() {
       try {
         var store = g.__extjsDevEngineStore;
-        return store && store.usable() ? store : null;
+        return store && store.readsBack() ? store : null;
       } catch (e) { return null; }
     }
     function trimParked(list) {

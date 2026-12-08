@@ -292,6 +292,7 @@ const RELOAD_HANDLERS = `    // The manifest glob dialect: * is any run of chara
       try {
         var store = g.__extjsDevEngineStore;
         return store && store.usable() ? store : null;
+      // A background with no readable global keeps no record between restarts
       } catch (e) { return null; }
     }
     var OVERRIDE_KINDS = ["newtab", "history", "bookmarks"];

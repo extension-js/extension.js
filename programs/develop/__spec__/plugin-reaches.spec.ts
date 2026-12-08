@@ -112,6 +112,10 @@ const PRODUCT_REACHES: Array<[reach: string, why: string]> = [
     'a registry: reload hands its part in, so web-extension never imports reload'
   ],
   [
+    'plugin-reload -> plugin-web-extension/shared/discover-devtools-panels',
+    'shared/ is the folder web-extension publishes to the other plugins'
+  ],
+  [
     'plugin-reload -> plugin-web-extension/shared/html-page-extensions',
     'a registry: reload hands its part in, so web-extension never imports reload'
   ],

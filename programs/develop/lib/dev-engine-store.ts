@@ -50,8 +50,7 @@ export const DEV_ENGINE_STORE_SOURCE = `;(function () {
       try {
         var ns = (g.chrome && g.chrome.storage) || (g.browser && g.browser.storage);
         var area = ns && ns.local;
-        if (!area || typeof area.get !== "function" || typeof area.set !== "function") return null;
-        return area;
+        return area && typeof area === "object" ? area : null;
       } catch (e) { return null; }
     }
     // A content script's IndexedDB belongs to the page it runs in.
@@ -159,6 +158,12 @@ export const DEV_ENGINE_STORE_SOURCE = `;(function () {
 
     g.${DEV_ENGINE_STORE_GLOBAL} = {
       usable: function () { return !!(databases() || storageArea()); },
+      // Whether a record written here can be read back by a later context.
+      readsBack: function () {
+        if (databases()) return true;
+        var area = storageArea();
+        return !!area && typeof area.get === "function" && typeof area.set === "function";
+      },
       get: function (keys, cb) {
         var names = listOf(keys);
         var done = once(cb);
@@ -173,7 +178,7 @@ export const DEV_ENGINE_STORE_SOURCE = `;(function () {
           return found;
         }, function () {
           var area = storageArea();
-          if (!area) return done({});
+          if (!area || typeof area.get !== "function") return done({});
           try {
             var ret = area.get(keys, function (res) { noopLastError(); done(res || {}); });
             if (ret && typeof ret.then === "function") ret.then(function (res) { done(res || {}); }, function () { done({}); });
@@ -188,7 +193,7 @@ export const DEV_ENGINE_STORE_SOURCE = `;(function () {
           }
         }, function () {
           var area = storageArea();
-          if (!area) return done();
+          if (!area || typeof area.set !== "function") return done();
           try { settled(area.set(items, function () { noopLastError(); done(); }), done); } catch (e) { done(); }
         }, function () { done(); });
       },

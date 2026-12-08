@@ -141,6 +141,7 @@ describe('what plugin-reload reaches in the other plugins', () => {
       'plugin-web-extension/shared/background-asset',
       'plugin-web-extension/shared/chunk-loading-target-extensions',
       'plugin-web-extension/shared/content-script-wrapper-extensions',
+      'plugin-web-extension/shared/discover-devtools-panels',
       'plugin-web-extension/shared/html-page-extensions',
       'plugin-web-extension/shared/kept-resource-extensions',
       'plugin-web-extension/shared/manifest-extensions',
