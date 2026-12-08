@@ -62,7 +62,7 @@ import {
 import {maybeUseSolid} from './js-tools/solid'
 import {maybeUseSvelte} from './js-tools/svelte'
 import {ensureTypeScriptConfig} from './js-tools/typescript'
-import {maybeUseVue} from './js-tools/vue'
+import {maybeUseVue, vueTwoRefusal} from './js-tools/vue'
 
 export {EXTENSIONJS_BACKGROUND_LAYER}
 
@@ -777,7 +777,19 @@ export class JsFrameworksPlugin {
     )
   }
 
-  public async apply(compiler: Compiler) {
+  // The setup waits for a hook, after every plugin applied. The Vue 2 refusal
+  // throws now, before a project plugin that needs vue-loader throws first.
+  public apply(compiler: Compiler) {
+    const refusal = vueTwoRefusal(
+      compiler.options.context as string,
+      compiler.options.module?.rules
+    )
+    if (refusal) throw refusal
+
+    return this.applyAsync(compiler)
+  }
+
+  private async applyAsync(compiler: Compiler) {
     const mode = compiler.options.mode || 'development'
 
     if (mode === 'production') {

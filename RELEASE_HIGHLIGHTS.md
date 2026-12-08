@@ -55,3 +55,5 @@
 - When `extension open popup` or `extension open action` meets a browser too old for the simulated toolbar click, the error now names the version it found, such as Chromium 146.0.7670.0, and suggests `--browser=chrome` or `extension install chrome`.
 
 ## Upgrade notes
+
+- Vue 2 projects are not supported. A Vue 2 project with `.vue` files, Vuetify 2 included, now stops with the message naming Vue 2 instead of an error from a loader plugin such as `VuetifyLoaderPlugin`.
