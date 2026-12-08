@@ -446,6 +446,28 @@ function formatDiscord({
   return parts.length > 0 ? parts.join('\n\n') : 'No user-facing changes.'
 }
 
+// A headline too long for the post ends at a whole word, and never inside a
+// quoted phrase: a cut that leaves `"Failed to l...` reads as a typo.
+/**
+ * @param {string} text
+ * @param {number} limit
+ */
+function cutAtWord(text, limit) {
+  if (text.length <= limit) return text
+
+  let cut = text.slice(0, limit - 3)
+  const space = cut.lastIndexOf(' ')
+
+  // A word the limit split is dropped whole.
+  if (space > 0 && /\S/.test(text[limit - 3])) cut = cut.slice(0, space)
+
+  if ((cut.match(/"/g) || []).length % 2 === 1) {
+    cut = cut.slice(0, cut.lastIndexOf('"'))
+  }
+
+  return `${cut.replace(/[\s,;:.(-]+$/, '')}...`
+}
+
 // Empty when nobody wrote a line for the release, and the post is skipped.
 /** @param {{version: string, highlights: string[], also?: string[], notesUrl?: string}} options */
 function buildTweet({version, highlights, also = [], notesUrl}) {
@@ -458,7 +480,7 @@ function buildTweet({version, highlights, also = [], notesUrl}) {
     .replace(/[`*_]/g, '')
     .trim()
   const lead = `Extension.js v${version} is out!`
-  const body = plain.length > 180 ? `${plain.slice(0, 177)}...` : plain
+  const body = cutAtWord(plain, 180)
   const url = notesUrl ? `\n\n${notesUrl}` : ''
 
   return `${lead}\n\n${body}${url}`
@@ -567,7 +589,8 @@ export {
   readFolded,
   formatMarkdown,
   formatDiscord,
-  buildTweet
+  buildTweet,
+  cutAtWord
 }
 
 const invokedDirectly =

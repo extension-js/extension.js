@@ -39,12 +39,30 @@ env:
   NPM_CONFIG_PROVENANCE: "true"
 
 jobs:
+  # A version the channel cannot take fails here, in seconds, before a stable
+  # cuts a canary or any job installs and builds.
+  inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the version against the channel
+        env:
+          RAW: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel }}
+        run: bash scripts/check-release-version.sh "$CHANNEL" "$RAW"
+
   # A stable release ships only what a canary of the same commit already
   # proved on the public corpus and the templates, so the gates first need
   # that canary on npm. When there is none, this job cuts it and waits.
   # When a canary run of this commit already read both green after its
   # publish, Safari included, that reading stands and the gates do not repeat.
   corpus-target:
+    needs: inputs
     if: ${{ inputs.channel == 'stable' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -221,18 +239,22 @@ jobs:
         run: node scripts/ci-proves-commit.mjs
 
   publish:
-    needs: [corpus-target, corpus-gate, templates-gate, tests-proof]
+    needs: [inputs, corpus-target, corpus-gate, templates-gate, tests-proof]
     # Canary and next publish with no gate. Stable needs both gates green, a
     # canary run of the commit that already read both green, or a run that
     # resumes a release the gates already let through.
     if: >-
-      ${{ always() && (inputs.channel != 'stable' ||
+      ${{ always() && needs.inputs.result == 'success' && (inputs.channel != 'stable' ||
       (needs.corpus-target.result == 'success' &&
       ((needs.corpus-gate.result == 'success' && needs.templates-gate.result == 'success') ||
       needs.corpus-target.outputs.proved == 'true' ||
       needs.corpus-target.outputs.resume == 'true'))) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # npm can hold a publish for the whole of every wait below: two visibility
+    # waits of up to 40 minutes and two tarball waits of 20. The limit covers
+    # them with the install, the build and the tests, so a slow npm day ends
+    # the job by its own checks and not by a cancel in the middle of a wait.
+    timeout-minutes: 150
     environment: ${{ inputs.channel }}
     outputs:
       version: ${{ steps.validate.outputs.version }}
@@ -266,8 +288,9 @@ jobs:
       # bump, and a new dispatch checks out whatever main holds by then. So
       # when the tag exists and carries the version in every package, the
       # job checks the tag out here, before anything is installed or built.
-      # The later steps then skip the bump, the tag, the release, the
-      # announcements and the changelog, and publish what npm does not have.
+      # The later steps then skip the bump and the tag, publish what npm does
+      # not have, and finish what the first run never reached: the GitHub
+      # Release, the changelog move and the announcements still owed.
       - name: Resume from the release tag when it exists
         id: resume
         env:
@@ -423,14 +446,6 @@ jobs:
           CHANNEL: ${{ inputs.channel }}
         run: |
           VERSION=$(echo "$RAW" | xargs)
-          if [ "$CHANNEL" = "stable" ] && [ -z "$VERSION" ]; then
-            echo "version required for stable" >&2
-            exit 1
-          fi
-          if [ "$CHANNEL" = "next" ] && [ -z "$VERSION" ]; then
-            echo "version required for next" >&2
-            exit 1
-          fi
 
           if [ "$CHANNEL" = "canary" ] && [ -z "$VERSION" ]; then
             # package.json holds the last release, so the canary is named
@@ -440,15 +455,9 @@ jobs:
             VERSION="${BASE}-canary.${GITHUB_RUN_NUMBER}.${SHA}"
           fi
 
-          if [ "$CHANNEL" = "next" ]; then
-            echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+$' || { echo "version must be pre-release for next" >&2; exit 1; }
-            echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-next\.[0-9A-Za-z.-]+$' || { echo "next channel requires a -next.* version" >&2; exit 1; }
-          elif [ "$CHANNEL" = "canary" ]; then
-            echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+$' || { echo "version must be pre-release for canary" >&2; exit 1; }
-            echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-canary\.[0-9A-Za-z.-]+$' || { echo "canary channel requires a -canary.* version (or leave version empty for auto canary)" >&2; exit 1; }
-          else
-            echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version must be plain semver for stable" >&2; exit 1; }
-          fi
+          # The first job ran this check on the input. It runs again on the
+          # version this step may have named.
+          bash scripts/check-release-version.sh "$CHANNEL" "$VERSION"
 
           SHOULD_TAG=true
           RESUME='${{ steps.resume.outputs.resume }}'
@@ -563,36 +572,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/announcement-status.sh owe "$VERSION" discord x
 
+      # A resumed run comes through here too: a release whose first run died
+      # before this step has a tag and no GitHub Release, and one that exists
+      # is left as it is.
       - name: Create GitHub Release
-        if: ${{ inputs.channel != 'canary' && steps.validate.outputs.resume != 'true' }}
+        if: ${{ inputs.channel != 'canary' }}
         id: create_release
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           VERSION: ${{ steps.validate.outputs.version }}
           CHANNEL: ${{ inputs.channel }}
           RELEASE_NOTES: ${{ steps.changelog.outputs.notes }}
           DRAFT: ${{ inputs.draft }}
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const notes = (process.env.RELEASE_NOTES || '').trim();
-            const version = process.env.VERSION;
-            const date = new Intl.DateTimeFormat('en-US', {
-              month: 'long',
-              day: 'numeric',
-              year: 'numeric',
-              timeZone: 'UTC'
-            }).format(new Date());
-            const body = notes ? notes : 'No user-facing changes.';
-            const release = await github.rest.repos.createRelease({
-              ...context.repo,
-              tag_name: `v${version}`,
-              name: `${version} (${date})`,
-              body,
-              draft: process.env.DRAFT === 'true',
-              prerelease: process.env.CHANNEL === 'next'
-            });
-            core.setOutput('url', release.data.html_url);
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ensure-github-release.sh "$VERSION"
 
       - name: Update changelog for stable release
         if: ${{ inputs.channel == 'stable' && steps.validate.outputs.resume != 'true' }}
@@ -628,6 +620,24 @@ jobs:
         env:
           RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
         run: bash scripts/push-release-refs.sh "HEAD:refs/heads/${GITHUB_REF_NAME}"
+
+      # A resumed run publishes from the tag, so the changelog move of the run
+      # that cut the release never ran here. It is written on the branch head
+      # in a worktree of its own, and pushed by the push-only step below.
+      - name: Move the changelog a resumed release never moved
+        if: ${{ inputs.channel == 'stable' && steps.validate.outputs.resume == 'true' }}
+        id: resume_changelog
+        env:
+          VERSION: ${{ steps.validate.outputs.version }}
+          RELEASE_NOTES: ${{ steps.changelog.outputs.notes }}
+        run: bash scripts/resume-changelog.sh "$VERSION"
+
+      - name: Push the changelog commit of a resumed release
+        if: ${{ steps.resume_changelog.outputs.committed == 'true' }}
+        working-directory: ${{ steps.resume_changelog.outputs.dir }}
+        env:
+          RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
+        run: bash "$GITHUB_WORKSPACE/scripts/push-release-refs.sh" "HEAD:refs/heads/${GITHUB_REF_NAME}"
 
       - name: Prepare publish-only dependency rewrite (extension -> packages)
         env:
@@ -773,10 +783,20 @@ jobs:
         if: ${{ inputs.channel == 'stable' }}
         env:
           VERSION: ${{ steps.validate.outputs.version }}
+          DRAFT: ${{ steps.create_release.outputs.draft }}
           GH_TOKEN: ${{ github.token }}
         run: |
           DISCORD=$(bash scripts/announcement-status.sh owed "$VERSION" discord)
           X=$(bash scripts/announcement-status.sh owed "$VERSION" x)
+          # A draft answers 404 to the public, so nothing links to it. Both
+          # channels stay owed and a later run posts them.
+          if [ "$DRAFT" = "true" ] && { [ "$DISCORD" = "true" ] || [ "$X" = "true" ]; }; then
+            HOW="Publish the draft on GitHub, then run this workflow again with channel stable and version ${VERSION}. That run resumes from the tag and posts what is owed."
+            echo "::warning title=Announcements held for a draft release::${HOW}"
+            echo "- Discord and X announcements HELD, the GitHub Release of v${VERSION} is a draft. ${HOW}" >> "$GITHUB_STEP_SUMMARY"
+            DISCORD=false
+            X=false
+          fi
           echo "Discord owed: $DISCORD, X owed: $X"
           echo "discord=$DISCORD" >> "$GITHUB_OUTPUT"
           echo "x=$X" >> "$GITHUB_OUTPUT"
@@ -860,7 +880,13 @@ jobs:
         env:
           VERSION: ${{ steps.validate.outputs.version }}
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/announcement-status.sh record "$VERSION" discord "Posted"
+        run: |
+          # The post is out. A record that fails must not fail the job, since a
+          # rerun of a failed job would post the same release again.
+          bash scripts/announcement-status.sh record "$VERSION" discord "Posted" || {
+            echo "::warning title=Discord announcement not recorded::Discord has the v${VERSION} announcement, but its record failed. A run that resumes v${VERSION} may post it again."
+            echo "- Discord announcement POSTED but NOT RECORDED, a resumed run of v${VERSION} may post it again" >> "$GITHUB_STEP_SUMMARY"
+          }
 
       # Posts the release tweet via the X API v2 (OAuth 1.0a user context, signed
       # with the standard library). Dormant until the four X_* secrets are set;
@@ -883,6 +909,7 @@ jobs:
           import os
           import secrets
           import time
+          import urllib.error
           import urllib.parse
           import urllib.request
 
@@ -902,7 +929,7 @@ jobs:
             result("Skipped, the tweet was empty")
             raise SystemExit(0)
 
-          url = "https://api.twitter.com/2/tweets"
+          url = os.environ.get("X_API_URL") or "https://api.twitter.com/2/tweets"
           # RFC 3986 percent-encoding (urllib quotes the unreserved set we want).
           def q(value):
             return urllib.parse.quote(str(value), safe="-._~")
@@ -937,8 +964,20 @@ jobs:
               "User-Agent": "Extension.js Release Notifier",
             },
           )
-          with urllib.request.urlopen(req) as resp:
-            print(f"Tweet posted: {resp.status}")
+          try:
+            with urllib.request.urlopen(req) as resp:
+              print(f"Tweet posted: {resp.status}")
+          except urllib.error.HTTPError as err:
+            detail = err.read().decode("utf-8", errors="ignore")
+            # X refuses a text the account already posted. A run that posted
+            # and then lost its record sends the same text again, so that
+            # refusal proves the tweet is out.
+            if err.code == 403 and "duplicate" in detail.lower():
+              print("X refused the tweet as a duplicate, so an earlier run posted it.")
+              result("Posted by an earlier run, X refused a duplicate")
+              raise SystemExit(0)
+            print(f"X API error {err.code}: {detail}")
+            raise
           result("Posted")
           PY
 
@@ -948,7 +987,13 @@ jobs:
           VERSION: ${{ steps.validate.outputs.version }}
           RESULT: ${{ steps.announce_x.outputs.result }}
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/announcement-status.sh record "$VERSION" x "${RESULT:-Posted}"
+        run: |
+          # A resumed run that posts again is refused by X as a duplicate, and
+          # that refusal counts as posted, so a lost record costs nothing more.
+          bash scripts/announcement-status.sh record "$VERSION" x "${RESULT:-Posted}" || {
+            echo "::warning title=X announcement not recorded::X has the v${VERSION} announcement, but its record failed. A run that resumes v${VERSION} sends it again and X refuses the duplicate."
+            echo "- X announcement POSTED but NOT RECORDED" >> "$GITHUB_STEP_SUMMARY"
+          }
 
       - name: Create GitHub Deployment (in_progress)
         if: ${{ inputs.channel != 'canary' }}

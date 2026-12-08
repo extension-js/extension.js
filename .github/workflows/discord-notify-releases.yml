@@ -21,6 +21,10 @@ jobs:
     name: Notify Extension.js Discord
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # The record of this post on the release commit
+      statuses: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,12 +40,14 @@ jobs:
             const release = tag
               ? await github.rest.repos.getReleaseByTag({ owner, repo, tag })
               : await github.rest.repos.getLatestRelease({ owner, repo });
+            core.setOutput('tag', release.data.tag_name);
             core.setOutput('title', release.data.name || release.data.tag_name);
             core.setOutput('url', release.data.html_url);
             core.setOutput('body', release.data.body || '');
             core.setOutput('prerelease', String(Boolean(release.data.prerelease)));
 
       - name: Send Release Notification
+        id: notify
         if: steps.release.outputs.prerelease != 'true'
         env:
           WEBHOOK_URL: ${{ secrets.CHANGELOG_WEBHOOK_URL }}
@@ -86,3 +92,17 @@ jobs:
             print(f"Discord webhook error {err.code}: {detail}")
             raise
           PY
+
+      # The release run posts a channel while the release commit marks it
+      # owed. A post made by hand is recorded there too, or a run that resumes
+      # the release would post it a second time.
+      - name: Record the Discord announcement on the release commit
+        if: steps.notify.outcome == 'success'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --quiet --no-tags origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          bash scripts/announcement-status.sh record "${TAG#v}" discord "Posted by hand" || {
+            echo "::warning title=Discord announcement not recorded::Discord has the ${TAG} announcement, but its record failed. A run that resumes ${TAG} may post it again."
+          }
