@@ -9,6 +9,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type {BrowserConfig, PluginInterface} from '../browsers-types'
+import {sitsInYandexFolder} from './shared-utils'
 
 export const sharedBrowserRuntimeOptionKeys = [
   'extension',
@@ -137,7 +138,9 @@ export function withoutThemeForBinary(
   extensions: string[],
   binaryPath: string | undefined
 ): string[] {
-  if (!THEME_REFUSING_BINARY.test(String(binaryPath || '').trim())) {
+  const binary = String(binaryPath || '').trim()
+
+  if (!THEME_REFUSING_BINARY.test(binary) && !sitsInYandexFolder(binary)) {
     return extensions
   }
 
@@ -170,9 +173,12 @@ export function withoutUnsupportedThemes(
   browser: string,
   binaryPath: string | undefined
 ): {extensions: string[]; refusedBy?: string; leftOut: string[]} {
-  const named = NO_THEME_BINARY.exec(String(binaryPath || '').trim())?.[1]
+  const binary = String(binaryPath || '').trim()
+  const named =
+    NO_THEME_BINARY.exec(binary)?.[1] ||
+    (sitsInYandexFolder(binary) ? 'yandex' : '')
   const refusedBy =
-    named?.toLowerCase() || (NO_THEME_BROWSERS.has(browser) ? browser : '')
+    named.toLowerCase() || (NO_THEME_BROWSERS.has(browser) ? browser : '')
 
   if (!refusedBy) return {extensions, leftOut: []}
 

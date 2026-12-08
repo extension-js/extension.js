@@ -59,6 +59,8 @@ export interface ChromiumLaunchOptions
   bootRegistrationsFromBackground?: boolean
   // The dev session reopens a closed browser on a line typed at its terminal.
   reopenable?: boolean
+  // The session takes act verbs, the toolbar click among them.
+  allowControl?: boolean
 }
 
 // Runtime state in Chromium flow, kept Chromium-specific to avoid polluting

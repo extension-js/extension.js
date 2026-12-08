@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import {fileURLToPath} from 'node:url'
@@ -20,6 +21,7 @@ import {
   readWindowsProcesses,
   readWindowsWindows,
   readXWindows,
+  SNAP_WRAPPERS,
   sessionTie,
   verdictOf
 } from '../launch-host-cases.mjs'
@@ -417,6 +419,55 @@ test('a Snap launches in home, headless and headed, on a mount and through npx',
       ),
       `${browser} on a mount with the plug disconnected is refused by name`
     )
+  }
+})
+
+test('the script Ubuntu ships for a Snap browser is held to the Snap rules', () => {
+  for (const browser of /** @type {const} */ (['firefox', 'chromium'])) {
+    const wrapped = (
+      /** @type {(entry: import('../launch-host-cases.mjs').Case) => unknown} */ match
+    ) =>
+      has(
+        'snap',
+        (entry) =>
+          entry.browser === browser &&
+          entry.pin?.[1] === SNAP_WRAPPERS[browser] &&
+          match(entry)
+      )
+
+    assert.ok(
+      wrapped((entry) => !entry.place && entry.expect.ready),
+      `${browser} through its script launches in home`
+    )
+
+    assert.ok(
+      wrapped(
+        (entry) =>
+          entry.place === 'outside' &&
+          entry.expect.code === 'E_BROWSER_LAUNCH' &&
+          entry.expect.notSpawned
+      ),
+      `${browser} through its script is refused outside home`
+    )
+
+    assert.ok(runText(job(lane, 'snap')).includes('launch-lane-$snap-wrapper'))
+    assert.match(SNAP_WRAPPERS[browser], /^\/usr\/bin\/[^/]+$/)
+  }
+})
+
+test('every download in the lane is asked again on a refused connection', () => {
+  const downloads = fs
+    .readFileSync(
+      path.resolve(script, '../../.github/workflows/launch-hosts.yml'),
+      'utf8'
+    )
+    .split('\n')
+    .filter((line) => /\bcurl -/.test(line))
+
+  assert.ok(downloads.length > 0)
+
+  for (const line of downloads) {
+    assert.match(line, /--retry 5 --retry-all-errors/, line.trim())
   }
 })
 

@@ -100,6 +100,8 @@ export interface ResolvedPreviewOptions {
   // Set when outPath is a copy that carries the control channel: the folder
   // the copy was made from, which holds the author's code alone.
   shippedPath?: string
+  // The session takes act verbs.
+  allowControl?: boolean
   contextDir: string
   readyPath: string
   extensionsToLoad: string[]
@@ -842,6 +844,9 @@ async function runPreview(
       instanceId: merged.instanceId,
       port: merged.port,
       dryRun: merged.dryRun,
+      allowControl: Boolean(
+        previewOptions.allowControl || previewOptions.allowEval
+      ),
       ...logOptionsOf(merged)
     }
 

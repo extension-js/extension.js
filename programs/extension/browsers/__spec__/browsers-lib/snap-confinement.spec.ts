@@ -53,6 +53,49 @@ describe('telling a Snap browser from its path', () => {
     expect(snapNameOf(binary, linux())).toBeNull()
   })
 
+  // The scripts Ubuntu ships since 22.04 in place of the browsers' packages.
+  const wrapper = (snap: string) =>
+    [
+      '#!/bin/sh',
+      `if ! [ -x /snap/bin/${snap} ]; then`,
+      `    echo "Command '$0' requires the ${snap} snap to be installed."`,
+      '    exit 1',
+      'fi',
+      `exec /snap/bin/${snap} "$@"`,
+      ''
+    ].join('\n')
+
+  it.each([
+    ['/usr/bin/firefox', 'firefox'],
+    ['/usr/bin/chromium-browser', 'chromium']
+  ])('reads the script at %s as the %s Snap it hands over to', (binary, name) => {
+    const probes = {...linux(), readScript: () => wrapper(name)}
+
+    expect(snapNameOf(binary, probes)).toBe(name)
+  })
+
+  it.each([
+    ['a program', () => '\u007fELF\u0002\u0001 /snap/bin/firefox'],
+    [
+      'a script that runs a packaged browser',
+      () => '#!/bin/sh\nexec /usr/lib/firefox/firefox "$@"\n'
+    ],
+    [
+      'a file that cannot be read',
+      () => {
+        throw new Error('EACCES')
+      }
+    ]
+  ])('reads /usr/bin/firefox as no Snap when it is %s', (_what, readScript) => {
+    expect(snapNameOf('/usr/bin/firefox', {...linux(), readScript})).toBeNull()
+  })
+
+  it('reads a script outside /usr/bin as no Snap', () => {
+    const probes = {...linux(), readScript: () => wrapper('firefox')}
+
+    expect(snapNameOf('/home/dev/bin/firefox', probes)).toBeNull()
+  })
+
   it('reads a classic Snap as no Snap, since nothing confines it', () => {
     const described = (confinement: string): SnapProbes => ({
       ...linux(),

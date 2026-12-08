@@ -31,6 +31,12 @@ const EDGE_EXE =
 const FIREFOX_EXE = '/mnt/c/Program Files/Mozilla Firefox/firefox.exe'
 const SNAP_FIREFOX = ['--gecko-binary', '/snap/bin/firefox']
 const SNAP_CHROMIUM = ['--chromium-binary', '/snap/bin/chromium']
+// Stock Ubuntu ships /usr/bin/firefox and /usr/bin/chromium-browser as scripts
+// that hand over to the Snap. The lane plants the same scripts under these names.
+export const SNAP_WRAPPERS = {
+  firefox: '/usr/bin/launch-lane-firefox-wrapper',
+  chromium: '/usr/bin/launch-lane-chromium-wrapper'
+}
 // A local Snap the lane packs itself: classic confinement around the
 // packaged Firefox, since no browser ships as a classic Snap.
 export const CLASSIC_SNAP = 'launch-lane-firefox'
@@ -214,6 +220,21 @@ function snapRefusals(place) {
 }
 
 /**
+ * @param {Case[]} cases
+ * @returns {Case[]}
+ */
+function throughWrapper(cases) {
+  return cases.map((entry) => ({
+    ...entry,
+    id: entry.id.replace(/^snap-/, 'snap-wrapper-'),
+    pin: [
+      String(entry.pin?.[0]),
+      SNAP_WRAPPERS[/** @type {'firefox' | 'chromium'} */ (entry.browser)]
+    ]
+  }))
+}
+
+/**
  * @param {string} id
  * @param {Partial<Case>} more
  * @returns {Case[]}
@@ -388,6 +409,8 @@ export const CASE_SETS = {
     ...snapRefusals('dot'),
     ...snapRefusals('tmp'),
     ...snapRefusals('srv'),
+    ...throughWrapper(snapReady('snap-home', {headless: true})),
+    ...throughWrapper(snapRefusals('outside')),
     // The refusal is for a confined Snap alone. A packaged browser and a
     // classic Snap read any folder.
     {

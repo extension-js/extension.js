@@ -136,6 +136,9 @@ export interface BrowserLaunchOptions {
   // The session brings a closed browser back on a line typed at its
   // terminal, so the launcher's exit line can say so.
   reopenable?: boolean
+  // The session takes act verbs, so the launcher says what this browser
+  // cannot do for them.
+  allowControl?: boolean
 }
 
 /** Browser-generated log entry normalized by the launcher's CDP controller. */

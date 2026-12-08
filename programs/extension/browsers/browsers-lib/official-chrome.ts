@@ -20,9 +20,21 @@ export function looksOfficialChromeBinaryPath(bin: string): boolean {
     return true
   }
 
-  if (/\\Google\\Chrome\\Application\\chrome\.exe$/i.test(p)) return true
-  if (/\/opt\/google\/chrome\//i.test(p)) return true
-  if (/\/google-chrome(?:-stable)?$/i.test(p)) return true
+  // Beta, Dev and Canary are the same branded build: "Chrome SxS" is Canary
+  // on Windows, and "unstable" is the Dev channel on Linux.
+  if (
+    /\\Google\\Chrome(?: (?:Beta|Dev|SxS))?\\Application\\chrome\.exe$/i.test(p)
+  ) {
+    return true
+  }
+
+  if (/\/opt\/google\/chrome(?:-(?:beta|unstable|canary))?\//i.test(p)) {
+    return true
+  }
+
+  if (/\/google-chrome(?:-(?:stable|beta|unstable|canary))?$/i.test(p)) {
+    return true
+  }
 
   return false
 }

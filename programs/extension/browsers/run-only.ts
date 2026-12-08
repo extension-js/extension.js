@@ -95,6 +95,8 @@ type PreviewRunOptions = {
   // The build as it ships, when the browser is handed a copy of it that
   // carries the control channel. Read to learn what the author's code names.
   shippedPath?: string
+  // The session takes act verbs.
+  allowControl?: boolean
 }
 
 // Asked only when a page will open: nothing else is held on the answer.
@@ -200,7 +202,8 @@ function buildPreviewChromiumOptions(
     logColor: pluginOptions.logColor,
     logUrl: pluginOptions.logUrl,
     logTab: pluginOptions.logTab,
-    bootRegistrationsFromBackground: holdsOnBuiltRegistrations(opts)
+    bootRegistrationsFromBackground: holdsOnBuiltRegistrations(opts),
+    allowControl: opts.allowControl
   }
 }
 

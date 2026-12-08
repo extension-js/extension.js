@@ -33,6 +33,13 @@ describe('a Chromium build older than the toolbar click', () => {
     ],
     ['chromium', 'Opera 136.0.5000.0', '/opt/bin/browser', undefined],
     ['brave', '1.80.0', '/usr/bin/brave-browser', undefined],
+    // Yandex on Windows runs a file named browser.exe.
+    [
+      'chromium',
+      '25.8.0.1872',
+      'C:\\Users\\me\\AppData\\Local\\Yandex\\YandexBrowser\\Application\\browser.exe',
+      undefined
+    ],
     ['chromium', '', CHROMIUM_APP, undefined],
     ['chromium', undefined, CHROMIUM_APP, undefined]
   ])('reads %s %j at %s as %j', (browser, versionLine, binaryPath, below) => {
@@ -64,6 +71,7 @@ describe('launching a Chromium older than 149', () => {
           extension: [fake.project.out],
           chromiumBinary: binary,
           dryRun: true,
+          allowControl: true,
           profile: join(root, 'profile')
         },
         createChromiumContext(),
@@ -88,6 +96,34 @@ describe('launching a Chromium older than 149', () => {
     }
   })
 
+  // The click is an act verb, and only a session that takes them can ask.
+  it('says nothing to a session that takes no act verbs', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    root = mkdtempSync(join(tmpdir(), 'extjs-old-chromium-quiet-'))
+    const fake = await fakeChromium({versionLine: '146.0.7670.0'})
+
+    try {
+      await new ChromiumLaunchPlugin(
+        {
+          browser: 'chromium',
+          extension: [fake.project.out],
+          chromiumBinary: fake.project.plantBinary(),
+          dryRun: true,
+          profile: join(root, 'profile')
+        },
+        createChromiumContext(),
+        fake.deps
+      ).runOnce(fake.project.compilation())
+
+      expect(warn.mock.calls.flat().map(String).join('\n')).not.toContain(
+        'older than Chromium'
+      )
+    } finally {
+      await fake.close()
+    }
+  })
+
   it('says nothing for a current build', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -101,6 +137,7 @@ describe('launching a Chromium older than 149', () => {
           extension: [fake.project.out],
           chromiumBinary: fake.project.plantBinary(),
           dryRun: true,
+          allowControl: true,
           profile: join(root, 'profile')
         },
         createChromiumContext(),
