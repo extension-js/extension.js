@@ -12,7 +12,8 @@ import {humanLine, isDebug} from '../../../helpers/messaging'
 import {stageCompanionForSession} from '../../browsers-lib/companion-session'
 import {
   type ConfigPreferencesRecord,
-  configPreferencesNeedWarning
+  configPreferencesNeedWarning,
+  configSetPreferenceNames
 } from '../../browsers-lib/config-preferences'
 import * as messages from '../../browsers-lib/messages'
 import {
@@ -203,7 +204,7 @@ export async function resolveFirefoxLaunchConfig(
   const ownsProfilePrefs =
     resolved.kind !== 'explicit' || !holdsFirefoxProfile(profilePath)
 
-  const configNames = Object.keys(configOptions?.preferences || {})
+  const configNames = configSetPreferenceNames(configOptions?.preferences)
   let configPreferences: ConfigPreferencesRecord | undefined
 
   if (profilePath && provision) {

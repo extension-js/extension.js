@@ -18,6 +18,22 @@ export interface ConfigPreferencesRecord {
   error?: string
 }
 
+// The dev command merges its own appearance defaults into the config's
+// preferences, and marks the names the config set under this key.
+const CONFIG_PREFERENCE_NAMES = Symbol.for('extension-js.configPreferenceNames')
+
+export function configSetPreferenceNames(preferences: unknown): string[] {
+  if (!isPlainObject(preferences)) return []
+
+  const marked = (preferences as Record<symbol, unknown>)[
+    CONFIG_PREFERENCE_NAMES
+  ]
+
+  return Array.isArray(marked)
+    ? marked.filter((name): name is string => typeof name === 'string')
+    : Object.keys(preferences)
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
@@ -29,7 +45,12 @@ export function preferenceLeafPaths(
 ): string[][] {
   if (!isPlainObject(preferences)) return []
 
-  return Object.keys(preferences).flatMap((key) => {
+  const keys =
+    prefix.length === 0
+      ? configSetPreferenceNames(preferences)
+      : Object.keys(preferences)
+
+  return keys.flatMap((key) => {
     const value = preferences[key]
     const here = [...prefix, key]
 

@@ -1,5 +1,9 @@
 import {describe, expect, it} from 'vitest'
-import {getDarkModeDefaults, withDarkMode} from '../dark-mode'
+import {
+  CONFIG_PREFERENCE_NAMES,
+  getDarkModeDefaults,
+  withDarkMode
+} from '../dark-mode'
 
 describe('getDarkModeDefaults', () => {
   it('returns Chromium flags for chrome-family browsers', () => {
@@ -96,8 +100,14 @@ describe('withDarkMode', () => {
     expect(result.preferences).toEqual({
       'ui.systemUsesDarkTheme': 0,
       'devtools.theme': 'light',
-      'layout.css.prefers-color-scheme.content-override': 2
+      'layout.css.prefers-color-scheme.content-override': 2,
+      // Tells the launcher which names the config set. A symbol key reaches
+      // no preference file.
+      [CONFIG_PREFERENCE_NAMES]: ['ui.systemUsesDarkTheme', 'devtools.theme']
     })
+
+    expect(Object.keys(result.preferences || {})).toHaveLength(3)
+    expect(JSON.stringify(result.preferences)).not.toContain('configPreference')
   })
 
   it('folds WebUIDarkMode into a user --enable-features switch', () => {

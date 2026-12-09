@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {withDarkMode} from '../../../../develop/lib/dark-mode'
 import type {CompilationLike} from '../../browsers-types'
 import {
   type BrowserConfigOptions,
@@ -277,7 +278,9 @@ describe('firefox explicit profile preferences', () => {
     })
 
     expect(
-      lines.filter((line) => line.includes('were not applied'))
+      lines.filter((line) =>
+        line.includes('The preference from extension.config.js was not applied')
+      )
     ).toHaveLength(1)
 
     expect(lines.join('\n')).toContain('ui.systemUsesDarkTheme')
@@ -296,6 +299,56 @@ describe('firefox explicit profile preferences', () => {
     expect(fs.readFileSync(path.join(profile, 'user.js'), 'utf8')).toContain(
       'ui.systemUsesDarkTheme'
     )
+  })
+
+  it('names only the preferences the config set, not the defaults merged in beside them', async () => {
+    const profile = path.join(scratch, 'own-dark-profile')
+    fs.mkdirSync(profile, {recursive: true})
+    fs.writeFileSync(path.join(profile, 'prefs.js'), '')
+
+    const lines: string[] = []
+    vi.spyOn(console, 'log').mockImplementation((line) => {
+      lines.push(String(line))
+    })
+
+    const config = await resolveFirefoxLaunchConfig(
+      makeCompilation(),
+      host({
+        extension: '/ext',
+        browser: 'firefox',
+        profile,
+        preferences: withDarkMode({
+          browser: 'firefox',
+          preferences: {'ui.systemUsesDarkTheme': 1}
+        }).preferences
+      })
+    )
+
+    vi.restoreAllMocks()
+
+    expect(config.configPreferences?.names).toEqual(['ui.systemUsesDarkTheme'])
+    expect(lines.join('\n')).not.toContain('devtools.theme')
+  })
+
+  it('names nothing when only the merged defaults are there', async () => {
+    const config = await resolveFirefoxLaunchConfig(
+      makeCompilation(),
+      host({
+        extension: '/ext',
+        browser: 'firefox',
+        profile: path.join(scratch, 'dark-only-profile'),
+        preferences: withDarkMode({browser: 'firefox', preferences: {}})
+          .preferences
+      })
+    )
+
+    expect('configPreferences' in config).toBe(false)
+    expect(
+      fs.readFileSync(
+        path.join(scratch, 'dark-only-profile', 'user.js'),
+        'utf8'
+      )
+    ).toContain('devtools.theme')
   })
 
   it('stamps no record for a config with no preferences', async () => {
