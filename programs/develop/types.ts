@@ -1114,6 +1114,21 @@ export interface ReadyContract {
   profilePath?: string
   /** True when the launch reused a profile an earlier run left behind. */
   profileReused?: boolean
+  /**
+   * What became of the preferences extension.config.js sets for this browser.
+   * Absent when the config sets none. `names` are the preference names, a
+   * dotted path on Chromium.
+   */
+  configPreferences?: {
+    names: string[]
+    result:
+      | 'written'
+      | 'already-set'
+      | 'skipped-existing-profile'
+      | 'write-failed'
+    file: string
+    error?: string
+  }
   /** The profile was locked by another session, and which one holds it. */
   profileLockedAt?: string
   profileLockOwner?: {host: string; pid: number}

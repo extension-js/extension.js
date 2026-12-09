@@ -1418,6 +1418,28 @@ describe('stampReadyBrowserUpNotAttached', () => {
     expect(ready.profileReused).toBe(true)
     expect(ready.profilePath).toBe('/p')
   })
+
+  it('stamps what became of the config preferences', () => {
+    fs.writeFileSync(readyPath, JSON.stringify({status: 'ready', runId: 'r1'}))
+
+    const configPreferences = {
+      names: ['ui.systemUsesDarkTheme'],
+      result: 'skipped-existing-profile' as const,
+      file: 'user.js'
+    }
+
+    stampReadyBrowserLaunch(
+      outputPath,
+      {profilePath: '/p', browserPid: 9, configPreferences},
+      'r1'
+    )
+
+    // A later stamp of the same run, such as a pid handoff, keeps it.
+    stampReadyBrowserLaunch(outputPath, {browserPid: 10}, 'r1')
+
+    const ready = JSON.parse(fs.readFileSync(readyPath, 'utf-8'))
+    expect(ready.configPreferences).toEqual(configPreferences)
+  })
 })
 
 describe('stampReadyExtensionBaseUrl', () => {

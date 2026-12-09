@@ -24,6 +24,7 @@ import {
   sessionArtifactsRootDirBesideBuild
 } from '../../../develop/lib/session-contract'
 import {cdpFaultWarningCode, stripChannelPrefix} from '../../helpers/messaging'
+import type {ConfigPreferencesRecord} from './config-preferences'
 import {pinnedBinaryExitNote} from './pinned-binary'
 import {
   pidStartedAtIso,
@@ -364,6 +365,9 @@ export function stampReadyBrowserLaunch(
     // What the launch loads beside the project. The compile wrote what it
     // asked for, and the launcher can leave a theme out.
     managedExtensions?: ManagedExtensionRecord[]
+    // What became of the preferences extension.config.js sets, since a
+    // launch that skipped them otherwise looks like one that applied them.
+    configPreferences?: ConfigPreferencesRecord
   },
   runId?: string,
   probes: PidStartProbes = pidStartProbes,
@@ -395,6 +399,10 @@ export function stampReadyBrowserLaunch(
 
     if (typeof details?.profileReused === 'boolean') {
       ready.profileReused = details.profileReused
+    }
+
+    if (details?.configPreferences) {
+      ready.configPreferences = details.configPreferences
     }
 
     if (details?.managedExtensions?.length) {

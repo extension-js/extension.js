@@ -9,6 +9,12 @@
 import type {BrowserConfig, BrowserType} from '../types'
 import {isChromiumBasedBrowser, isGeckoBasedBrowser} from './constants'
 
+// A symbol key rides along through spreads and stays out of Object.keys and
+// JSON, so no preference file ever holds it.
+export const CONFIG_PREFERENCE_NAMES = Symbol.for(
+  'extension-js.configPreferenceNames'
+)
+
 // Cross-browser defaults to force dark mode: Chromium uses command-line flags,
 // Firefox/Gecko writes user.js prefs for UI and prefers-color-scheme.
 export function getDarkModeDefaults(
@@ -126,13 +132,18 @@ export function withDarkMode<T extends BrowserConfig & {browser: BrowserType}>(
   }
 
   const userPreferences = config.preferences || {}
-  const nextPreferences = {
+  const added = Object.entries(defaults.preferences || {}).filter(
+    ([key]) => !(key in userPreferences) && !appearanceOptedOut
+  )
+  const nextPreferences: Record<string | symbol, unknown> = {
     ...userPreferences,
-    ...Object.fromEntries(
-      Object.entries(defaults.preferences || {}).filter(
-        ([key]) => !(key in userPreferences) && !appearanceOptedOut
-      )
-    )
+    ...Object.fromEntries(added)
+  }
+
+  // The launcher reports which preferences the config set, and once these
+  // defaults are merged in it could no longer tell them apart.
+  if (added.length > 0) {
+    nextPreferences[CONFIG_PREFERENCE_NAMES] = Object.keys(userPreferences)
   }
 
   return {

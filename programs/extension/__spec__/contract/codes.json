@@ -380,6 +380,10 @@
       "area": "control",
       "summary": "No tab, frame, or context matched the requested target."
     },
+    "E_TARGET_CLOSED": {
+      "area": "control",
+      "summary": "The document an expression ran in closed before its result could be read, so the result is unknown."
+    },
     "E_HEADED_WINDOW_REQUIRED": {
       "area": "control",
       "summary": "The surface needs a headed browser window this session does not have."
@@ -780,6 +784,7 @@
       "EvalTokenMissing": "E_TOKEN_MISSING",
       "EvalTokenMismatch": "E_EVAL_REFUSED",
       "TargetNotFound": "E_TARGET_NOT_FOUND",
+      "TargetClosed": "E_TARGET_CLOSED",
       "BadRequest": "E_ARGS",
       "Unsupported": [
         "E_TARGET_NOT_FOUND",

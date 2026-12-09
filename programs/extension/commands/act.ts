@@ -370,6 +370,7 @@ function codeForBridgeError(
   }
 
   if (name === 'TargetNotFound') return CODES.E_TARGET_NOT_FOUND
+  if (name === 'TargetClosed') return CODES.E_TARGET_CLOSED
   if (name === 'BadRequest') return CODES.E_ARGS
 
   if (

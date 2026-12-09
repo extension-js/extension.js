@@ -605,7 +605,40 @@ async function evaluateStatements(
   )
 }
 
+// Firefox drops a document's actors when the document closes, and answers the
+// next request to one of them this way.
+export function isActorGone(error: unknown): boolean {
+  const packet = error as {error?: unknown; message?: unknown} | undefined
+
+  return (
+    packet?.error === 'noSuchActor' ||
+    /\bno such actor\b|\bnoSuchActor\b/i.test(String(packet?.message || ''))
+  )
+}
+
+// Every actor an evaluation talks to belongs to the document it runs in, so
+// a missing one means that document closed, often by the expression itself.
 export async function evaluateInConsole(options: {
+  client: EvaluatingClient
+  consoleActor: string
+  expression: string
+  timeoutMs: number
+  where: string
+  pollIntervalMs?: number
+}): Promise<RdpEvalOutcome> {
+  try {
+    return await evaluateInOpenConsole(options)
+  } catch (error) {
+    if (!isActorGone(error)) throw error
+
+    return refuse(
+      'TargetClosed',
+      `${options.where} closed while the expression was running, so its result is unknown`
+    )
+  }
+}
+
+async function evaluateInOpenConsole(options: {
   client: EvaluatingClient
   consoleActor: string
   expression: string

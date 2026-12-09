@@ -27,6 +27,7 @@ import {
 } from '../../browsers-lib/banner'
 import {binaryOverrideNaming} from '../../browsers-lib/binary-env-override'
 import {isSystemLocatedChromiumFork} from '../../browsers-lib/browser-family'
+import type {ConfigPreferencesRecord} from '../../browsers-lib/config-preferences'
 import type {DebugPortClaim} from '../../browsers-lib/debug-port-claim'
 import type {InstallableTarget} from '../../browsers-lib/first-run-install'
 import * as instanceRegistry from '../../browsers-lib/instance-registry'
@@ -288,6 +289,7 @@ export class ChromiumLaunchPlugin {
   // writes "Local State" on its first run, so its presence at spawn time is
   // the one reliable mark of a reused profile, managed or explicit.
   private profileReused = false
+  private configPreferences: ConfigPreferencesRecord | undefined
   // Set by the child's close handler on every exit. A ready claim after
   // that would describe a browser that is gone.
   private browserGone = false
@@ -1284,7 +1286,13 @@ export class ChromiumLaunchPlugin {
           extension: extensionsToLoad,
           logLevel: this.options.logLevel
         },
-        {provision: !dryRun, cdp: true}
+        {
+          provision: !dryRun,
+          cdp: true,
+          onConfigPreferences: (record) => {
+            this.configPreferences = record
+          }
+        }
       )
     } catch (error) {
       // A locked profile aborts before the spawn, so no exit handler will ever
@@ -1461,6 +1469,7 @@ export class ChromiumLaunchPlugin {
       {
         profilePath: launchProfilePath,
         profileReused: this.profileReused,
+        configPreferences: this.configPreferences,
         browserPid: child?.pid,
         binary: browserBinaryLocation ?? undefined,
         binaryProvenance,

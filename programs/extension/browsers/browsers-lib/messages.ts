@@ -464,6 +464,33 @@ export function firefoxProfileRemoteDebuggingOn(profilePath: string) {
   )
 }
 
+// The config asked for preferences the profile did not get, which no other
+// line of a launch would say.
+export function configPreferencesNotApplied(
+  profilePath: string,
+  record: {names: string[]; result: string; file: string; error?: string}
+) {
+  const shown = record.names.slice(0, 5).join(', ')
+  const more =
+    record.names.length > 5 ? ` and ${record.names.length - 5} more` : ''
+  const one = record.names.length === 1
+  const count = one ? 'preference' : 'preferences'
+
+  if (record.result === 'write-failed') {
+    return (
+      `${getLoggingPrefix('warn')} The ${count} from extension.config.js did not reach the browser profile: ${shown}${more}.\n` +
+      `${colors.gray('PATH')} ${colors.underline(profilePath)}\n` +
+      `Writing ${record.file} failed: ${record.error || 'unknown error'}`
+    )
+  }
+
+  return (
+    `${getLoggingPrefix('warn')} The ${count} from extension.config.js ${one ? 'was' : 'were'} not applied, since this profile already has settings of its own: ${shown}${more}.\n` +
+    `${colors.gray('PATH')} ${colors.underline(profilePath)}\n` +
+    `Set ${one ? 'it' : 'them'} in that profile, or run without ${colors.blue('--profile')} to have Extension.js write ${one ? 'it' : 'them'}.`
+  )
+}
+
 export function firefoxProfilePreferencesNotWritable(
   profilePath: string,
   error: unknown

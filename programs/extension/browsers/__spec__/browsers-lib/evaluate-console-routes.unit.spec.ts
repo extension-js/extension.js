@@ -487,3 +487,65 @@ describe('a web tab whose own policy forbids eval', () => {
     ).toBeUndefined()
   })
 })
+
+describe('a document that closes under its own evaluation', () => {
+  const GONE = {
+    from: 'root',
+    error: 'noSuchActor',
+    message: 'No such actor for ID: server1.conn0.child3/consoleActor37'
+  }
+
+  it('answers that the target closed, not that the debugger is unreachable', async () => {
+    let calls = 0
+    const client = {
+      request: async () => ({}),
+      evaluate: async () => {
+        calls += 1
+        // The expression starts, and the poll finds the document gone.
+        if (calls > 1) throw GONE
+
+        return undefined
+      },
+      on: () => {}
+    }
+
+    expect(
+      await evaluateInConsole({
+        client: client as never,
+        consoleActor: 'server1.conn0.child3/consoleActor37',
+        expression: 'window.close()',
+        timeoutMs: 1000,
+        where: 'the popup document',
+        pollIntervalMs: 1
+      })
+    ).toEqual({
+      ok: false,
+      error: {
+        name: 'TargetClosed',
+        message:
+          'the popup document closed while the expression was running, so its result is unknown',
+        engine: 'firefox'
+      }
+    })
+  })
+
+  it('still throws a fault that is not a missing actor', async () => {
+    const client = {
+      request: async () => ({}),
+      evaluate: async () => {
+        throw new Error('socket hang up')
+      },
+      on: () => {}
+    }
+
+    await expect(
+      evaluateInConsole({
+        client: client as never,
+        consoleActor: 'c',
+        expression: '1',
+        timeoutMs: 1000,
+        where: 'the page'
+      })
+    ).rejects.toThrow('socket hang up')
+  })
+})
