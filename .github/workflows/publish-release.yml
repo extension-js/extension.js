@@ -209,10 +209,10 @@ jobs:
     if: ${{ needs.corpus-target.outputs.canary != '' && needs.corpus-target.outputs.proved != 'true' }}
     permissions:
       contents: read
-    uses: extension-js/templates/.github/workflows/ci.yml@a21679ca1bc365438cb415258b7e69b2a708034d # main, 2026-12-08
+    uses: extension-js/templates/.github/workflows/ci.yml@045ca083f723842a73dc816e2fe9b866997b9034 # main, 2026-12-09
     with:
       cli-version: ${{ needs.corpus-target.outputs.canary }}
-      ref: a21679ca1bc365438cb415258b7e69b2a708034d
+      ref: 045ca083f723842a73dc816e2fe9b866997b9034
 
   # The release job runs the suites CI already ran on main. When CI on main
   # ran every suite green on this commit, that reading stands. Any doubt, a
@@ -1073,7 +1073,7 @@ jobs:
     if: ${{ !cancelled() && needs.publish.result == 'success' && (inputs.channel != 'canary' || inputs.readings) }}
     permissions:
       contents: read
-    uses: extension-js/templates/.github/workflows/ci.yml@a21679ca1bc365438cb415258b7e69b2a708034d # main, 2026-12-08
+    uses: extension-js/templates/.github/workflows/ci.yml@045ca083f723842a73dc816e2fe9b866997b9034 # main, 2026-12-09
     with:
       cli-version: ${{ needs.publish.outputs.version }}
-      ref: a21679ca1bc365438cb415258b7e69b2a708034d
+      ref: 045ca083f723842a73dc816e2fe9b866997b9034
