@@ -29,7 +29,10 @@ if ! git merge-base --is-ancestor "$TAG_SHA" "$HEAD_SHA"; then
   skip "The tag is not an ancestor of $BRANCH."
 fi
 
-if git show "$HEAD_SHA:CHANGELOG.md" | grep -qF "## $VERSION ("; then
+# Read whole first: under pipefail a grep -q that stops at its match kills
+# the git show of a long changelog, and the pipe then reads as no match.
+CHANGELOG=$(git show "$HEAD_SHA:CHANGELOG.md")
+if grep -qF "## $VERSION (" <<< "$CHANGELOG"; then
   skip "$BRANCH already carries the changelog of v$VERSION."
 fi
 
