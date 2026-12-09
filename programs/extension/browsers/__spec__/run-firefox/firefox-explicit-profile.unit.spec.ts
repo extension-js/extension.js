@@ -286,6 +286,63 @@ describe('firefox explicit profile preferences', () => {
     expect(lines.join('\n')).toContain('ui.systemUsesDarkTheme')
   })
 
+  // A kept profile is launched again and again, and each launch after the
+  // first found its own preference there and still warned it was missing.
+  it('says already set, with no warning, on a profile that holds the config preferences', async () => {
+    const lines: string[] = []
+
+    for (const [name, files] of [
+      ['in-user-js', {'user.js': 'user_pref("ui.systemUsesDarkTheme", 1);\n'}],
+      ['in-prefs-js', {'prefs.js': 'user_pref("ui.systemUsesDarkTheme", 1);\n'}]
+    ] as const) {
+      const profile = path.join(scratch, name)
+      fs.mkdirSync(profile, {recursive: true})
+      fs.writeFileSync(path.join(profile, 'prefs.js'), '')
+
+      for (const [file, content] of Object.entries(files)) {
+        fs.writeFileSync(path.join(profile, file), content)
+      }
+
+      vi.spyOn(console, 'log').mockImplementation((line) => {
+        lines.push(String(line))
+      })
+
+      const config = await launchOn(profile)
+
+      vi.restoreAllMocks()
+
+      expect(config.configPreferences).toEqual({
+        names: ['ui.systemUsesDarkTheme'],
+        result: 'already-set',
+        file: 'user.js'
+      })
+    }
+
+    expect(lines.join('\n')).not.toContain('was not applied')
+  })
+
+  it('says skipped when user.js holds another value than prefs.js agrees on', async () => {
+    const profile = path.join(scratch, 'other-value')
+    fs.mkdirSync(profile, {recursive: true})
+    fs.writeFileSync(
+      path.join(profile, 'prefs.js'),
+      'user_pref("ui.systemUsesDarkTheme", 1);\n'
+    )
+
+    fs.writeFileSync(
+      path.join(profile, 'user.js'),
+      'user_pref("ui.systemUsesDarkTheme", 0);\n'
+    )
+
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    const config = await launchOn(profile)
+
+    vi.restoreAllMocks()
+
+    expect(config.configPreferences?.result).toBe('skipped-existing-profile')
+  })
+
   it('says the config preferences were written to a profile it creates', async () => {
     const profile = path.join(scratch, 'new-profile')
     const config = await launchOn(profile)

@@ -42,6 +42,7 @@ import type {
 import {getPreferences} from './master-preferences'
 import {
   addSessionPreferences,
+  profileHoldsPreferences,
   REMOTE_DEBUGGING_PREFERENCES,
   serializeUserJs
 } from './session-preferences'
@@ -260,7 +261,13 @@ export async function resolveFirefoxLaunchConfig(
   if (profilePath && provision && !ownsProfilePrefs && configNames.length > 0) {
     configPreferences = {
       names: configNames,
-      result: 'skipped-existing-profile',
+      result: profileHoldsPreferences(
+        profilePath,
+        (configOptions?.preferences || {}) as Record<string, unknown>,
+        configNames
+      )
+        ? 'already-set'
+        : 'skipped-existing-profile',
       file: 'user.js'
     }
   }
