@@ -37,6 +37,47 @@ export function serializeUserJs(prefs: Record<string, unknown>): string {
     .join('\n')
 }
 
+function lastPreferenceValue(content: string, name: string) {
+  const prefix = `user_pref(${JSON.stringify(name)},`
+  let found: string | undefined
+
+  for (const line of content.split(/\r?\n/)) {
+    const trimmed = line.trim()
+
+    if (trimmed.startsWith(prefix) && trimmed.endsWith(');')) {
+      found = trimmed.slice(prefix.length, -2).trim()
+    }
+  }
+
+  return found
+}
+
+// Firefox reads user.js over prefs.js at startup, so a name in user.js is
+// the value the browser runs with, and prefs.js answers for the rest.
+export function profileHoldsPreferences(
+  profilePath: string,
+  wanted: Record<string, unknown>,
+  names: string[]
+): boolean {
+  const read = (file: string) => {
+    try {
+      return fs.readFileSync(path.join(profilePath, file), 'utf8')
+    } catch {
+      return ''
+    }
+  }
+
+  const userJs = read('user.js')
+  const prefsJs = read('prefs.js')
+
+  return names.every((name) => {
+    const held =
+      lastPreferenceValue(userJs, name) ?? lastPreferenceValue(prefsJs, name)
+
+    return held === serializeValue(wanted[name])
+  })
+}
+
 function withoutSessionBlock(content: string): string {
   const start = content.indexOf(SESSION_START)
   if (start === -1) return content
