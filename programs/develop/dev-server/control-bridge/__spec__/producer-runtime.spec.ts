@@ -1009,6 +1009,99 @@ describe('bridge producer runtime, executor (Slice 2)', () => {
     })
   })
 
+  // The caller asked by context, so only the answer can say which tab ran it.
+  it('eval page: the result names the tab the expression ran in', async () => {
+    vi.stubGlobal('location', {href: 'https://example.com/a'})
+    const ws = setup({
+      scripting: {
+        executeScript: async (details: {
+          func: (src: string) => unknown
+          args: string[]
+        }) => [{result: await details.func(details.args[0])}]
+      },
+      tabs: {query: (_q: unknown, cb: (t: unknown[]) => void) => cb([])}
+    })
+    ws.triggerMessage({
+      type: 'command',
+      cmdId: 'e-where',
+      op: 'eval',
+      target: {context: 'page', tabId: 7},
+      args: {expression: '1 + 1'}
+    })
+
+    await flush()
+    await flush()
+
+    expect(results(ws).find((f) => f.cmdId === 'e-where')).toMatchObject({
+      ok: true,
+      value: 2,
+      document: {kind: 'tab', tabId: 7, url: 'https://example.com/a'}
+    })
+  })
+
+  it('eval popup: the result carries the document the relay answered from', async () => {
+    const ws = setup({
+      runtime: {
+        sendMessage: (_msg: unknown, cb: Reply) =>
+          cb({
+            ok: true,
+            value: 7,
+            document: {kind: 'popup', url: 'moz-extension://x/popup.html'}
+          } as never),
+        lastError: undefined
+      }
+    })
+    ws.triggerMessage({
+      type: 'command',
+      cmdId: 'e-doc',
+      op: 'eval',
+      target: {context: 'popup'},
+      args: {expression: '3 + 4'}
+    })
+
+    await flush()
+
+    expect(results(ws).find((f) => f.cmdId === 'e-doc')).toMatchObject({
+      ok: true,
+      document: {kind: 'popup', url: 'moz-extension://x/popup.html'}
+    })
+  })
+
+  // Chrome logs "WebSocket is already in CLOSING or CLOSED state." for such
+  // a send and throws nothing, and that line reached the extension's errors.
+  it.each([
+    2, 3
+  ])('sends no result on a socket in readyState %i', async (state) => {
+    const ws = setup({})
+    const socket = ws as unknown as {readyState?: number}
+
+    socket.readyState = state
+    ws.triggerMessage({
+      type: 'command',
+      cmdId: 'closing',
+      op: 'no-such-op',
+      target: {context: 'background'},
+      args: {}
+    })
+
+    await flush()
+
+    expect(ws.sent).toEqual([])
+
+    socket.readyState = 1
+    ws.triggerMessage({
+      type: 'command',
+      cmdId: 'open-again',
+      op: 'no-such-op',
+      target: {context: 'background'},
+      args: {}
+    })
+
+    await flush()
+
+    expect(results(ws).map((f) => f.cmdId)).toEqual(['open-again'])
+  })
+
   // The tab was there: the browser refused to hand back what ran in it. The
   // MCP reads this text as E_EVAL_NOT_CLONEABLE, so it stays verbatim.
   it('eval page: a clone failure in a tab that exists is not TargetNotFound', async () => {
@@ -1749,6 +1842,24 @@ describe('bridge producer runtime, executor (Slice 2)', () => {
       expect(await open(firefoxWithPanelOpen([{}]), 'popup')).toMatchObject({
         ok: true,
         value: {opened: 'popup', alreadyOpen: true}
+      })
+    })
+
+    it('an already open popup is named, with the refusal the browser gave', async () => {
+      const view = {location: {href: 'moz-extension://x/popup.html'}}
+
+      expect(await open(firefoxWithPanelOpen([view]), 'popup')).toMatchObject({
+        ok: true,
+        value: {
+          opened: 'popup',
+          alreadyOpen: true,
+          alreadyOpenView: {
+            kind: 'popup',
+            views: 1,
+            url: 'moz-extension://x/popup.html'
+          },
+          openPopup: `refused: ${panelOpen}`
+        }
       })
     })
 
@@ -3620,6 +3731,89 @@ describe('bridge producer runtime, executor (Slice 2)', () => {
     expect(asReply(responded).value.summary.bodyChildCount).toBe(1)
   })
 
+  // A tab that shows the popup page ran the expression too, and its reply
+  // could win, so a side effect ran twice and the answer came from the tab.
+  describe('the popup page open in a tab next to the toolbar popup', () => {
+    const relayIn = (views: {popup: unknown[]; tab: unknown[]}) => {
+      const listeners: RelayListener[] = []
+      const fakeGlobal: Record<string, unknown> = {
+        console: {log: () => {}},
+        location: {href: 'moz-extension://x/popup.html'},
+        document: {
+          title: 'Popup',
+          documentElement: {outerHTML: '<html></html>'},
+          body: {children: []},
+          querySelectorAll: () => []
+        },
+        chrome: {
+          runtime: {
+            sendMessage: () => {},
+            lastError: undefined,
+            onMessage: {addListener: (fn: RelayListener) => listeners.push(fn)}
+          },
+          extension: {
+            getViews: (query: {type: 'popup' | 'tab'}) =>
+              views[query.type].map((view) =>
+                view === 'self' ? fakeGlobal : view
+              )
+          }
+        }
+      }
+
+      run(buildBridgeRelaySource({context: 'popup'}), fakeGlobal)
+
+      return (msg: Record<string, unknown>) => {
+        let responded: unknown = 'NONE'
+
+        for (const fn of listeners) {
+          fn({...msg, target: {context: 'popup'}}, {}, (r: unknown) => {
+            responded = r
+          })
+        }
+
+        return responded
+      }
+    }
+
+    const evalRequest = {__extjsEvalRequest: true, args: {expression: '1 + 1'}}
+    const inspectRequest = {
+      __extjsInspectRequest: true,
+      args: {include: ['summary']}
+    }
+
+    it('the tab copy stays silent for eval and inspect', () => {
+      const ask = relayIn({popup: [{}], tab: ['self']})
+
+      expect(ask(evalRequest)).toBe('NONE')
+      expect(ask(inspectRequest)).toBe('NONE')
+    })
+
+    it('the toolbar popup answers and says it is the popup', () => {
+      const ask = relayIn({popup: ['self'], tab: [{}]})
+
+      expect(ask(evalRequest)).toMatchObject({
+        ok: true,
+        value: 2,
+        document: {kind: 'popup', url: 'moz-extension://x/popup.html'}
+      })
+
+      expect(ask(inspectRequest)).toMatchObject({
+        ok: true,
+        document: {kind: 'popup'}
+      })
+    })
+
+    it('with no toolbar popup open the tab copy answers and says it is a tab', () => {
+      const ask = relayIn({popup: [], tab: ['self']})
+
+      expect(ask(evalRequest)).toMatchObject({
+        ok: true,
+        value: 2,
+        document: {kind: 'tab', url: 'moz-extension://x/popup.html'}
+      })
+    })
+  })
+
   it('the relay answers a surface eval request for its own context', () => {
     const listeners: RelayListener[] = []
     const fakeGlobal: Record<string, unknown> = {
@@ -3725,7 +3919,7 @@ describe('bridge producer runtime, executor (Slice 2)', () => {
       )
     }
 
-    expect(responded).toEqual({ok: true, value: {a: 1, self: null}})
+    expect(responded).toMatchObject({ok: true, value: {a: 1, self: null}})
   })
 
   it('the relay answers a BigInt as a tagged object that keeps every digit', () => {
@@ -3761,12 +3955,12 @@ describe('bridge producer runtime, executor (Slice 2)', () => {
       return responded
     }
 
-    expect(answer('10n')).toEqual({
+    expect(answer('10n')).toMatchObject({
       ok: true,
       value: {__type: 'bigint', value: '10'}
     })
 
-    expect(answer('({a: 10n, list: [1n]})')).toEqual({
+    expect(answer('({a: 10n, list: [1n]})')).toMatchObject({
       ok: true,
       value: {
         a: {__type: 'bigint', value: '10'},

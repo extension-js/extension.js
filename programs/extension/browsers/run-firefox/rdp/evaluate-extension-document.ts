@@ -45,15 +45,24 @@ export interface RdpDocumentFrame {
   url?: unknown
   consoleActor?: unknown
   isFallbackExtensionDocument?: unknown
+  browsingContextID?: unknown
 }
 
 export interface RdpTabDescriptor {
   actor?: unknown
   url?: unknown
+  browsingContextID?: unknown
+}
+
+// Where an evaluation ran: "tab" for a page shown in a tab, else the
+// surface the document belongs to.
+export interface RdpEvalDocument {
+  kind: string
+  url?: string
 }
 
 export type RdpEvalOutcome =
-  | {ok: true; value: unknown; truncated?: true}
+  | {ok: true; value: unknown; truncated?: true; document?: RdpEvalDocument}
   | {
       ok: false
       error: {name: string; message: string; engine: 'firefox'; code?: string}
@@ -218,11 +227,13 @@ export function documentNotOpenMessage(context: string): string {
 // background.page in that page, whose path only the manifest can name.
 const BACKGROUND_DOCUMENT = /\/(?:_generated_background_page|background)\.html$/
 
-export function pickDocumentFrame(
+// Every open document that shows the context's page. The toolbar popup and
+// a tab opened on the popup page both match the popup.
+export function matchingDocumentFrames(
   frames: readonly RdpDocumentFrame[],
   context: string,
   pagePath?: string
-): string | undefined {
+): RdpDocumentFrame[] {
   const open = frames.filter(
     (frame) =>
       typeof frame.consoleActor === 'string' &&
@@ -231,7 +242,7 @@ export function pickDocumentFrame(
       frame.isFallbackExtensionDocument !== true
   )
 
-  const match = open.find((frame) => {
+  return open.filter((frame) => {
     const url = String(frame.url).split(/[?#]/)[0]
 
     const isNamedPage = Boolean(pagePath) && url.endsWith(`/${pagePath}`)
@@ -240,8 +251,58 @@ export function pickDocumentFrame(
       ? isNamedPage || BACKGROUND_DOCUMENT.test(url)
       : isNamedPage
   })
+}
+
+function isTabFrame(
+  frame: RdpDocumentFrame,
+  tabContextIds: ReadonlySet<number>
+): boolean {
+  return (
+    typeof frame.browsingContextID === 'number' &&
+    tabContextIds.has(frame.browsingContextID)
+  )
+}
+
+// With the ids of the open tabs, a surface is the match that lives in none
+// of them, so the toolbar popup wins over a tab that shows its page.
+export function pickDocumentFrameForm(
+  frames: readonly RdpDocumentFrame[],
+  context: string,
+  pagePath?: string,
+  tabContextIds?: ReadonlySet<number>
+): RdpDocumentFrame | undefined {
+  const matches = matchingDocumentFrames(frames, context, pagePath)
+
+  if (context === 'background' || !tabContextIds) return matches[0]
+
+  return (
+    matches.find((frame) => !isTabFrame(frame, tabContextIds)) ?? matches[0]
+  )
+}
+
+export function pickDocumentFrame(
+  frames: readonly RdpDocumentFrame[],
+  context: string,
+  pagePath?: string,
+  tabContextIds?: ReadonlySet<number>
+): string | undefined {
+  const match = pickDocumentFrameForm(frames, context, pagePath, tabContextIds)
 
   return match ? String(match.consoleActor) : undefined
+}
+
+export function tabContextIdsOf(
+  tabs: readonly RdpTabDescriptor[]
+): Set<number> {
+  const ids = new Set<number>()
+
+  for (const tab of tabs) {
+    if (typeof tab.browsingContextID === 'number') {
+      ids.add(tab.browsingContextID)
+    }
+  }
+
+  return ids
 }
 
 // The snapshot the bridge's in-page inspect answers, built in the document
@@ -639,6 +700,7 @@ async function evaluateInOpenConsole(options: {
 
 export interface WatchedDocument {
   consoleActor: string
+  document: RdpEvalDocument
   release: () => void
 }
 
@@ -710,7 +772,38 @@ export async function watchExtensionDocument(options: {
       return refuse('TargetNotFound', documentNotOpenMessage(context))
     }
 
-    return {consoleActor, release}
+    // One request more, and only for a surface: the open tabs tell the
+    // toolbar popup from a tab that shows the same page.
+    let tabContextIds = new Set<number>()
+
+    if (context !== 'background') {
+      try {
+        const listed = (await client.request({
+          to: 'root',
+          type: 'listTabs'
+        })) as {tabs?: RdpTabDescriptor[]}
+
+        tabContextIds = tabContextIdsOf(listed?.tabs || [])
+      } catch {
+        // The first match stands when the tabs cannot be listed.
+      }
+    }
+
+    const picked = pickDocumentFrameForm(
+      frames,
+      context,
+      pagePath,
+      tabContextIds
+    )
+
+    if (picked) consoleActor = String(picked.consoleActor)
+
+    const document: RdpEvalDocument = {
+      kind: picked && isTabFrame(picked, tabContextIds) ? 'tab' : context,
+      ...(picked && typeof picked.url === 'string' ? {url: picked.url} : {})
+    }
+
+    return {consoleActor, document, release}
   } catch (error) {
     release()
 
@@ -731,13 +824,15 @@ export async function evaluateThroughWatcher(options: {
   if (!('consoleActor' in watched)) return watched
 
   try {
-    return await evaluateInConsole({
+    const outcome = await evaluateInConsole({
       client,
       consoleActor: watched.consoleActor,
       expression,
       timeoutMs,
       where: `the ${context} document`
     })
+
+    return outcome.ok ? {...outcome, document: watched.document} : outcome
   } finally {
     watched.release()
   }

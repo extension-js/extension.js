@@ -591,7 +591,7 @@ describe('open popup on Chromium sends a simulated toolbar click', () => {
     'chrome-extension://cjkdemgecilcgjlalbpknmcgmlocljhg/action/index.html'
   const activeTab = {
     ok: true,
-    value: [{id: 7, url: 'https://example.com/', active: true}]
+    value: [{id: 7, windowId: 3, url: 'https://example.com/', active: true}]
   }
   const printed = () =>
     logSpy.mock.calls.map((call) => String(call[0])).join('\n')
@@ -629,7 +629,8 @@ describe('open popup on Chromium sends a simulated toolbar click', () => {
       expect(envelope.value).toEqual({
         via: 'trigger_action',
         gesture: true,
-        tab: {url: 'https://example.com/'},
+        // Two tabs on one URL: the ids say which one took the click.
+        tab: {url: 'https://example.com/', id: 7, windowId: 3},
         manifestKey: 'action',
         activeTabGranted: true,
         popupUrl: POPUP,
@@ -790,7 +791,7 @@ describe('open popup on Chromium sends a simulated toolbar click', () => {
       expect(await answer(surface)).toEqual({
         via: 'trigger_action',
         gesture: true,
-        tab: {url: 'https://example.com/'},
+        tab: {url: 'https://example.com/', id: 7, windowId: 3},
         manifestKey: 'action',
         sidebarUrl: PANEL,
         triggered: 'sidebar'

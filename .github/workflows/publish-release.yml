@@ -300,7 +300,7 @@ jobs:
           VERSION=$(echo "$INPUT_VERSION" | xargs)
           RESUME=false
           if [ "$INPUT_CHANNEL" != "canary" ] && [ -n "$VERSION" ] \
-            && git ls-remote --tags origin | grep -q "refs/tags/v$VERSION$"; then
+            && git ls-remote --tags origin "refs/tags/v$VERSION" | grep -q .; then
             git rev-parse -q --verify "refs/tags/v$VERSION^{commit}" >/dev/null \
               || git fetch --quiet --no-tags origin "refs/tags/v$VERSION:refs/tags/v$VERSION"
             ALL_BUMPED=true
@@ -465,7 +465,7 @@ jobs:
           # The resume step above checked the tag out when it carries the
           # version; a tag that exists without that is a version already cut.
           if [ "$SHOULD_TAG" = "true" ] && [ "$RESUME" != "true" ]; then
-            if git ls-remote --tags origin | grep -q "refs/tags/v$VERSION$"; then
+            if git ls-remote --tags origin "refs/tags/v$VERSION" | grep -q .; then
               echo "tag v$VERSION already exists on origin" >&2; exit 1
             fi
           fi

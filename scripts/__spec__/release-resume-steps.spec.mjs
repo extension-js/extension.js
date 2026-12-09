@@ -461,6 +461,39 @@ test('a branch that carries the move is left alone', () => {
   }
 })
 
+// A changelog longer than a pipe holds: the check must read all of it.
+test('a long changelog that carries the move is left alone too', () => {
+  const older = '- An older line of the changelog.\n'.repeat(8000)
+  const fixture = changelogFixture({
+    after: (seed) => {
+      fs.writeFileSync(
+        path.join(seed, 'CHANGELOG.md'),
+        `## Unreleased\n\n## 1.0.1 (January 2, 2026)\n\n- Shipped.\n\n${older}`
+      )
+
+      git(seed, 'add', '.')
+      git(seed, 'commit', '--quiet', '-m', 'Move the changelog to v1.0.1')
+    }
+  })
+
+  try {
+    assert.equal(fixture.result.status, 0, fixture.result.stderr)
+    assert.deepEqual(fixture.outputs, {committed: 'false'})
+    assert.match(fixture.result.stdout, /already carries the changelog/)
+  } finally {
+    fixture.done()
+  }
+})
+
+test('a tag is looked up by its own name, never by a search of every tag', () => {
+  const workflow = fs.readFileSync(
+    path.join(scripts, '..', '.github', 'workflows', 'publish-release.yml'),
+    'utf8'
+  )
+
+  assert.doesNotMatch(workflow, /ls-remote --tags origin \|/)
+})
+
 test('a tag the branch never got moves nothing on the branch', () => {
   const fixture = changelogFixture({orphan: true})
 
