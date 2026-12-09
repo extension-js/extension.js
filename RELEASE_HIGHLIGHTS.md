@@ -54,6 +54,8 @@
 - A dev session no longer leaves "WebSocket is already in CLOSING or CLOSED state." in the extension's background errors when its own control socket closes.
 - `extension open popup` and `extension open action` on a Firefox popup that is already open now say what was found, in `alreadyOpenView`, and that `openPopup` was refused.
 - The `tab` object in the answer of `extension open popup` and `extension open action` carries the tab `id` and `windowId`, so two tabs on one URL can be told apart.
+- A Firefox build of a service worker that calls `importScripts` now lists the imported files in `background.scripts` ahead of the worker, where the call threw a ReferenceError at startup.
+- A Chromium, Chrome or Edge build no longer carries `browser_specific_settings`, which those browsers list as an unrecognized manifest key.
 
 ## Upgrade notes
 
