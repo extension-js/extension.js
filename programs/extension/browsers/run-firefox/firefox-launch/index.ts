@@ -898,6 +898,7 @@ export class FirefoxLaunchPlugin {
         this.extensionOutputPath,
         {
           profilePath,
+          configPreferences: launchConfig.configPreferences,
           browserPid: this.child?.pid,
           binary: this.child?.spawnfile || binary,
           binaryProvenance: this.host.launchBinaryProvenance,

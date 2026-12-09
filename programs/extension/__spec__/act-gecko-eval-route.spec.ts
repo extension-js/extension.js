@@ -144,6 +144,33 @@ describe('eval on a Gecko extension document the CSP locks down', () => {
     expect(frame()).toMatchObject({ok: true, value: 2, error: null})
   })
 
+  it('gives a document that closed under the expression its own code', async () => {
+    protocolOutcome = {
+      ok: false,
+      error: {
+        name: 'TargetClosed',
+        message:
+          'the popup document closed while the expression was running, so its result is unknown',
+        engine: 'firefox'
+      }
+    }
+
+    expect(
+      await run([
+        'eval',
+        'window.close()',
+        '--browser',
+        'firefox',
+        '--context',
+        'background',
+        '--output',
+        'json'
+      ])
+    ).toBe(1)
+
+    expect(frame().error.code).toBe('E_TARGET_CLOSED')
+  })
+
   it('maps a throw inside the document onto the guest-error code', async () => {
     protocolOutcome = {
       ok: false,

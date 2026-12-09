@@ -65,6 +65,7 @@ const ERROR_NAMES = [
   'Forbidden',
   'InspectError',
   'StorageError',
+  'TargetClosed',
   'TargetNotFound',
   'TemplateDownloadError',
   'TemplateNotFoundError',

@@ -10,6 +10,10 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {humanLine, isDebug} from '../../../helpers/messaging'
 import {stageCompanionForSession} from '../../browsers-lib/companion-session'
+import {
+  type ConfigPreferencesRecord,
+  configPreferencesNeedWarning
+} from '../../browsers-lib/config-preferences'
 import * as messages from '../../browsers-lib/messages'
 import {
   earlierManagedProfileBaseDir,
@@ -70,6 +74,8 @@ export interface FirefoxLaunchConfig {
   // swapped for its per-session copy under --no-open. Empty when the caller
   // passed no extension.
   extensionsToLoad: string[]
+  // What became of the config's preferences, absent when it sets none.
+  configPreferences?: ConfigPreferencesRecord
 }
 
 function holdsFirefoxProfile(profilePath: string): boolean {
@@ -197,6 +203,9 @@ export async function resolveFirefoxLaunchConfig(
   const ownsProfilePrefs =
     resolved.kind !== 'explicit' || !holdsFirefoxProfile(profilePath)
 
+  const configNames = Object.keys(configOptions?.preferences || {})
+  let configPreferences: ConfigPreferencesRecord | undefined
+
   if (profilePath && provision) {
     try {
       fs.mkdirSync(profilePath, {recursive: true})
@@ -227,9 +236,41 @@ export async function resolveFirefoxLaunchConfig(
         path.join(profilePath, 'user.js'),
         serializeUserJs(prefs)
       )
-    } catch {
-      // Ignore
+
+      if (configNames.length > 0) {
+        configPreferences = {
+          names: configNames,
+          result: 'written',
+          file: 'user.js'
+        }
+      }
+    } catch (error) {
+      if (configNames.length > 0) {
+        configPreferences = {
+          names: configNames,
+          result: 'write-failed',
+          file: 'user.js',
+          error: error instanceof Error ? error.message : String(error)
+        }
+      }
     }
+  }
+
+  if (profilePath && provision && !ownsProfilePrefs && configNames.length > 0) {
+    configPreferences = {
+      names: configNames,
+      result: 'skipped-existing-profile',
+      file: 'user.js'
+    }
+  }
+
+  if (configPreferencesNeedWarning(configPreferences)) {
+    humanLine(
+      messages.configPreferencesNotApplied(
+        shownPath(profilePath),
+        configPreferences
+      )
+    )
   }
 
   // Firefox caches each add-on's parsed manifest by id and version and drops
@@ -288,5 +329,11 @@ export async function resolveFirefoxLaunchConfig(
     parts.splice(1, 0, `--profile="${profilePath}"`)
   }
 
-  return {profilePath, binaryArgs, config: parts.join(' '), extensionsToLoad}
+  return {
+    profilePath,
+    binaryArgs,
+    config: parts.join(' '),
+    extensionsToLoad,
+    ...(configPreferences ? {configPreferences} : {})
+  }
 }

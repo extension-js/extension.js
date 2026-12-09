@@ -255,4 +255,59 @@ describe('firefox explicit profile preferences', () => {
 
     expect(fs.existsSync(path.join(managed, 'startupCache'))).toBe(false)
   })
+
+  it('says the config preferences were skipped on a profile the developer owns', async () => {
+    const profile = path.join(scratch, 'own-profile')
+    fs.mkdirSync(profile, {recursive: true})
+    fs.writeFileSync(path.join(profile, 'prefs.js'), '')
+
+    const lines: string[] = []
+    vi.spyOn(console, 'log').mockImplementation((line) => {
+      lines.push(String(line))
+    })
+
+    const config = await launchOn(profile)
+
+    vi.restoreAllMocks()
+
+    expect(config.configPreferences).toEqual({
+      names: ['ui.systemUsesDarkTheme'],
+      result: 'skipped-existing-profile',
+      file: 'user.js'
+    })
+
+    expect(
+      lines.filter((line) => line.includes('were not applied'))
+    ).toHaveLength(1)
+
+    expect(lines.join('\n')).toContain('ui.systemUsesDarkTheme')
+  })
+
+  it('says the config preferences were written to a profile it creates', async () => {
+    const profile = path.join(scratch, 'new-profile')
+    const config = await launchOn(profile)
+
+    expect(config.configPreferences).toEqual({
+      names: ['ui.systemUsesDarkTheme'],
+      result: 'written',
+      file: 'user.js'
+    })
+
+    expect(fs.readFileSync(path.join(profile, 'user.js'), 'utf8')).toContain(
+      'ui.systemUsesDarkTheme'
+    )
+  })
+
+  it('stamps no record for a config with no preferences', async () => {
+    const none = await resolveFirefoxLaunchConfig(
+      makeCompilation(),
+      host({
+        extension: '/ext',
+        browser: 'firefox',
+        profile: path.join(scratch, 'plain-profile')
+      })
+    )
+
+    expect('configPreferences' in none).toBe(false)
+  })
 })

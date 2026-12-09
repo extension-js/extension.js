@@ -69,7 +69,7 @@
   background connects and leaves. `awaitingExecutorSince` is present while
   `ready` waits for the first connection
 - optional fields the browser launcher stamps after launch: `cdpPort`,
-  `rdpPort` and `rdpPortError`, `profilePath`, `profileReused`, `browserPid`, `launcherPid`,
+  `rdpPort` and `rdpPortError`, `profilePath`, `profileReused`, `configPreferences`, `browserPid`, `launcherPid`,
   `binary`, `binaryProvenance`, `binaryPinnedBy`, `safari`,
   `webdriverRequestPath`, `startingUrl`, `startingUrlOpened` and
   `startingUrlUnopenedReason`, `browserExitedAt`, `browserExitCode` and
@@ -78,6 +78,10 @@
   `browserUpNotAttachedWaitMs` and `browserUpNotAttachedHint`, and
   `extensionLoadRefusedAt`, `extensionLoadRefusedReason` and
   `extensionLoadRefusedCause`, and `profileLockedAt` and `profileLockOwner`.
+  `configPreferences` says what became of the `preferences` the config sets:
+  `names`, the `file` in the profile, and a `result` of `written`,
+  `already-set`, `skipped-existing-profile` or `write-failed` (with `error`).
+  It is absent when the config sets none.
   Every field the launcher stamps is kept across recompiles of the same run,
   including one this list does not name yet. `browserUpNotAttached*` and
   `extensionLoadRefused*` reset when the run starts again

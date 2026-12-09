@@ -13,6 +13,12 @@ import {
   stageCompanionForSession,
   stageRootWithoutProfile
 } from '../../browsers-lib/companion-session'
+import {
+  type ConfigPreferencesRecord,
+  configPreferencesNeedWarning,
+  holdsEveryPreference,
+  preferenceLeafPaths
+} from '../../browsers-lib/config-preferences'
 import * as messages from '../../browsers-lib/messages'
 import {
   type DevAdditionEntry,
@@ -337,6 +343,8 @@ export function getChromiumMasterPreferences(
   return deepMergePreferences(base, getForkPreferences(browser))
 }
 
+const CHROMIUM_PREFERENCES_FILE = 'Default/Preferences'
+
 function readPreferencesFile(
   preferencesPath: string
 ): Record<string, unknown> | null {
@@ -351,18 +359,34 @@ function readPreferencesFile(
 
 // An existing Preferences file belongs to whoever owns the profile, except
 // when this run just copied it in: a seeded profile is ours, so our keys win.
-function seedChromiumPreferences(
+export function seedChromiumPreferences(
   profilePath: string,
   browser: PluginInterface['browser'],
   customPreferences: unknown,
   seededByUs: boolean
-) {
+): ConfigPreferencesRecord | undefined {
   const preferencesPath = path.join(profilePath, 'Default', 'Preferences')
   const hasPreferences = fs.existsSync(preferencesPath)
-  if (hasPreferences && !seededByUs) return
+  const custom = isPlainObject(customPreferences) ? customPreferences : {}
+  const leaves = preferenceLeafPaths(custom)
+  const names = leaves.map((leaf) => leaf.join('.'))
+
+  if (hasPreferences && !seededByUs) {
+    if (names.length === 0) return undefined
+
+    // A kept profile that an earlier run seeded still holds the values.
+    const existing = readPreferencesFile(preferencesPath)
+
+    return {
+      names,
+      result: holdsEveryPreference(existing, custom, leaves)
+        ? 'already-set'
+        : 'skipped-existing-profile',
+      file: CHROMIUM_PREFERENCES_FILE
+    }
+  }
 
   const basePreferences = getChromiumMasterPreferences(browser)
-  const custom = isPlainObject(customPreferences) ? customPreferences : {}
   const ourPreferences = deepMergePreferences(basePreferences, custom)
   const copied = hasPreferences ? readPreferencesFile(preferencesPath) : null
   const mergedPreferences = copied
@@ -371,6 +395,10 @@ function seedChromiumPreferences(
 
   fs.mkdirSync(path.dirname(preferencesPath), {recursive: true})
   fs.writeFileSync(preferencesPath, JSON.stringify(mergedPreferences), 'utf8')
+
+  return names.length > 0
+    ? {names, result: 'written', file: CHROMIUM_PREFERENCES_FILE}
+    : undefined
 }
 
 export interface BrowserConfigMode {
@@ -380,6 +408,8 @@ export interface BrowserConfigMode {
   // A run-only launch opens the debugging wire too, so it can ask the browser
   // whether it took the guest instead of trusting --load-extension.
   cdp?: boolean
+  // Told what became of the config's preferences, for the ready contract.
+  onConfigPreferences?: (record: ConfigPreferencesRecord) => void
 }
 
 // The argv a launch hands the binary: the composed flags, then the starting
@@ -513,15 +543,41 @@ export function browserConfig(
     fs.mkdirSync(userProfilePath, {recursive: true})
     prepareChromiumProfileForLaunch(userProfilePath)
 
+    let configPreferences: ConfigPreferencesRecord | undefined
+
     try {
-      seedChromiumPreferences(
+      configPreferences = seedChromiumPreferences(
         userProfilePath,
         configOptions.browser,
         configOptions.preferences,
         Boolean(resolved.seededFrom)
       )
-    } catch {
-      // Ignore
+    } catch (error) {
+      const names = preferenceLeafPaths(configOptions.preferences).map((leaf) =>
+        leaf.join('.')
+      )
+
+      if (names.length > 0) {
+        configPreferences = {
+          names,
+          result: 'write-failed',
+          file: CHROMIUM_PREFERENCES_FILE,
+          error: error instanceof Error ? error.message : String(error)
+        }
+      }
+    }
+
+    if (configPreferences) {
+      mode.onConfigPreferences?.(configPreferences)
+
+      if (configPreferencesNeedWarning(configPreferences)) {
+        humanLine(
+          messages.configPreferencesNotApplied(
+            shownPath(userProfilePath),
+            configPreferences
+          )
+        )
+      }
     }
   }
 

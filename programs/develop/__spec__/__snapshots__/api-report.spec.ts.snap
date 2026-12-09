@@ -737,6 +737,7 @@ declare const CODES: {
     readonly E_EVAL_REFUSED: 'E_EVAL_REFUSED';
     readonly E_CSP_BLOCKS_EVAL: 'E_CSP_BLOCKS_EVAL';
     readonly E_TARGET_NOT_FOUND: 'E_TARGET_NOT_FOUND';
+    readonly E_TARGET_CLOSED: 'E_TARGET_CLOSED';
     readonly E_HEADED_WINDOW_REQUIRED: 'E_HEADED_WINDOW_REQUIRED';
     readonly E_USER_GESTURE_REQUIRED: 'E_USER_GESTURE_REQUIRED';
     readonly E_TIMEOUT: 'E_TIMEOUT';
@@ -2136,6 +2137,12 @@ interface ReadyContract {
     };
     profilePath?: string;
     profileReused?: boolean;
+    configPreferences?: {
+        names: string[];
+        result: 'written' | 'already-set' | 'skipped-existing-profile' | 'write-failed';
+        file: string;
+        error?: string;
+    };
     profileLockedAt?: string;
     profileLockOwner?: {
         host: string;
