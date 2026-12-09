@@ -773,6 +773,8 @@ async function openThroughToolbarClick(
   }
 
   let tabUrl: string | undefined
+  // The tab the extension calls active, which is the one the click lands on.
+  let activeTab: {id?: unknown; windowId?: unknown} | undefined
 
   try {
     const tabs = await session.command({
@@ -781,9 +783,15 @@ async function openThroughToolbarClick(
       args: {active: true, lastFocusedWindow: true}
     })
     const rows = tabs?.ok && Array.isArray(tabs.value) ? tabs.value : []
-    const url = (rows[0] as {url?: unknown} | undefined)?.url
+    const row = rows[0] as
+      | {url?: unknown; id?: unknown; windowId?: unknown}
+      | undefined
+    const url = row?.url
 
-    if (typeof url === 'string' && url) tabUrl = url
+    if (typeof url === 'string' && url) {
+      tabUrl = url
+      activeTab = row
+    }
   } catch {
     // The debugger still finds the tab when the session holds only one.
   }
@@ -810,7 +818,16 @@ async function openThroughToolbarClick(
   const value: Record<string, unknown> = {
     via: 'trigger_action',
     gesture: true,
-    tab: {url: outcome.tabUrl},
+    // Two tabs can show one URL, so the ids say which one took the click.
+    tab: {
+      url: outcome.tabUrl,
+      ...(outcome.tabUrl === tabUrl && typeof activeTab?.id === 'number'
+        ? {id: activeTab.id}
+        : {}),
+      ...(outcome.tabUrl === tabUrl && typeof activeTab?.windowId === 'number'
+        ? {windowId: activeTab.windowId}
+        : {})
+    },
     manifestKey
   }
 

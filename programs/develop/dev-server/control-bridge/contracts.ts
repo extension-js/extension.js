@@ -203,6 +203,14 @@ export type BridgeRefusalCode =
   | typeof REFUSAL_NO_BACKGROUND
   | typeof REFUSAL_INTERNAL_STORAGE_KEY
 
+export interface ResultDocument {
+  // "tab" for a web page or an extension page shown in a tab, else the
+  // surface the view belongs to, such as "popup" or "sidebar".
+  kind: string
+  url?: string
+  tabId?: number
+}
+
 export interface ResultFrame {
   type: 'result'
   cmdId: string
@@ -210,6 +218,8 @@ export interface ResultFrame {
   value?: unknown
   truncated?: boolean
   durationMs?: number
+  // Where an eval or inspect ran: a tab, or the view of a surface.
+  document?: ResultDocument
   error?: {
     name: string
     message: string

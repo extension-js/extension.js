@@ -101,6 +101,7 @@ ReloadAckOutcome (type)
 ReloadFrame (type)
 ReloadRestartOutcome (type)
 ReloadType (type)
+ResultDocument (type)
 ResultFrame (type)
 ServerFrame (type)
 actionsPath
@@ -186,6 +187,7 @@ ReloadAckOutcome (type)
 ReloadFrame (type)
 ReloadRestartOutcome (type)
 ReloadType (type)
+ResultDocument (type)
 ResultFrame (type)
 ServerFrame (type)
 isAfterSince
@@ -1519,6 +1521,7 @@ ReloadAckOutcome = develop/dev-server/control-bridge/contracts#ReloadAckOutcome
 ReloadFrame = develop/dev-server/control-bridge/contracts#ReloadFrame
 ReloadRestartOutcome = develop/dev-server/control-bridge/contracts#ReloadRestartOutcome
 ReloadType = develop/dev-server/control-bridge/contracts#ReloadType
+ResultDocument = develop/dev-server/control-bridge/contracts#ResultDocument
 ResultFrame = develop/dev-server/control-bridge/contracts#ResultFrame
 ServerFrame = develop/dev-server/control-bridge/contracts#ServerFrame
 actionsPath = develop/lib/session-paths#actionsPath
@@ -1879,6 +1882,13 @@ type ReloadRestartOutcome = 'restarted' | 'not-restarted' | 'not-expected';
 ## develop/dev-server/control-bridge/contracts#ReloadType
 type ReloadType = 'full' | 'service-worker' | 'content-scripts';
 
+## develop/dev-server/control-bridge/contracts#ResultDocument
+interface ResultDocument {
+    kind: string;
+    url?: string;
+    tabId?: number;
+}
+
 ## develop/dev-server/control-bridge/contracts#ResultFrame
 interface ResultFrame {
     type: 'result';
@@ -1887,6 +1897,7 @@ interface ResultFrame {
     value?: unknown;
     truncated?: boolean;
     durationMs?: number;
+    document?: ResultDocument;
     error?: {
         name: string;
         message: string;
@@ -2228,6 +2239,7 @@ ReloadAckOutcome = develop/dev-server/control-bridge/contracts#ReloadAckOutcome
 ReloadFrame = develop/dev-server/control-bridge/contracts#ReloadFrame
 ReloadRestartOutcome = develop/dev-server/control-bridge/contracts#ReloadRestartOutcome
 ReloadType = develop/dev-server/control-bridge/contracts#ReloadType
+ResultDocument = develop/dev-server/control-bridge/contracts#ResultDocument
 ResultFrame = develop/dev-server/control-bridge/contracts#ResultFrame
 ServerFrame = develop/dev-server/control-bridge/contracts#ServerFrame
 isAfterSince = develop/dev-server/control-bridge/log-rule#isAfterSince
@@ -2489,6 +2501,13 @@ type ReloadRestartOutcome = 'restarted' | 'not-restarted' | 'not-expected';
 ## develop/dev-server/control-bridge/contracts#ReloadType
 type ReloadType = 'full' | 'service-worker' | 'content-scripts';
 
+## develop/dev-server/control-bridge/contracts#ResultDocument
+interface ResultDocument {
+    kind: string;
+    url?: string;
+    tabId?: number;
+}
+
 ## develop/dev-server/control-bridge/contracts#ResultFrame
 interface ResultFrame {
     type: 'result';
@@ -2497,6 +2516,7 @@ interface ResultFrame {
     value?: unknown;
     truncated?: boolean;
     durationMs?: number;
+    document?: ResultDocument;
     error?: {
         name: string;
         message: string;

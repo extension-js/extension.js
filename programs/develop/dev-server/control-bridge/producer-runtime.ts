@@ -185,11 +185,20 @@ const PRODUCER_HEAD = `;(function () {
       }
     }
 
-    function replyOk(cmdId, value) {
+    // A browser logs a console error for a send on a closing socket and
+    // throws nothing, so the state is read before every send.
+    function socketTakesFrames() {
+      if (!socket) return false;
+      var state = socket.readyState;
+      return state === undefined || state === 1;
+    }
+
+    function replyOk(cmdId, value, ranIn) {
       var s = safeValue(value);
       var frame = {type: "result", cmdId: cmdId, ok: true, value: s.value};
       if (s.truncated) frame.truncated = true;
-      try { socket && socket.send(JSON.stringify(frame)); } catch (e) {
+      if (ranIn) frame.document = ranIn;
+      try { socketTakesFrames() && socket.send(JSON.stringify(frame)); } catch (e) {
         // Ignore
       }
     }
@@ -198,7 +207,7 @@ const PRODUCER_HEAD = `;(function () {
       var frame = {type: "result", cmdId: cmdId, ok: false, error: {name: name, message: String(message), engine: engineName()}};
       if (code) frame.error.code = code;
       if (hint) frame.error.hint = hint;
-      try { socket && socket.send(JSON.stringify(frame)); } catch (e) {
+      try { socketTakesFrames() && socket.send(JSON.stringify(frame)); } catch (e) {
         // Ignore
       }
     }
@@ -289,18 +298,35 @@ const PRODUCER_HEAD = `;(function () {
       });
     }
 
+    // Answers what was counted, so the caller can say which view it found.
     function ownPopupIsOpen(cb) {
       try {
         var ext = (g.browser && g.browser.extension) || (g.chrome && g.chrome.extension);
-        if (ext && typeof ext.getViews === "function") { cb(ext.getViews({type: "popup"}).length > 0); return; }
+        if (ext && typeof ext.getViews === "function") {
+          var views = ext.getViews({type: "popup"});
+          var found = views.length > 0 ? {kind: "popup", views: views.length} : null;
+          try {
+            var href = found && views[0].location && views[0].location.href;
+            if (href) found.url = String(href);
+          } catch (eUrl) {
+            // Ignore
+          }
+          cb(found);
+          return;
+        }
       } catch (e) {
         // Ignore
       }
       var rt = g.chrome && g.chrome.runtime;
-      if (!rt || typeof rt.getContexts !== "function") { cb(false); return; }
+      if (!rt || typeof rt.getContexts !== "function") { cb(null); return; }
       try {
-        Promise.resolve(rt.getContexts({contextTypes: ["POPUP"]})).then(function (list) { cb(!!(list && list.length)); }, function () { cb(false); });
-      } catch (e2) { cb(false); }
+        Promise.resolve(rt.getContexts({contextTypes: ["POPUP"]})).then(function (list) {
+          if (!list || !list.length) { cb(null); return; }
+          var seen = {kind: "popup", views: list.length};
+          if (list[0] && list[0].documentUrl) seen.url = String(list[0].documentUrl);
+          cb(seen);
+        }, function () { cb(null); });
+      } catch (e2) { cb(null); }
     }
 
     // Firefox refuses openPopup while any panel shows. When that panel is this
@@ -311,8 +337,14 @@ const PRODUCER_HEAD = `;(function () {
         replyErr(cmdId, "Unsupported", "openPopup: " + msg, openRefusalCode(msg));
         return;
       }
-      ownPopupIsOpen(function (open) {
-        if (open) { okValue.alreadyOpen = true; replyOk(cmdId, okValue); return; }
+      ownPopupIsOpen(function (found) {
+        if (found) {
+          okValue.alreadyOpen = true;
+          okValue.alreadyOpenView = found;
+          okValue.openPopup = "refused: " + msg;
+          replyOk(cmdId, okValue);
+          return;
+        }
         replyErr(cmdId, "Unsupported", "another panel is open in the browser window, and one panel shows at a time (" + msg + ")", "panel_already_open", "Close the open panel, then run extension open " + surface + " again.");
       });
     }
@@ -578,7 +610,10 @@ const PRODUCER_HEAD = `;(function () {
                     return json === undefined ? undefined : JSON.parse(json);
                   } catch (e) { return v; }
                 }
-                try { return {__extjsEval: 1, ok: true, value: __extjsJsonForm(await eval(src))}; }
+                // Read first, since the expression may navigate the tab.
+                var __extjsUrl;
+                try { __extjsUrl = String(location.href); } catch (eUrl) { __extjsUrl = undefined; }
+                try { return {__extjsEval: 1, ok: true, url: __extjsUrl, value: __extjsJsonForm(await eval(src))}; }
                 catch (e) { return {__extjsEval: 1, ok: false, name: (e && e.name) || "EvalError", message: (e && e.message) || String(e)}; }
               },
               args: [String(args.expression)]
@@ -589,7 +624,12 @@ const PRODUCER_HEAD = `;(function () {
                 replyErr(cmdId, "TargetNotFound", "the expression never executed in tab " + target.tabId + ": no injectable frame returned a result (restricted page, or outside host_permissions)");
                 return;
               }
-              if (frame.ok) { replyOk(cmdId, frame.value); return; }
+              if (frame.ok) {
+                var ranIn = {kind: "tab", tabId: target.tabId};
+                if (typeof frame.url === "string") ranIn.url = frame.url;
+                replyOk(cmdId, frame.value, ranIn);
+                return;
+              }
               if (ctx === "content" && (cspBlocksEval(String(frame.name) + " " + String(frame.message)) || String(frame.name) === "EvalError")) {
                 replyErr(cmdId, "Unsupported", "eval of a string is blocked in the ISOLATED (content) world by the extension's content_security_policy. Use --context page (runs in the page's MAIN world). Original: " + frame.message, "csp_blocks_eval");
                 return;
@@ -608,7 +648,7 @@ const PRODUCER_HEAD = `;(function () {
                   if (relayErr) {
                     replyErr(cmdId, "Unsupported", relayErr.message, relayErr.code);
                   } else if (resp.ok) {
-                    replyOk(cmdId, resp.value);
+                    replyOk(cmdId, resp.value, resp.document);
                   } else {
                     replyErr(cmdId, (resp.error && resp.error.name) || "EvalError", (resp.error && resp.error.message) || "eval failed", resp.error && resp.error.code);
                   }
@@ -958,7 +998,7 @@ const PRODUCER_HEAD = `;(function () {
                   if (relayErr) {
                     replyErr(cmdId, "Unsupported", relayErr.message, relayErr.code);
                   } else if (resp.ok) {
-                    replyOk(cmdId, fitSnapshot(resp.value));
+                    replyOk(cmdId, fitSnapshot(resp.value), resp.document);
                   } else {
                     replyErr(cmdId, (resp.error && resp.error.name) || "InspectError", (resp.error && resp.error.message) || "inspect failed");
                   }
@@ -1017,14 +1057,14 @@ const PRODUCER_MIDDLE = `    function sanitize(args) {
     var replaying = false;
 
     function flush() {
-      while (queue.length && open && socket && !replaying) {
+      while (queue.length && open && socketTakesFrames() && !replaying) {
         var f = queue.shift();
         try { socket.send(JSON.stringify(f)); } catch (e) { break; }
       }
     }
 
     function send(frame) {
-      if (open && socket && !replaying) {
+      if (open && socketTakesFrames() && !replaying) {
         try { socket.send(JSON.stringify(frame)); return; } catch (e) {
           // Ignore
         }
@@ -1164,7 +1204,7 @@ const PRODUCER_MIDDLE = `    function sanitize(args) {
         // written back for a later context to report twice.
         inheritedParked = [];
         parkedErrors = [];
-        if (open && socket) {
+        if (open && socketTakesFrames()) {
           for (var j = 0; j < earlier.length; j++) {
             try { socket.send(JSON.stringify(earlier[j])); } catch (e) {
               // Ignore
@@ -1516,6 +1556,38 @@ const BRIDGE_RELAY_SOURCE = `;(function () {
 
     function here() { try { return g.location ? g.location.href : undefined; } catch (e) { return undefined; } }
 
+    function viewsOfType(type) {
+      try {
+        var ext = (g.browser && g.browser.extension) || (g.chrome && g.chrome.extension);
+        if (ext && typeof ext.getViews === "function") return ext.getViews({type: type}) || [];
+      } catch (e) {
+        // Ignore
+      }
+      return [];
+    }
+
+    // The popup page opened in a tab is a tab view, not the popup.
+    function viewKind() {
+      if (viewsOfType("popup").indexOf(g) !== -1) return "popup";
+      if (viewsOfType("tab").indexOf(g) !== -1) return "tab";
+      return CONTEXT;
+    }
+
+    // With the toolbar popup open, a tab copy of its page stays silent, so
+    // an expression sent to the popup runs once and in the popup.
+    function anotherViewAnswers() {
+      if (CONTEXT !== "popup") return false;
+      var popups = viewsOfType("popup");
+      return popups.length > 0 && popups.indexOf(g) === -1;
+    }
+
+    function ranInThisDocument() {
+      var where = {kind: viewKind()};
+      var url = here();
+      if (url) where.url = url;
+      return where;
+    }
+
     // The devtools page is the one surface whose port carries no sender.tab,
     // which is how a devtools extension recognizes its own devtools connection.
     // Ours would arrive first and be taken for it, so that surface sends
@@ -1649,6 +1721,7 @@ const BRIDGE_RELAY_SOURCE = `;(function () {
           if (!msg || !msg.__extjsEvalRequest) return;
           if (!ANSWERS_VERBS) return;
           if (!msg.target || msg.target.context !== CONTEXT) return; // not for me
+          if (anotherViewAnswers()) return;
           // The reply crosses as JSON on Chromium and as a clone on Firefox.
           // Its JSON form, with each cycle nulled, reads the same on both.
           var jsonForm = function (v) {
@@ -1667,8 +1740,8 @@ const BRIDGE_RELAY_SOURCE = `;(function () {
             } catch (e) { return v; }
           };
           var respondValue = function (value) {
-            try { sendResponse({ok: true, value: jsonForm(value)}); }
-            catch (eSend) { sendResponse({ok: true, value: String(value)}); }
+            try { sendResponse({ok: true, value: jsonForm(value), document: ranIn}); }
+            catch (eSend) { sendResponse({ok: true, value: String(value), document: ranIn}); }
           };
           var respondError = function (e) {
             var emsg = (e && e.message) || String(e);
@@ -1678,6 +1751,8 @@ const BRIDGE_RELAY_SOURCE = `;(function () {
               sendResponse({ok: false, error: {name: (e && e.name) || "EvalError", message: emsg}});
             }
           };
+          // Read first, since the expression may close or navigate the view.
+          var ranIn = ranInThisDocument();
           try {
             var value = (0, eval)(String((msg.args && msg.args.expression) || ""));
             // A promise is not structured-cloneable: Chrome throws on the reply
@@ -1705,6 +1780,7 @@ const BRIDGE_RELAY_SOURCE = `;(function () {
           if (!msg || !msg.__extjsInspectRequest) return;
           if (!ANSWERS_VERBS) return;
           if (!msg.target || msg.target.context !== CONTEXT) return; // not for me
+          if (anotherViewAnswers()) return;
           try {
             var args = msg.args || {};
             var wantHtml = !args.include || args.include.indexOf("html") !== -1;
@@ -1734,7 +1810,7 @@ const BRIDGE_RELAY_SOURCE = `;(function () {
               if (cap > 0 && html.length > cap) { snap.html = html.slice(0, cap); snap.htmlTruncated = true; }
               else { snap.html = html; }
             }
-            sendResponse({ok: true, value: snap});
+            sendResponse({ok: true, value: snap, document: ranInThisDocument()});
           } catch (e) {
             sendResponse({ok: false, error: {name: "InspectError", message: String(e)}});
           }
