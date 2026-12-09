@@ -45,6 +45,16 @@
 
 ## Highlights
 
+- **`extension eval` and `extension inspect` say where they ran**: with `--output json` the answer carries `document`, which names the kind of document (`tab`, `popup` and so on), its URL, and the tab id for a tab.
+- **A Firefox popup eval runs once, in the popup**: with the toolbar popup open and a tab also showing the popup page, `eval` and `inspect` with `--context popup` now run in the toolbar popup only, where both copies ran the expression.
+- **`ready.json` says whether your config preferences reached the profile**: the new `configPreferences` field reads `written`, `already-set`, `skipped-existing-profile` or `write-failed`, and a launch that skips them or fails to write them warns once.
+
 ## Also
 
+- A dev session no longer leaves "WebSocket is already in CLOSING or CLOSED state." in the extension's background errors when its own control socket closes.
+- `extension open popup` and `extension open action` on a Firefox popup that is already open now say what was found, in `alreadyOpenView`, and that `openPopup` was refused.
+- The `tab` object in the answer of `extension open popup` and `extension open action` carries the tab `id` and `windowId`, so two tabs on one URL can be told apart.
+
 ## Upgrade notes
+
+- On Firefox, `extension eval` in a view that closes during its own evaluation, such as a popup that runs `window.close()`, can now fail with the new code `E_TARGET_CLOSED`, where it answered `E_CONTROL_UNAVAILABLE`.
