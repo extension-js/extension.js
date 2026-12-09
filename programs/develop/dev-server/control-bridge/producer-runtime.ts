@@ -984,7 +984,9 @@ const PRODUCER_HEAD = `;(function () {
               if (err) { replyInjectionErr(cmdId, err); return; }
               var snap = res && res[0] ? res[0].result : undefined;
               if (snap == null) { replyErr(cmdId, "TargetNotFound", "no injectable frame returned a snapshot for tab " + target.tabId + " (restricted page, or outside host_permissions)"); return; }
-              replyOk(cmdId, fitSnapshot(snap));
+              var inspectedIn = {kind: "tab", tabId: target.tabId};
+              if (typeof snap.url === "string") inspectedIn.url = snap.url;
+              replyOk(cmdId, fitSnapshot(snap), inspectedIn);
             });
           } else if (ctx === "popup" || ctx === "options" || ctx === "sidebar" || ctx === "devtools" || ctx === "newtab" || ctx === "history" || ctx === "bookmarks") {
             var inspectUndeclared = surfaceNotDeclared(ctx);
