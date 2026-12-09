@@ -78,6 +78,10 @@ class FakeRdpClient extends EventEmitter {
       }
     }
 
+    if (payload.type === 'listTabs') {
+      return {tabs: (this.options as {tabs?: unknown[]}).tabs ?? []}
+    }
+
     if (payload.type === 'getWatcher') {
       return this.options.watcher ?? {actor: 'watcher-actor'}
     }
@@ -196,6 +200,62 @@ describe('the Gecko extension-document evaluator', () => {
     expect(
       extensionDocumentPagePath({options_page: '/options.html'}, 'options')
     ).toBe('options.html')
+  })
+
+  // A tab on the popup page came first in the list and took the eval, so
+  // the expression ran in the tab copy while the toolbar popup was open.
+  describe('the popup page open in a tab next to the toolbar popup', () => {
+    const TAB_COPY = {
+      url: `${UUID}/popup/index.html`,
+      consoleActor: 'console-tab-copy',
+      browsingContextID: 40
+    }
+    const TOOLBAR_POPUP = {
+      url: `${UUID}/popup/index.html`,
+      consoleActor: 'console-toolbar-popup',
+      browsingContextID: 52
+    }
+    const tabs = [{actor: 'tab-1', url: TAB_COPY.url, browsingContextID: 40}]
+
+    it('picks the document that lives in no tab', () => {
+      expect(
+        pickDocumentFrame(
+          [TAB_COPY, TOOLBAR_POPUP],
+          'popup',
+          'popup/index.html',
+          new Set([40])
+        )
+      ).toBe('console-toolbar-popup')
+    })
+
+    it('evaluates once, in the toolbar popup, and names it', async () => {
+      const client = new FakeRdpClient({
+        frames: [TAB_COPY, TOOLBAR_POPUP],
+        tabs
+      } as never)
+
+      const outcome = await run(client, {
+        context: 'popup',
+        pagePath: 'popup/index.html'
+      })
+
+      expect(outcome).toMatchObject({
+        ok: true,
+        document: {kind: 'popup', url: TOOLBAR_POPUP.url}
+      })
+
+      expect(
+        new Set(client.evaluated.map((call) => call.consoleActor))
+      ).toEqual(new Set(['console-toolbar-popup']))
+    })
+
+    it('with only the tab copy open, evaluates there and says it is a tab', async () => {
+      const client = new FakeRdpClient({frames: [TAB_COPY], tabs} as never)
+
+      expect(
+        await run(client, {context: 'popup', pagePath: 'popup/index.html'})
+      ).toMatchObject({ok: true, document: {kind: 'tab', url: TAB_COPY.url}})
+    })
   })
 
   it('picks the background document and skips the devtools fallback', () => {
@@ -514,7 +574,7 @@ describe('the Gecko extension-document evaluator', () => {
     const client = new FakeRdpClient({frames: [BACKGROUND_FRAME]})
     const outcome = await run(client)
 
-    expect(outcome).toEqual({ok: true, value: 2})
+    expect(outcome).toMatchObject({ok: true, value: 2})
     expect(client.evaluated[0].consoleActor).toBe('console-background')
     expect(client.evaluated[0].expression).toContain('Promise.resolve((1 + 1))')
     expect(client.requests.map((r) => r.type)).toEqual([
@@ -530,7 +590,9 @@ describe('the Gecko extension-document evaluator', () => {
       frames: [FALLBACK_FRAME, BACKGROUND_PAGE_FRAME]
     })
 
-    expect(await run(client, {pagePath: 'background/index.html'})).toEqual({
+    expect(
+      await run(client, {pagePath: 'background/index.html'})
+    ).toMatchObject({
       ok: true,
       value: 2
     })
@@ -552,7 +614,7 @@ describe('the Gecko extension-document evaluator', () => {
       pagePath: 'chrome_url_overrides/newtab.html'
     })
 
-    expect(outcome).toEqual({ok: true, value: 'newtab-alive'})
+    expect(outcome).toMatchObject({ok: true, value: 'newtab-alive'})
     expect(client.evaluated[0].consoleActor).toBe('console-newtab')
   })
 
