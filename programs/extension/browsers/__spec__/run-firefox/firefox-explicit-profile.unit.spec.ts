@@ -328,6 +328,7 @@ describe('firefox explicit profile preferences', () => {
       path.join(profile, 'prefs.js'),
       'user_pref("ui.systemUsesDarkTheme", 1);\n'
     )
+
     fs.writeFileSync(
       path.join(profile, 'user.js'),
       'user_pref("ui.systemUsesDarkTheme", 0);\n'
