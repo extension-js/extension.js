@@ -42,6 +42,7 @@ import type {DevOptions} from '../../../types'
 import {webkitDroppedSurfacePages} from '../../feature-manifest/manifest-lib/webkit-unsupported-keys'
 import {declaredResourceSource} from '../../feature-web-resources/web-resources-lib/resolve-war'
 import {isClassicScript} from '../../shared/classic-concat'
+import {setWorkerImports} from '../../shared/gecko-worker-imports'
 import {
   keepPagePath,
   namesPagePath,
@@ -437,6 +438,16 @@ export class TraceRuntimeLoadedFiles {
 
                 only = new Set(emitted)
               }
+
+              if (isGeckoBasedBrowser(String(this.browser))) {
+                setWorkerImports(
+                  compilation,
+                  [...run.importLevels]
+                    .sort((a, b) => b.level - a.level)
+                    .map((found) => found.distRel)
+                    .filter((distRel) => Boolean(compilation.getAsset(distRel)))
+                )
+              }
             } finally {
               forgetBlankedSources()
               kept?.sweep()
@@ -542,6 +553,7 @@ export class TraceRuntimeLoadedFiles {
 
     for (let depth = 0; depth < MAX_TRACE_DEPTH && pending.length; depth++) {
       const next: string[] = []
+      run.importLevel++
 
       for (const content of pending) {
         // A path a constant names is held to what a literal is. A path
@@ -563,6 +575,7 @@ export class TraceRuntimeLoadedFiles {
           if (!sourceRel || !distRel || seen.has(distRel)) continue
 
           seen.add(distRel)
+          run.importLevels.push({distRel, level: run.importLevel})
 
           const plan = run.plan({sourceRel, distRel, loadsAs: 'classic'})
           const copied = run.apply(plan, {
@@ -1813,6 +1826,10 @@ class TraceRun {
   // Assets that execute in the worker's scope, so importScripts literals in
   // them resolve against the worker URL.
   readonly workerScope = new Set<string>([EMITTED_WORKER_PATH])
+  // Each importScripts file with how deep in the chain it was found, since a
+  // file a chained import names has to load ahead of the file that names it.
+  readonly importLevels: Array<{distRel: string; level: number}> = []
+  importLevel = 0
   readonly entrySourceDirs: Map<string, string>
   readonly hasAsset: (name: string) => boolean
   // The compiled page each authored page path serves a copy of.

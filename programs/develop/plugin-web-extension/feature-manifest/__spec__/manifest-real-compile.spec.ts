@@ -78,10 +78,15 @@ class EditManifestAsset {
   }
 }
 
-async function configure(root: string, mode: Mode, plugins: unknown[] = []) {
-  const distPath = path.join(root, 'dist', 'chrome')
+async function configure(
+  root: string,
+  mode: Mode,
+  plugins: unknown[] = [],
+  browser: 'chrome' | 'edge' | 'firefox' = 'chrome'
+) {
+  const distPath = path.join(root, 'dist', browser)
   const config = webpackConfig(await getProjectStructure(root), {
-    browser: 'chrome',
+    browser,
     mode,
     metadataCommand: mode === 'development' ? 'dev' : 'build',
     silent: true,
@@ -103,8 +108,13 @@ async function configure(root: string, mode: Mode, plugins: unknown[] = []) {
   return {config, distPath}
 }
 
-async function compile(root: string, mode: Mode, plugins: unknown[] = []) {
-  const {config, distPath} = await configure(root, mode, plugins)
+async function compile(
+  root: string,
+  mode: Mode,
+  plugins: unknown[] = [],
+  browser: 'chrome' | 'edge' | 'firefox' = 'chrome'
+) {
+  const {config, distPath} = await configure(root, mode, plugins, browser)
   const manifestOutputPath = path.join(distPath, 'manifest.json')
   const compiler: Compiler = rspack(config)
 
@@ -128,6 +138,7 @@ async function compile(root: string, mode: Mode, plugins: unknown[] = []) {
 
     return {
       stats,
+      distPath,
       manifest: (fs.existsSync(manifestOutputPath)
         ? JSON.parse(fs.readFileSync(manifestOutputPath, 'utf8'))
         : undefined) as Record<string, unknown> | undefined
@@ -188,6 +199,92 @@ describe('a project plugin that edits the manifest.json asset', () => {
     expect(String(errors[0].message)).toContain('- made-up/options.html')
     // The broken manifest never reaches the folder the browser loads.
     expect(manifest).toBeUndefined()
+  })
+})
+
+// A Firefox background page has no importScripts, so a worker that calls it
+// threw a ReferenceError at startup and the build said nothing.
+describe('a worker that calls importScripts, built for Firefox', () => {
+  const files = {
+    'background.js': 'importScripts("helpers.js")\nconsole.log(helper())\n',
+    'helpers.js': 'importScripts("deep.js")\nfunction helper() {}\n',
+    'deep.js': 'function deep() {}\n'
+  }
+
+  it('lists each imported file ahead of the file that imports it', async () => {
+    const {stats, manifest, distPath} = await compile(
+      project({}, files),
+      'production',
+      [],
+      'firefox'
+    )
+
+    expect(stats.hasErrors()).toBe(false)
+    expect(manifest?.background).toEqual({
+      scripts: [
+        'background/import-scripts.js',
+        'background/deep.js',
+        'background/helpers.js',
+        'background/service_worker.js'
+      ]
+    })
+
+    const shim = fs.readFileSync(
+      path.join(distPath, 'background', 'import-scripts.js'),
+      'utf8'
+    )
+    expect(shim).toContain('["/background/deep.js","/background/helpers.js"]')
+  })
+
+  it('leaves the Chrome build of the same project as it was', async () => {
+    const {manifest, distPath} = await compile(project({}, files), 'production')
+
+    expect(manifest?.background).toEqual({
+      service_worker: 'background/service_worker.js'
+    })
+
+    expect(
+      fs.existsSync(path.join(distPath, 'background', 'import-scripts.js'))
+    ).toBe(false)
+  })
+
+  it('adds nothing for a worker with no importScripts call', async () => {
+    const {manifest} = await compile(project(), 'production', [], 'firefox')
+
+    expect(manifest?.background).toEqual({
+      scripts: ['background/service_worker.js']
+    })
+  })
+})
+
+describe('browser_specific_settings', () => {
+  const gecko = {browser_specific_settings: {gecko: {id: 'a@example.com'}}}
+
+  for (const browser of ['chrome', 'edge'] as const) {
+    it(`is left out of the ${browser} build`, async () => {
+      const {manifest} = await compile(
+        project(gecko),
+        'production',
+        [],
+        browser
+      )
+
+      expect(manifest).toBeDefined()
+      expect(manifest).not.toHaveProperty('browser_specific_settings')
+    })
+  }
+
+  it('stays in the Firefox build', async () => {
+    const {manifest} = await compile(
+      project(gecko),
+      'production',
+      [],
+      'firefox'
+    )
+
+    expect(manifest?.browser_specific_settings).toEqual(
+      gecko.browser_specific_settings
+    )
   })
 })
 

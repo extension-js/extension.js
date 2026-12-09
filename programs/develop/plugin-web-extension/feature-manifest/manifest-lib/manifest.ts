@@ -25,6 +25,7 @@ import {getManifestOverrides} from '../manifest-overrides'
 import {dropMv2ObjectPolicy} from '../manifest-overrides/mv2/content_security_policy'
 import {dropMv2HostKeys} from '../manifest-overrides/mv2/host_permissions'
 import {reportEdgeEmbeddedOptions} from './edge-options-notice'
+import {dropChromiumUnreadKeys} from './filter-keys-chromium'
 import {
   dropGeckoUnsupportedKeys,
   reportGeckoUnsupportedKeys
@@ -127,8 +128,10 @@ export function buildCanonicalManifestWithOverrides(
   const gecko = dropGeckoUnsupportedKeys(webkit.manifest, browser)
   reportGeckoUnsupportedKeys(gecko, browser)
 
+  const chromium = dropChromiumUnreadKeys(gecko.manifest, browser)
+
   // A browser that skips icon_variants draws from icons, so it needs them.
-  const icons = applyIconVariantsFallback(gecko.manifest, browser)
+  const icons = applyIconVariantsFallback(chromium, browser)
   reportIconVariantsFallback(icons.verdicts, browser)
 
   return {manifest: icons.manifest, overrides}

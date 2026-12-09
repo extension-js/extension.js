@@ -26,6 +26,12 @@ import type {DevOptions, Manifest, PluginInterface} from '../../../types'
 import {isHollowContentScript} from '../../feature-scripts/contracts'
 import {reportToCompilation} from '../../shared/compilation-issues'
 import {
+  GECKO_IMPORT_SCRIPTS_SHIM,
+  geckoImportScriptsShim,
+  listWorkerImportsInGeckoScripts,
+  workerImportsOf
+} from '../../shared/gecko-worker-imports'
+import {
   pageActionDropReason,
   shouldFoldActionIntoBrowserAction,
   shouldFoldBrowserActionIntoAction,
@@ -404,10 +410,37 @@ export class UpdateManifest {
 
             // Firefox can't load background.service_worker, translate it to a
             // background.scripts event page pointing at the same emitted bundle.
+            const translatesWorker = translatesGeckoServiceWorker(
+              patchedManifest,
+              this.browser
+            )
             patchedManifest = patchGeckoBackground(
               patchedManifest,
               this.browser
             )
+
+            // The translated worker runs as a page script, where its
+            // importScripts calls would throw, so the files are listed.
+            const workerImports = translatesWorker
+              ? workerImportsOf(compilation)
+              : []
+
+            if (workerImports.length > 0) {
+              patchedManifest = listWorkerImportsInGeckoScripts(
+                patchedManifest,
+                workerImports
+              )
+
+              const shim = new sources.RawSource(
+                geckoImportScriptsShim(workerImports)
+              )
+
+              if (compilation.getAsset(GECKO_IMPORT_SCRIPTS_SHIM)) {
+                compilation.updateAsset(GECKO_IMPORT_SCRIPTS_SHIM, shim)
+              } else {
+                compilation.emitAsset(GECKO_IMPORT_SCRIPTS_SHIM, shim)
+              }
+            }
 
             // And the mirror: Chromium can't load MV3 background.scripts,
             // translate it to a classic service worker on the same bundle.
