@@ -2624,7 +2624,8 @@ describe('bridge producer runtime, executor (Slice 2)', () => {
     expect(executed).toHaveLength(1)
     expect(executed[0].target.tabId).toBe(3)
     expect(results(ws).find((f) => f.cmdId === 'i-url')).toMatchObject({
-      ok: true
+      ok: true,
+      document: {kind: 'tab', tabId: 3, url: 'https://example.com/'}
     })
   })
 
