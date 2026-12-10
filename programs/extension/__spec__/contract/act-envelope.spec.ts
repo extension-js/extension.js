@@ -600,6 +600,29 @@ describe('the act frame as a schema-1 envelope', () => {
     expect(chromium.hint).not.toContain('about:newtab')
   })
 
+  it('names the missing action, not the options page, when the engine finds no action', () => {
+    for (const [message, surface] of [
+      [
+        'the manifest declares no action, browser_action or page_action, so there is no popup to open',
+        'popup'
+      ],
+      [
+        'the manifest declares no action, browser_action or page_action',
+        'action'
+      ]
+    ]) {
+      const frame = buildActEnvelope('open', {
+        ok: false,
+        error: {name: 'Unsupported', message, code: 'surface_not_declared'}
+      })
+      const error = frame.error as {code: string; hint: string}
+
+      expect(error.code).toBe(CODES.E_TARGET_NOT_FOUND)
+      expect(error.hint).toContain(`extension open ${surface}`)
+      expect(error.hint).not.toContain('options_ui')
+    }
+  })
+
   it('points a missing tab at --list-tabs', () => {
     const frame = buildActEnvelope('reload', {
       ok: false,

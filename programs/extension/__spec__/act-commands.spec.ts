@@ -1152,6 +1152,55 @@ describe('extension open', () => {
     }
   })
 
+  it('refuses popup and action before the bridge when the manifest declares no action', async () => {
+    const distPath = fs.mkdtempSync(path.join(os.tmpdir(), 'act-no-action-'))
+    fs.writeFileSync(
+      path.join(distPath, 'manifest.json'),
+      JSON.stringify({manifest_version: 3, name: 'x', version: '1'})
+    )
+
+    bridge.readyDoc = {distPath}
+    const stdout: string[] = []
+    vi.spyOn(fs, 'writeSync').mockImplementation(((
+      _fd: number,
+      text: string
+    ) => {
+      stdout.push(String(text))
+
+      return text.length
+    }) as never)
+
+    try {
+      for (const surface of ['popup', 'action']) {
+        stdout.length = 0
+        expect(await run(['open', surface, '--output', 'json'])).toBe(1)
+        expect(bridge.commands).toHaveLength(0)
+        expect(JSON.parse(stdout[0])).toMatchObject({
+          ok: false,
+          status: 'not-found',
+          error: {
+            code: 'E_TARGET_NOT_FOUND',
+            message: expect.stringContaining('browser_action'),
+            hint: expect.stringContaining(`extension open ${surface}`)
+          }
+        })
+      }
+
+      // A prefixed key still declares the action, so the engine is asked.
+      fs.writeFileSync(
+        path.join(distPath, 'manifest.json'),
+        JSON.stringify({'firefox:browser_action': {default_popup: 'p.html'}})
+      )
+
+      logSpy.mockClear()
+      bridge.result = {ok: true, value: {opened: 'popup'}}
+      expect(await run(['open', 'popup', '--browser', 'firefox'])).toBe(0)
+      expect(bridge.commands).toHaveLength(1)
+    } finally {
+      fs.rmSync(distPath, {recursive: true, force: true})
+    }
+  })
+
   it('reports the engine refusing an undeclared options page as not-found', async () => {
     bridge.result = {
       ok: false,

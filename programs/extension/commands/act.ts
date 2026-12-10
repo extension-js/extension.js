@@ -42,6 +42,9 @@ import {
 } from '../helpers/extension-develop-runtime'
 import {LOG_CONTEXTS, type LogContext} from '../helpers/log-contexts'
 import {
+  actionNotDeclared,
+  actionNotDeclaredPlain,
+  actionNotDeclaredStep,
   alreadyNamesEngine,
   clickClosedPopup,
   clickFiredOnClicked,
@@ -480,7 +483,11 @@ export function buildActEnvelope(
                     'refuses to open it any other way. Click the extension in the ' +
                     'browser toolbar to open it.'
                   : refusal === 'surface_not_declared'
-                    ? optionsPageNotDeclaredStep()
+                    ? /action, browser_action or page_action/.test(message)
+                      ? actionNotDeclaredStep(
+                          /no popup/.test(message) ? 'popup' : 'action'
+                        )
+                      : optionsPageNotDeclaredStep()
                     : undefined
 
   return {
@@ -590,6 +597,32 @@ function readSessionManifest(
   }
 
   return undefined
+}
+
+// Chrome clicks the toolbar button of any extension, so a manifest with no
+// action key reads as an opened popup unless the CLI refuses it first.
+function actionNotDeclaredRefusal(
+  surface: string,
+  bridge: DevelopBridge,
+  projectPath: string,
+  browser: string
+): Refusal | undefined {
+  if (surface !== 'popup' && surface !== 'action') return undefined
+
+  const manifest = readSessionManifest(bridge, projectPath, browser)
+  if (!manifest) return undefined
+
+  const declared = Object.keys(manifest).some((key) =>
+    /(?:^|:)(?:action|browser_action|page_action)$/.test(key)
+  )
+  if (declared) return undefined
+
+  return {
+    message: actionNotDeclared(surface),
+    plain: actionNotDeclaredPlain(surface),
+    code: CODES.E_TARGET_NOT_FOUND,
+    hint: actionNotDeclaredStep(surface)
+  }
 }
 
 // Chrome answers openOptionsPage on such a manifest with a lastError only, so
@@ -2321,6 +2354,7 @@ export function registerActCommands(
           opts,
           preflight: (bridge, projectPath, browser) =>
             gestureRefusal(surface, browser) ??
+            actionNotDeclaredRefusal(surface, bridge, projectPath, browser) ??
             optionsNotDeclaredRefusal(surface, bridge, projectPath, browser),
           route: (session) =>
             openRoute(
