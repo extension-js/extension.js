@@ -105,8 +105,15 @@ test('a job is a roll-up only when other jobs are its shards', () => {
   assert.equal(rerunDecision(failedRun(), jobs).rerun, false)
 })
 
-test('the follower listens to the release workflow by its name', () => {
-  const release = readWorkflow('publish-release.yml')
+// workflow_run matches by name, so a renamed workflow silently drops out.
+test('the follower listens to every workflow with a macOS job by its name', () => {
   const follower = readWorkflow('rerun-unacquired-jobs.yml')
-  assert.deepEqual(follower.on.workflow_run.workflows, [release.name])
+  const names = [
+    'publish-release.yml',
+    'optional-deps-matrix.yml',
+    'browser-install.yml',
+    'safari-nightly.yml'
+  ].map((file) => readWorkflow(file).name)
+
+  assert.deepEqual(follower.on.workflow_run.workflows, names)
 })
