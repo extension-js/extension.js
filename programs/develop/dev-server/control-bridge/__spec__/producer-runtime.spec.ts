@@ -3296,6 +3296,29 @@ describe('bridge producer runtime, executor (Slice 2)', () => {
     expect(r.error.message).toMatch(/action, browser_action or page_action/)
   })
 
+  it('open popup: names the missing keys when the manifest declares no action', async () => {
+    const ws = setup({
+      action: {openPopup: (cb: () => void) => cb()},
+      runtime: {getManifest: () => ({manifest_version: 3})}
+    })
+    ws.triggerMessage({
+      type: 'command',
+      cmdId: 'popup-none',
+      op: 'open',
+      target: {context: 'background'},
+      args: {surface: 'popup'}
+    })
+
+    await flush()
+    const r = results(ws).find((f) => f.cmdId === 'popup-none')
+    expect(r).toMatchObject({
+      ok: false,
+      error: {name: 'Unsupported', code: 'surface_not_declared'}
+    })
+
+    expect(r.error.message).toMatch(/action, browser_action or page_action/)
+  })
+
   it('open command: replays an onCommand listener registered via browser.* only', async () => {
     const got: Array<[unknown, unknown]> = []
     const browserApi = {

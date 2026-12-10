@@ -213,6 +213,9 @@ exports[`extension message catalogs > matches the exported message surface 1`] =
   "messages.ts": [
     "COMMANDS: array",
     "SAFARI_UI_ACTIONS: array",
+    "actionNotDeclared: function(1)",
+    "actionNotDeclaredPlain: function(1)",
+    "actionNotDeclaredStep: function(1)",
     "alreadyNamesEngine: function(2)",
     "availableCommandsBlock: function(0)",
     "binaryFlagOtherEngine: function(4)",

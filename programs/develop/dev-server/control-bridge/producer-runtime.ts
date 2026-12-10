@@ -806,7 +806,12 @@ const PRODUCER_HEAD = `;(function () {
           if (surface === "popup") {
             var popupKey = actionManifestKey();
             var popupNS = popupKey && ACTION_NAMESPACES[popupKey];
-            if (popupNS && chrome[popupNS] && chrome[popupNS].openPopup) {
+            var popupManifest = null;
+            try { popupManifest = chrome.runtime.getManifest(); } catch (e) { popupManifest = null; }
+            var popupDeclared = !popupManifest || ACTION_KEYS.some(function (k) { return !!popupManifest[k]; });
+            if (!popupDeclared) {
+              replyErr(cmdId, "Unsupported", "the manifest declares no action, browser_action or page_action, so there is no popup to open", "surface_not_declared");
+            } else if (popupNS && chrome[popupNS] && chrome[popupNS].openPopup) {
               nsCall(popupNS, "openPopup", [], function (err) {
                 if (err) replyOpenPopupFailure(cmdId, err, "popup", {opened: "popup"});
                 else replyOk(cmdId, {opened: "popup"});

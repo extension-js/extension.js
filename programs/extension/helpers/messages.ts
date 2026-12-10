@@ -1529,6 +1529,21 @@ export function optionsPageNotDeclared() {
   )
 }
 
+export function actionNotDeclaredStep(surface: string): string {
+  return `Add an action key (browser_action on Manifest V2)${surface === 'popup' ? ' with a default_popup' : ''} to manifest.json, then run extension open ${surface} again.`
+}
+
+export function actionNotDeclaredPlain(surface: string): string {
+  return `This extension has no toolbar action: its manifest declares none of action, browser_action or page_action, so extension open ${surface} has nothing to open.`
+}
+
+export function actionNotDeclared(surface: string) {
+  return (
+    `${getLoggingPrefix('error')} This extension has no toolbar action: its manifest declares none of ${code('action')}, ${code('browser_action')} or ${code('page_action')}, so ${code(`extension open ${surface}`)} has nothing to open.\n` +
+    actionNotDeclaredStep(surface)
+  )
+}
+
 export function openSurfaceNeedsGesture(surface: string) {
   return (
     `${getLoggingPrefix('error')} Chromium opens the ${openSurfaceNoun(surface)} only in response to a user gesture, so ${code(`extension open ${surface}`)} can't open it from the command line.\n` +
