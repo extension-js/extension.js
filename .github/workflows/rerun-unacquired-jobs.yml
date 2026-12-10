@@ -1,15 +1,20 @@
 name: Extension.js – Re-run Jobs No Runner Took
 
 # GitHub can leave a hosted job without a machine (macOS arm64 capacity) and
-# cancel it unstarted, which stops a release before publish. When a
-# release run fails only that way, its failed jobs are re-run, up to three
-# attempts. A run canceled by hand, or one where a job that ran failed, is
-# left alone. The publish job still refuses a main that moved.
+# cancel it unstarted, which stops a release before publish and turns main
+# red. When a release run or a macOS CI run fails only that way, its failed
+# jobs are re-run, up to three attempts. A run canceled by hand, or one
+# where a job that ran failed, is left alone. The publish job still refuses
+# a main that moved.
 # workflow_run only fires for the copy of this file on the default branch.
 
 on:
   workflow_run:
-    workflows: ["Extension.js – Release Publish"]
+    workflows:
+      - "Extension.js – Release Publish"
+      - "CI – Optional Deps Matrix"
+      - "CI – Browser Install"
+      - "CI – Safari Nightly"
     types: [completed]
 
 permissions:
