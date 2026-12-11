@@ -13,7 +13,7 @@
 
 export const TEMPLATE_CORPUS_REPO = 'extension-js/templates'
 
-export const TEMPLATE_CORPUS_REF = '045ca083f723842a73dc816e2fe9b866997b9034'
+export const TEMPLATE_CORPUS_REF = '9f4b95f1509d2f881db9443bb69028528f31fff1'
 
 export const TEMPLATE_CORPUS_SLUGS: readonly string[] = [
   'action',
@@ -77,6 +77,7 @@ export const TEMPLATE_CORPUS_SLUGS: readonly string[] = [
   'sidebar-monorepo-nx',
   'sidebar-monorepo-turborepo',
   'sidebar-shadcn',
+  'sidebar-typescript-qrcode',
   'special-folders-pages',
   'special-folders-scripts',
   'svelte',

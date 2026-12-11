@@ -45,7 +45,7 @@
     "extension": "./bin/extension.cjs"
   },
   "name": "extension",
-  "version": "4.4.5",
+  "version": "4.4.6",
   "description": "The cross-browser extension framework. Build Chrome, Edge, Firefox, and Safari extensions with no build configuration.",
   "homepage": "https://extension.js.org/",
   "funding": "https://github.com/sponsors/cezaraugusto",
