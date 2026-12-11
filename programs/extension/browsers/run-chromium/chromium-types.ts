@@ -88,6 +88,9 @@ export interface ChromiumPluginRuntime extends ChromiumLaunchOptions {
   // The run the launch belongs to, carried so a post-launch stamp cannot land
   // on a contract a restart has since taken over.
   launchRunId?: string
+  // Whether the launched browser has exited, which the exit line already
+  // said, so no later step warns about a port a gone browser never opened.
+  browserGone?: () => boolean
   // Bound alongside it: prints the banner the refusal withheld, once the
   // browser accepts the dist on a later compile.
   printBannerOnRecovery?: () => Promise<void>

@@ -225,6 +225,10 @@ async function publishDebugPort(
 
   if (owner === 'another-browser' || owner === 'closed') {
     clearReadyCdpPort(extensionOutputPath, plugin.launchRunId)
+
+    // A browser that exited closed its port too, and its exit said so.
+    if (owner === 'closed' && plugin.browserGone?.()) return
+
     humanWarn(messages.chromiumDebugPortNotOurs(port, owner))
 
     return

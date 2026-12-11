@@ -1008,7 +1008,10 @@ describe('setupCdpAfterLaunch', () => {
     expect(openTabSpy).not.toHaveBeenCalled()
   })
 
-  function sessionWithRecord(record: Record<string, unknown>) {
+  function sessionWithRecord(
+    record: Record<string, unknown>,
+    browserGone?: () => boolean
+  ) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-cdp-port-'))
     tempDirs.push(root)
     const outPath = path.join(root, 'dist', 'chromium')
@@ -1027,7 +1030,8 @@ describe('setupCdpAfterLaunch', () => {
       browser: 'chromium',
       port: 9333,
       instanceId: 'test-instance',
-      launchRunId: 'run-A'
+      launchRunId: 'run-A',
+      ...(browserGone ? {browserGone} : {})
     })
     const compilation: CompilationLike = {
       options: {mode: 'development', output: {path: outPath}}
@@ -1079,6 +1083,29 @@ describe('setupCdpAfterLaunch', () => {
     } finally {
       warn.mockRestore()
       error.mockRestore()
+      log.mockRestore()
+    }
+  })
+
+  // A browser that exited closed its port too, and its exit line said so.
+  it('takes a closed port off the record without a word once the browser is gone', async () => {
+    const session = sessionWithRecord(
+      {status: 'ready', runId: 'run-A', cdpPort: 9333},
+      () => true
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    debugPortOwnerSpy.mockResolvedValueOnce('closed')
+
+    try {
+      await session.run()
+
+      const said = [...warn.mock.calls, ...log.mock.calls].flat().join('\n')
+
+      expect('cdpPort' in session.ready()).toBe(false)
+      expect(said).not.toContain('names no cdpPort')
+    } finally {
+      warn.mockRestore()
       log.mockRestore()
     }
   })
