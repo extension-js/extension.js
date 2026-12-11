@@ -42,7 +42,10 @@ import type {DevOptions} from '../../../types'
 import {webkitDroppedSurfacePages} from '../../feature-manifest/manifest-lib/webkit-unsupported-keys'
 import {declaredResourceSource} from '../../feature-web-resources/web-resources-lib/resolve-war'
 import {isClassicScript} from '../../shared/classic-concat'
-import {setWorkerImports} from '../../shared/gecko-worker-imports'
+import {
+  setWorkerImports,
+  workerImportLoadOrder
+} from '../../shared/gecko-worker-imports'
 import {
   keepPagePath,
   namesPagePath,
@@ -442,10 +445,10 @@ export class TraceRuntimeLoadedFiles {
               if (isGeckoBasedBrowser(String(this.browser))) {
                 setWorkerImports(
                   compilation,
-                  [...run.importLevels]
-                    .sort((a, b) => b.level - a.level)
-                    .map((found) => found.distRel)
-                    .filter((distRel) => Boolean(compilation.getAsset(distRel)))
+                  workerImportLoadOrder(
+                    run.workerImports,
+                    EMITTED_WORKER_PATH
+                  ).filter((distRel) => Boolean(compilation.getAsset(distRel)))
                 )
               }
             } finally {
@@ -542,20 +545,19 @@ export class TraceRuntimeLoadedFiles {
       ? [...only].filter((name) => run.workerScope.has(name))
       : [EMITTED_WORKER_PATH]
 
-    let pending: string[] = []
+    let pending: Array<{name: string; content: string}> = []
 
     for (const name of roots) {
       const asset = run.compilation.getAsset(name)
-      if (asset) pending.push(run.textOf(asset))
+      if (asset) pending.push({name, content: run.textOf(asset)})
     }
 
     const seen = run.seen.importScripts
 
     for (let depth = 0; depth < MAX_TRACE_DEPTH && pending.length; depth++) {
-      const next: string[] = []
-      run.importLevel++
+      const next: Array<{name: string; content: string}> = []
 
-      for (const content of pending) {
+      for (const {name: importer, content} of pending) {
         // A path a constant names is held to what a literal is. A path
         // only listed is a guess, kept when it is a file.
         const {named, candidates} = importScriptsVariablePaths(content)
@@ -575,7 +577,7 @@ export class TraceRuntimeLoadedFiles {
           if (!sourceRel || !distRel || seen.has(distRel)) continue
 
           seen.add(distRel)
-          run.importLevels.push({distRel, level: run.importLevel})
+          run.workerImports.push({importer, file: distRel})
 
           const plan = run.plan({sourceRel, distRel, loadsAs: 'classic'})
           const copied = run.apply(plan, {
@@ -606,7 +608,7 @@ export class TraceRuntimeLoadedFiles {
           // Imported classic scripts may chain further importScripts calls;
           // those still resolve against the worker URL, not the file's own.
           if (copied != null) {
-            next.push(copied)
+            next.push({name: distRel, content: copied})
             run.workerScope.add(distRel)
           }
 
@@ -1826,10 +1828,9 @@ class TraceRun {
   // Assets that execute in the worker's scope, so importScripts literals in
   // them resolve against the worker URL.
   readonly workerScope = new Set<string>([EMITTED_WORKER_PATH])
-  // Each importScripts file with how deep in the chain it was found, since a
-  // file a chained import names has to load ahead of the file that names it.
-  readonly importLevels: Array<{distRel: string; level: number}> = []
-  importLevel = 0
+  // Each importScripts file with the script that names it, in the order
+  // found, which is what the order the worker would load them in is read from.
+  readonly workerImports: Array<{importer: string; file: string}> = []
   readonly entrySourceDirs: Map<string, string>
   readonly hasAsset: (name: string) => boolean
   // The compiled page each authored page path serves a copy of.

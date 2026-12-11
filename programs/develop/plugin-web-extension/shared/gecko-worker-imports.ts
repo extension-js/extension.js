@@ -20,6 +20,46 @@ export function workerImportsOf(compilation: object): string[] {
   return WORKER_IMPORTS.get(compilation) || []
 }
 
+// A worker runs an imported file where the call stands, so a file loads
+// after the ones named before it and ahead of the script that names it.
+export function workerImportLoadOrder(
+  imports: ReadonlyArray<{importer: string; file: string}>,
+  entry: string
+): string[] {
+  const namedBy = new Map<string, string[]>()
+
+  for (const {importer, file} of imports) {
+    namedBy.set(importer, [...(namedBy.get(importer) || []), file])
+  }
+
+  const order: string[] = []
+  const placed = new Set<string>([entry])
+
+  const place = (file: string) => {
+    if (placed.has(file)) return
+
+    placed.add(file)
+    for (const named of namedBy.get(file) || []) place(named)
+
+    order.push(file)
+  }
+
+  for (const named of namedBy.get(entry) || []) place(named)
+
+  // A file the bundler compiled is scanned under the name it was emitted
+  // as, which no chain from the entry reaches, so its files load first.
+  const unreached: string[] = []
+
+  for (const {file} of [...imports].reverse()) {
+    if (!placed.has(file)) {
+      placed.add(file)
+      unreached.push(file)
+    }
+  }
+
+  return [...unreached, ...order]
+}
+
 // A Firefox background page has no importScripts. The files it names are in
 // background.scripts already, so a call for one of them has nothing to do.
 export function geckoImportScriptsShim(files: string[]): string {

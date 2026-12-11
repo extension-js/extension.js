@@ -2,7 +2,8 @@ import {describe, expect, it} from 'vitest'
 import {
   GECKO_IMPORT_SCRIPTS_SHIM,
   geckoImportScriptsShim,
-  listWorkerImportsInGeckoScripts
+  listWorkerImportsInGeckoScripts,
+  workerImportLoadOrder
 } from '../gecko-worker-imports'
 
 function runShim(files: string[]) {
@@ -62,5 +63,49 @@ describe('listing worker imports in background.scripts', () => {
 
     expect(listWorkerImportsInGeckoScripts(noImports, [])).toBe(noImports)
     expect(listWorkerImportsInGeckoScripts(noScripts, ['b.js'])).toBe(noScripts)
+  })
+})
+
+describe('the order a worker loads its importScripts files in', () => {
+  const entry = 'background/service_worker.js'
+
+  it('loads a chained file after the ones named before its importer', () => {
+    expect(
+      workerImportLoadOrder(
+        [
+          {importer: entry, file: 'background/a.js'},
+          {importer: entry, file: 'background/b.js'},
+          {importer: 'background/b.js', file: 'background/c.js'}
+        ],
+        entry
+      )
+    ).toEqual(['background/a.js', 'background/c.js', 'background/b.js'])
+  })
+
+  it('loads each file once, where the first call for it stands', () => {
+    expect(
+      workerImportLoadOrder(
+        [
+          {importer: entry, file: 'a.js'},
+          {importer: entry, file: 'b.js'},
+          {importer: 'a.js', file: 'shared.js'},
+          {importer: 'b.js', file: 'shared.js'},
+          {importer: 'shared.js', file: 'a.js'}
+        ],
+        entry
+      )
+    ).toEqual(['shared.js', 'a.js', 'b.js'])
+  })
+
+  it('loads the files of a script no chain reaches ahead of the rest', () => {
+    expect(
+      workerImportLoadOrder(
+        [
+          {importer: entry, file: 'a.js'},
+          {importer: 'background/compiled.js', file: 'deep.js'}
+        ],
+        entry
+      )
+    ).toEqual(['deep.js', 'a.js'])
   })
 })
