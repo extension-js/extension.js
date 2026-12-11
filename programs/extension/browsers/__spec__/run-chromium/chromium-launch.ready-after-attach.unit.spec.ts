@@ -195,6 +195,58 @@ describe('the ready line waits for the dev runtime to attach', () => {
     expect(warned()).not.toMatch(/has not connected/)
   })
 
+  // The exit can land while the debugger connects or during this wait, and
+  // which one is a matter of timing, so both end on the same line.
+  it('says the browser left before the extension loaded, once', async () => {
+    const {plugin, reportReady, compilation} = makePlugin(tmp)
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const wait = () =>
+      plugin.reportReadyWhenAttached({
+        compilation,
+        enableCdp: true,
+        reportReady,
+        graceMs: 5_000,
+        pollMs: 10
+      })
+
+    try {
+      internals(plugin).browserGone = true
+      await wait()
+      await wait()
+
+      const said = errorSpy.mock.calls.map((call) => stripAnsi(String(call[0])))
+
+      expect(said).toHaveLength(1)
+      expect(said[0]).toContain(
+        'Chrome exited before the extension loaded, so nothing is running.'
+      )
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
+  it('says nothing of a browser this session stopped', async () => {
+    const {plugin, reportReady, compilation} = makePlugin(tmp)
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    try {
+      internals(plugin).browserGone = true
+      ;(plugin as unknown as {stoppedByUs: boolean}).stoppedByUs = true
+
+      await plugin.reportReadyWhenAttached({
+        compilation,
+        enableCdp: true,
+        reportReady,
+        graceMs: 5_000,
+        pollMs: 10
+      })
+
+      expect(errorSpy).not.toHaveBeenCalled()
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
   it('ignores an attach stamped by another run', async () => {
     const {plugin, readyPath, reportReady, compilation} = makePlugin(tmp)
     const ready = JSON.parse(fs.readFileSync(readyPath, 'utf-8'))

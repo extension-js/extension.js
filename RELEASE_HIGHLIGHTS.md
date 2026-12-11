@@ -56,6 +56,7 @@
 - The `tab` object in the answer of `extension open popup` and `extension open action` carries the tab `id` and `windowId`, so two tabs on one URL can be told apart.
 - A Firefox build of a service worker that calls `importScripts` now lists the imported files in `background.scripts` ahead of the worker, where the call threw a ReferenceError at startup.
 - A Chromium, Chrome or Edge build no longer carries `browser_specific_settings`, which those browsers list as an unrecognized manifest key.
+- A Chromium browser that exits while the session waits for the extension now ends on the same "exited before the extension loaded" line as one that exits earlier, and no longer draws a warning about its debugging port.
 - `extension open popup` and `extension open action` on a manifest with no toolbar action now say so and name the key to add, where Firefox answered that the API was missing and Chrome reported a click as success.
 
 ## Upgrade notes

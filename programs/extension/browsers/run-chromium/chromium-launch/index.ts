@@ -293,6 +293,7 @@ export class ChromiumLaunchPlugin {
   // Set by the child's close handler on every exit. A ready claim after
   // that would describe a browser that is gone.
   private browserGone = false
+  private saidGoneBeforeReady = false
   // Set with it when the session asked for the stop, which is not a failure.
   private stoppedByUs = false
   // Set once a browser process exists. A launch that throws before this is a
@@ -1573,6 +1574,7 @@ export class ChromiumLaunchPlugin {
         binaryProvenance,
         binaryPinnedBy,
         launchRunId: this.closeHandlerContext?.runId,
+        browserGone: () => this.browserGone,
         manifestV2RefusalSaid,
         heldRefusalPredictions: heldPredictions,
         loadRefusalEndsRun: Boolean(predictedRefusal)
@@ -1692,14 +1694,7 @@ export class ChromiumLaunchPlugin {
       if (!this.browserGone) humanError(`[browser] ${message}${hint}`)
 
       if (this.browserGone) {
-        if (compilation.options.mode === 'development' && !this.stoppedByUs) {
-          humanError(
-            messages.browserGoneBeforeReady(
-              this.options.browser,
-              pinnedBinaryExitNote(this.launchPin)
-            )
-          )
-        }
+        this.sayGoneBeforeReady(compilation)
 
         return
       }
@@ -1761,6 +1756,24 @@ export class ChromiumLaunchPlugin {
     )
   }
 
+  // A browser can leave while the debugger is still connecting or while the
+  // session waits for the extension to attach, and both say the same, once.
+  private sayGoneBeforeReady(compilation: CompilationLike) {
+    if (compilation.options.mode !== 'development') return
+
+    if (this.stoppedByUs || this.didReportReady || this.saidGoneBeforeReady) {
+      return
+    }
+
+    this.saidGoneBeforeReady = true
+    humanError(
+      messages.browserGoneBeforeReady(
+        this.options.browser,
+        pinnedBinaryExitNote(this.launchPin)
+      )
+    )
+  }
+
   // "ready" names an extension the browser is running, and the one proof of
   // that is the dev runtime inside the guest connecting to the control bridge.
   // The CDP flow only shows the browser accepted the dist; a reused profile
@@ -1801,7 +1814,11 @@ export class ChromiumLaunchPlugin {
       await this.deps.sleep(pollMs)
     }
 
-    if (this.browserGone) return
+    if (this.browserGone) {
+      this.sayGoneBeforeReady(opts.compilation)
+
+      return
+    }
 
     if (attached()) {
       opts.reportReady()
@@ -1829,7 +1846,11 @@ export class ChromiumLaunchPlugin {
           await this.deps.sleep(pollMs)
         }
 
-        if (this.browserGone) return
+        if (this.browserGone) {
+          this.sayGoneBeforeReady(opts.compilation)
+
+          return
+        }
 
         if (attached()) {
           opts.reportReady()
