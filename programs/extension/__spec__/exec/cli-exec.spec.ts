@@ -13,7 +13,7 @@ import {tmpdir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {gunzipSync, gzipSync} from 'node:zlib'
-import {afterAll, beforeAll, describe, expect, it} from 'vitest'
+import {afterAll, beforeAll, describe, expect, it, onTestFinished} from 'vitest'
 import {
   type ExamplesCatalogFixture,
   fixtureExtensionFiles,
@@ -149,6 +149,12 @@ function removeWorkspaceWithRetry(targetPath: string, attempts = 12) {
   }
 
   if (lastError) throw lastError
+}
+
+// A throw from a finally block replaces the error of the row itself, so a
+// folder still held hid what failed. Removed after the row, both are said.
+function removeWorkspaceAfterRow(targetPath: string) {
+  onTestFinished(() => removeWorkspaceWithRetry(targetPath))
 }
 
 function cleanupWorkspaceAfterTimedDev(targetPath: string, timedOut: boolean) {
@@ -565,7 +571,7 @@ afterAll(async () => {
     rmSync(packDir, {recursive: true, force: true})
   }
 
-  rmSync(runnerHome, {recursive: true, force: true})
+  removeWorkspaceWithRetry(runnerHome)
 
   await catalog?.close()
 })
@@ -617,7 +623,7 @@ describe.each(availableRunners)('cli exec flow (%s)', (runner) => {
 
       expect(existsSync(join(projectPath, 'node_modules'))).toBe(false)
     } finally {
-      removeWorkspaceWithRetry(workspace)
+      removeWorkspaceAfterRow(workspace)
     }
   })
 
@@ -643,7 +649,7 @@ describe.each(availableRunners)('cli exec flow (%s)', (runner) => {
       expect(result.status).toBe(0)
       expect(existsSync(join(projectPath, 'package.json'))).toBe(true)
     } finally {
-      removeWorkspaceWithRetry(workspace)
+      removeWorkspaceAfterRow(workspace)
     }
   })
 
@@ -672,7 +678,7 @@ describe.each(availableRunners)('cli exec flow (%s)', (runner) => {
       expect(result.status, result.stderr).toBe(0)
       expect(result.stdout).toContain('Prebuilt Preview')
     } finally {
-      removeWorkspaceWithRetry(workspace)
+      removeWorkspaceAfterRow(workspace)
     }
   })
 
@@ -713,7 +719,7 @@ describe.each(availableRunners)('cli exec flow (%s)', (runner) => {
 
       expect(existsSync(join(projectPath, 'node_modules'))).toBe(false)
     } finally {
-      removeWorkspaceWithRetry(workspace)
+      removeWorkspaceAfterRow(workspace)
     }
   })
 
@@ -828,7 +834,7 @@ describe.each(availableRunners)('cli exec flow (%s)', (runner) => {
         )
         expect(buildResult.status).toBe(0)
       } finally {
-        removeWorkspaceWithRetry(workspace)
+        removeWorkspaceAfterRow(workspace)
       }
     },
     installAndBuildTimeoutMs
