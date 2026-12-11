@@ -236,6 +236,33 @@ describe('a worker that calls importScripts, built for Firefox', () => {
     expect(shim).toContain('["/background/deep.js","/background/helpers.js"]')
   })
 
+  it('lists a chained file after the files named before its importer', async () => {
+    const {manifest} = await compile(
+      project(
+        {},
+        {
+          'background.js': 'importScripts("a.js", "b.js")\n',
+          'a.js': 'self.A = 1\n',
+          'b.js': 'importScripts("c.js")\nself.B = self.C\n',
+          'c.js': 'self.C = self.A\n'
+        }
+      ),
+      'production',
+      [],
+      'firefox'
+    )
+
+    expect(manifest?.background).toEqual({
+      scripts: [
+        'background/import-scripts.js',
+        'background/a.js',
+        'background/c.js',
+        'background/b.js',
+        'background/service_worker.js'
+      ]
+    })
+  })
+
   it('leaves the Chrome build of the same project as it was', async () => {
     const {manifest, distPath} = await compile(project({}, files), 'production')
 

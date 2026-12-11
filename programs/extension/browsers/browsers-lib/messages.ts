@@ -487,7 +487,7 @@ export function configPreferencesNotApplied(
   return (
     `${getLoggingPrefix('warn')} The ${count} from extension.config.js ${one ? 'was' : 'were'} not applied, since this profile already has settings of its own: ${shown}${more}.\n` +
     `${colors.gray('PATH')} ${colors.underline(profilePath)}\n` +
-    `Set ${one ? 'it' : 'them'} in that profile, or run without ${colors.blue('--profile')} to have Extension.js write ${one ? 'it' : 'them'}.`
+    `Set ${one ? 'it' : 'them'} in that profile, or run on a fresh profile to have Extension.js write ${one ? 'it' : 'them'}: drop ${colors.blue('profile')} from extension.config.js or the ${colors.blue('--profile')} flag.`
   )
 }
 
