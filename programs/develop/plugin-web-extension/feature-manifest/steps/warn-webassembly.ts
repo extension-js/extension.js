@@ -112,7 +112,7 @@ function isLoopbackAddress(address: string): boolean {
 }
 
 // Each remote address, and whether locateFile is the only thing that names it.
-function scanRemoteWebAssembly(text: string): Map<string, boolean> {
+export function scanRemoteWebAssembly(text: string): Map<string, boolean> {
   const found = new Map<string, boolean>()
   if (!text.includes('.wasm') && !text.includes('locateFile')) return found
 
@@ -127,10 +127,6 @@ function scanRemoteWebAssembly(text: string): Map<string, boolean> {
   }
 
   return found
-}
-
-export function findRemoteWebAssemblyAddresses(text: string): string[] {
-  return [...scanRemoteWebAssembly(text).keys()]
 }
 
 function findRemoteWebAssembly(
@@ -191,9 +187,7 @@ const LOCATE_FILE_NAME_RE = /\blocateFile\b/
 
 // A library ships a remote default for when the caller gives no locateFile.
 // Once the project's own code names the hook, that default is replaced.
-export function projectOverridesLocateFile(
-  compilation: SourceCompilation
-): boolean {
+function projectOverridesLocateFile(compilation: SourceCompilation): boolean {
   return Boolean(
     findProjectSource(compilation, (source) => LOCATE_FILE_NAME_RE.test(source))
   )

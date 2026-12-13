@@ -12,8 +12,8 @@ import {
 } from '../../__spec__/helpers/rspack-fakes'
 import {setOriginalManifestContent} from '../manifest-lib/manifest'
 import {
-  findRemoteWebAssemblyAddresses,
   policyRunsWebAssembly,
+  scanRemoteWebAssembly,
   WASM_PAGES_POLICY,
   WarnWebAssembly
 } from '../steps/warn-webassembly'
@@ -341,20 +341,20 @@ describe('policyRunsWebAssembly', () => {
   })
 })
 
-describe('findRemoteWebAssemblyAddresses', () => {
-  it('finds a literal remote binary and a base handed to locateFile', () => {
-    expect(
-      findRemoteWebAssemblyAddresses(
+describe('scanRemoteWebAssembly', () => {
+  it('finds a literal remote binary and marks a base only locateFile names', () => {
+    expect([
+      ...scanRemoteWebAssembly(
         'fetch("https://cdn.example/a/zstd-wasm@1/zstd.wasm?v=2")'
       )
-    ).toEqual(['https://cdn.example/a/zstd-wasm@1/zstd.wasm?v=2'])
+    ]).toEqual([['https://cdn.example/a/zstd-wasm@1/zstd.wasm?v=2', false]])
 
-    expect(
-      findRemoteWebAssemblyAddresses(
+    expect([
+      ...scanRemoteWebAssembly(
         // biome-ignore lint/suspicious/noTemplateCurlyInString: fixture source text, the placeholder is literal
         'init({locateFile:e=>`https://cdn.example/dist/${e}`})'
       )
-    ).toEqual(['https://cdn.example/dist/'])
+    ]).toEqual([['https://cdn.example/dist/', true]])
   })
 
   it('leaves packaged binaries, loopback hosts and other remote addresses', () => {
@@ -366,7 +366,7 @@ describe('findRemoteWebAssemblyAddresses', () => {
       'Module["locateFile"]?Module["locateFile"](p,d):d+p;const docs="https://example.com/"',
       'const page = "https://example.com/wasm-guide"'
     ]) {
-      expect(findRemoteWebAssemblyAddresses(text)).toEqual([])
+      expect([...scanRemoteWebAssembly(text)]).toEqual([])
     }
   })
 })
