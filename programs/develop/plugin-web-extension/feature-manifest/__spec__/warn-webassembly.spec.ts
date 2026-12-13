@@ -12,8 +12,8 @@ import {
 } from '../../__spec__/helpers/rspack-fakes'
 import {setOriginalManifestContent} from '../manifest-lib/manifest'
 import {
-  findRemoteWebAssemblyAddresses,
   policyRunsWebAssembly,
+  scanRemoteWebAssembly,
   WASM_PAGES_POLICY,
   WarnWebAssembly
 } from '../steps/warn-webassembly'
@@ -47,6 +47,40 @@ const SQL_STUB = [
   ''
 ].join('\n')
 
+// A dependency with a remote default, used when the caller gives no hook.
+const READER_LIBRARY = [
+  'const defaults = {',
+  '  locateFile: (file, prefix) =>',
+  '    /\\.wasm$/.test(file)',
+  '      ? "https://fastly.jsdelivr.net/npm/reader-stub@1.0.0/dist/" + file',
+  '      : prefix + file',
+  '}',
+  'export function prepare(options = {}) {',
+  '  const Module = {...defaults, ...options.overrides}',
+  '  return fetch(Module.locateFile("reader.wasm", ""))',
+  '}',
+  ''
+].join('\n')
+
+const READER_WITH_OVERRIDE = [
+  'import {prepare} from "reader-stub"',
+  'const packaged = chrome.runtime.getURL("wasm/reader.wasm")',
+  'prepare({',
+  '  overrides: {',
+  '    locateFile(file, prefix) {',
+  '      return file.endsWith(".wasm") ? packaged : prefix + file',
+  '    }',
+  '  }',
+  '})',
+  ''
+].join('\n')
+
+const READER_WITHOUT_OVERRIDE = [
+  'import {prepare} from "reader-stub"',
+  'prepare()',
+  ''
+].join('\n')
+
 function project(options: {
   manifest?: Record<string, unknown>
   page?: string
@@ -71,6 +105,20 @@ function project(options: {
   )
 
   fs.writeFileSync(path.join(root, 'sql-stub.js'), SQL_STUB)
+
+  const library = path.join(root, 'node_modules', 'reader-stub')
+  fs.mkdirSync(library, {recursive: true})
+  fs.writeFileSync(path.join(library, 'index.js'), READER_LIBRARY)
+  fs.writeFileSync(
+    path.join(library, 'package.json'),
+    JSON.stringify({
+      name: 'reader-stub',
+      version: '1.0.0',
+      type: 'module',
+      main: 'index.js'
+    })
+  )
+
   fs.writeFileSync(
     path.join(root, 'background.js'),
     options.worker ?? 'console.log("worker")\n'
@@ -190,6 +238,52 @@ describe('built code that fetches WebAssembly from another origin', () => {
   })
 })
 
+describe('a dependency whose own locateFile default is remote', () => {
+  it('stays quiet when the project passes its own locateFile', async () => {
+    const summary = await build(project({worker: READER_WITH_OVERRIDE}))
+
+    expect(summary.errors_count).toBe(0)
+    expect(remoteWarnings(summary)).toEqual([])
+  })
+
+  it('names the emitted script when the project leaves the default', async () => {
+    const summary = await build(project({worker: READER_WITHOUT_OVERRIDE}))
+
+    expect(summary.errors_count).toBe(0)
+    const warnings = remoteWarnings(summary)
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain(
+      'ADDRESS https://fastly.jsdelivr.net/npm/reader-stub@1.0.0/dist/'
+    )
+
+    expect(warnings[0]).toContain('FILE background/service_worker.js')
+  })
+
+  it('still names a remote base the project hands to locateFile', async () => {
+    const summary = await build(
+      project({
+        worker: [
+          'import {prepare} from "reader-stub"',
+          'prepare({',
+          '  overrides: {',
+          '    locateFile: (file) => "https://cdn.example/reader/" + file',
+          '  }',
+          '})',
+          ''
+        ].join('\n')
+      })
+    )
+
+    const warnings = remoteWarnings(summary)
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain(
+      'FILE background.js ADDRESS https://cdn.example/reader/'
+    )
+
+    expect(warnings[0]).not.toContain('fastly.jsdelivr.net')
+  })
+})
+
 describe('policyRunsWebAssembly', () => {
   const pages = (policy: string) => ({
     manifest_version: 3,
@@ -247,20 +341,20 @@ describe('policyRunsWebAssembly', () => {
   })
 })
 
-describe('findRemoteWebAssemblyAddresses', () => {
-  it('finds a literal remote binary and a base handed to locateFile', () => {
-    expect(
-      findRemoteWebAssemblyAddresses(
+describe('scanRemoteWebAssembly', () => {
+  it('finds a literal remote binary and marks a base only locateFile names', () => {
+    expect([
+      ...scanRemoteWebAssembly(
         'fetch("https://cdn.example/a/zstd-wasm@1/zstd.wasm?v=2")'
       )
-    ).toEqual(['https://cdn.example/a/zstd-wasm@1/zstd.wasm?v=2'])
+    ]).toEqual([['https://cdn.example/a/zstd-wasm@1/zstd.wasm?v=2', false]])
 
-    expect(
-      findRemoteWebAssemblyAddresses(
+    expect([
+      ...scanRemoteWebAssembly(
         // biome-ignore lint/suspicious/noTemplateCurlyInString: fixture source text, the placeholder is literal
         'init({locateFile:e=>`https://cdn.example/dist/${e}`})'
       )
-    ).toEqual(['https://cdn.example/dist/'])
+    ]).toEqual([['https://cdn.example/dist/', true]])
   })
 
   it('leaves packaged binaries, loopback hosts and other remote addresses', () => {
@@ -272,7 +366,7 @@ describe('findRemoteWebAssemblyAddresses', () => {
       'Module["locateFile"]?Module["locateFile"](p,d):d+p;const docs="https://example.com/"',
       'const page = "https://example.com/wasm-guide"'
     ]) {
-      expect(findRemoteWebAssemblyAddresses(text)).toEqual([])
+      expect([...scanRemoteWebAssembly(text)]).toEqual([])
     }
   })
 })
