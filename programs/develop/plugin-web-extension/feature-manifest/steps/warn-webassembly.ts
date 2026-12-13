@@ -87,6 +87,9 @@ interface RemoteWebAssemblyHit {
   // The emitted script that carries the address
   file: string
   address: string
+  // Found only as the first string after locateFile, never as a whole
+  // remote .wasm literal
+  hookOnly?: boolean
 }
 
 // A whole string literal that is a remote address ending in .wasm.
@@ -108,18 +111,26 @@ function isLoopbackAddress(address: string): boolean {
   }
 }
 
-export function findRemoteWebAssemblyAddresses(text: string): string[] {
-  if (!text.includes('.wasm') && !text.includes('locateFile')) return []
+// Each remote address, and whether locateFile is the only thing that names it.
+function scanRemoteWebAssembly(text: string): Map<string, boolean> {
+  const found = new Map<string, boolean>()
+  if (!text.includes('.wasm') && !text.includes('locateFile')) return found
 
-  const found = new Set<string>()
-
-  for (const pattern of [REMOTE_WASM_RE, LOCATE_FILE_RE]) {
-    for (const match of text.matchAll(pattern)) {
-      if (!isLoopbackAddress(match[1])) found.add(match[1])
-    }
+  for (const match of text.matchAll(REMOTE_WASM_RE)) {
+    if (!isLoopbackAddress(match[1])) found.set(match[1], false)
   }
 
-  return [...found]
+  for (const match of text.matchAll(LOCATE_FILE_RE)) {
+    if (isLoopbackAddress(match[1]) || found.has(match[1])) continue
+
+    found.set(match[1], true)
+  }
+
+  return found
+}
+
+export function findRemoteWebAssemblyAddresses(text: string): string[] {
+  return [...scanRemoteWebAssembly(text).keys()]
 }
 
 function findRemoteWebAssembly(
@@ -128,8 +139,8 @@ function findRemoteWebAssembly(
   const hits: RemoteWebAssemblyHit[] = []
 
   for (const [file, text] of readEmittedScripts(compilation)) {
-    for (const address of findRemoteWebAssemblyAddresses(text)) {
-      hits.push({file, address})
+    for (const [address, hookOnly] of scanRemoteWebAssembly(text)) {
+      hits.push({file, address, hookOnly})
     }
   }
 
@@ -140,12 +151,10 @@ interface SourceCompilation extends EmittedCompilation {
   modules?: Iterable<EmittedModule>
 }
 
-// The emitted script proves the address ships. The project file that spells
-// it is the one the author edits, so it is named when one is found.
-export function sourceFileOf(
+// The first project file in the build whose source passes the test.
+function findProjectSource(
   compilation: SourceCompilation,
-  address: string,
-  projectPath: string
+  test: (source: string) => boolean
 ): string | undefined {
   try {
     for (const outer of compilation.modules || []) {
@@ -153,16 +162,41 @@ export function sourceFileOf(
         const resource = scannableSourcePath(module.resource)
         if (!resource) continue
 
-        if (readProjectSource(resource, compilation)?.includes(address)) {
-          return relativeToProject(projectPath, resource)
-        }
+        const source = readProjectSource(resource, compilation)
+        if (source !== undefined && test(source)) return resource
       }
     }
   } catch {
-    // The emitted name is the fallback
+    // No project file is named
   }
 
   return undefined
+}
+
+// The emitted script proves the address ships. The project file that spells
+// it is the one the author edits, so it is named when one is found.
+export function sourceFileOf(
+  compilation: SourceCompilation,
+  address: string,
+  projectPath: string
+): string | undefined {
+  const resource = findProjectSource(compilation, (source) =>
+    source.includes(address)
+  )
+
+  return resource ? relativeToProject(projectPath, resource) : undefined
+}
+
+const LOCATE_FILE_NAME_RE = /\blocateFile\b/
+
+// A library ships a remote default for when the caller gives no locateFile.
+// Once the project's own code names the hook, that default is replaced.
+export function projectOverridesLocateFile(
+  compilation: SourceCompilation
+): boolean {
+  return Boolean(
+    findProjectSource(compilation, (source) => LOCATE_FILE_NAME_RE.test(source))
+  )
 }
 
 export class WarnWebAssembly {
@@ -240,16 +274,27 @@ export class WarnWebAssembly {
     const projectPath = compiler.options.context || process.cwd()
     const seen = new Set<string>()
     const hits: RemoteWebAssemblyHit[] = []
+    let overridden: boolean | undefined
 
     for (const hit of findRemoteWebAssembly(
       compilation as unknown as EmittedCompilation
     )) {
-      const file =
-        sourceFileOf(
-          compilation as unknown as SourceCompilation,
-          hit.address,
-          projectPath
-        ) || hit.file
+      const source = sourceFileOf(
+        compilation as unknown as SourceCompilation,
+        hit.address,
+        projectPath
+      )
+
+      // An address the project never spells is a dependency's fallback.
+      if (!source && hit.hookOnly) {
+        overridden ??= projectOverridesLocateFile(
+          compilation as unknown as SourceCompilation
+        )
+
+        if (overridden) continue
+      }
+
+      const file = source || hit.file
       const key = `${file}\0${hit.address}`
       if (seen.has(key)) continue
 
