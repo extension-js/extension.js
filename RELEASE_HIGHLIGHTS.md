@@ -47,4 +47,8 @@
 
 ## Also
 
+- Installing `extension` no longer downloads webpack and the packages it brings, about 35 of them and 23 MB on disk.
+
 ## Upgrade notes
+
+- `extension` no longer installs `webpack` or `vue-loader` along with it. An `extension.config.js` that imports either one needs it listed in the project's own `package.json`.

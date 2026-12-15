@@ -13,12 +13,12 @@ import {
 } from '../../js-tools/vue'
 import {fakePackage, makeProject} from '../project-fixture'
 
-// vue-loader is not in the fixture, so it resolves from Extension.js.
+// The loader is not in the fixture, so it resolves from Extension.js.
 const fromDevelop = createRequire(
   path.join(__dirname, '..', '..', '..', 'x.js')
 )
 
-function vueThreeProject(files: Record<string, string> = {}) {
+function vueThreeProject(files: Record<string, string | object> = {}) {
   const root = makeProject({
     'package.json': {dependencies: {vue: '^3.5.0'}},
     ...files
@@ -89,7 +89,7 @@ describe('maybeUseVue', () => {
 
     expect(rule).toMatchObject({
       test: /\.vue$/,
-      loader: fromDevelop.resolve('vue-loader'),
+      loader: fromDevelop.resolve('rspack-vue-loader'),
       options: {experimentalInlineMatchResource: true, foo: 1}
     })
 
@@ -99,7 +99,7 @@ describe('maybeUseVue', () => {
 
     const [loaderPlugin, flagsPlugin] = result?.plugins || []
     expect(loaderPlugin).toBeInstanceOf(
-      fromDevelop('vue-loader').VueLoaderPlugin
+      fromDevelop('rspack-vue-loader').VueLoaderPlugin
     )
 
     expect(flagsPlugin).toBeInstanceOf(VueFeatureFlagsPlugin)
@@ -117,6 +117,28 @@ describe('maybeUseVue', () => {
       '@vue/runtime-core': esm('@vue/runtime-core'),
       '@vue/shared': esm('@vue/shared')
     })
+  })
+
+  it('compiles with the vue-loader the project lists, and not with the one shipped', async () => {
+    const root = vueThreeProject({
+      'package.json': {
+        dependencies: {vue: '^3.5.0'},
+        devDependencies: {'vue-loader': '^17.4.2'}
+      }
+    })
+    const own = fakePackage(
+      root,
+      'vue-loader',
+      {version: '17.4.2', main: 'index.js'},
+      {'index.js': 'exports.VueLoaderPlugin = class OwnPlugin {}\n'}
+    )
+    const result = await maybeUseVue(root, 'development')
+
+    expect(fs.realpathSync(String(result?.loaders?.[0].loader))).toBe(
+      fs.realpathSync(path.join(own, 'index.js'))
+    )
+
+    expect(result?.plugins?.[0].constructor.name).toBe('OwnPlugin')
   })
 
   it('leaves a flag the project defines to the project, through the define option', async () => {

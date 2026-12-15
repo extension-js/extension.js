@@ -67,12 +67,12 @@ const OPTIONAL_DEPENDENCY_CONTRACTS = {
   vue: defineContract({
     id: 'vue',
     integration: 'Vue',
-    installPackages: specs(['vue-loader', '@vue/compiler-sfc', 'vue']),
+    installPackages: specs(['rspack-vue-loader', '@vue/compiler-sfc', 'vue']),
     verificationRules: [
-      ...installRootRules(['vue-loader', '@vue/compiler-sfc', 'vue']),
+      ...installRootRules(['rspack-vue-loader', '@vue/compiler-sfc', 'vue']),
       {
         type: 'module-context-load',
-        fromPackage: 'vue-loader',
+        fromPackage: 'rspack-vue-loader',
         packageId: '@vue/compiler-sfc'
       }
     ]

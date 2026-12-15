@@ -12,6 +12,7 @@ import test from 'node:test'
 import buildExtensions from '../build-extensions.cjs'
 import {
   assertCompanionsPacked,
+  assertLeanInstall,
   describeReusedDist,
   missingCompanionManifests,
   newestMtime,
@@ -154,4 +155,24 @@ test('a tarball without a companion manifest fails and names each missing file',
 test('an empty listing is a failure, not a pass', () => {
   assert.equal(missingCompanionManifests([]).length, 8)
   assert.equal(missingCompanionManifests(['']).length, 8)
+})
+
+test('an install is measured without the rspack binary and held to a limit', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'extjs-smoke-npx-'))
+
+  try {
+    const binding = path.join(dir, '@rspack', 'binding-linux-x64-gnu')
+    mkdirSync(binding, {recursive: true})
+    writeFileSync(path.join(binding, 'rspack.node'), Buffer.alloc(3e6))
+    mkdirSync(path.join(dir, 'less'))
+    writeFileSync(path.join(dir, 'less', 'index.js'), Buffer.alloc(1e6))
+
+    assert.equal(assertLeanInstall(dir, 2), 1)
+    assert.throws(() => assertLeanInstall(dir, 0.5), /1\.0 MB.*0\.5 MB limit/)
+
+    mkdirSync(path.join(dir, 'webpack'))
+    assert.throws(() => assertLeanInstall(dir, 2), /pulled in webpack/)
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
 })

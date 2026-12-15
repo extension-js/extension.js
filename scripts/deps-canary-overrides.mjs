@@ -42,7 +42,7 @@ export const LEGS = {
     {name: 'preact', tags: ['rc', 'beta']},
     {name: 'vue', tags: ['rc', 'beta', 'alpha']},
     {name: '@vue/compiler-sfc', tags: ['rc', 'beta', 'alpha']},
-    {name: 'vue-loader', tags: ['next', 'beta']},
+    {name: 'rspack-vue-loader', tags: ['next', 'beta']},
     {name: 'svelte', tags: ['next']}
   ],
   'typescript-next': [{name: 'typescript', tags: ['next', 'rc', 'beta']}]

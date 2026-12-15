@@ -63,7 +63,7 @@ function vueProject(extra: Record<string, string | object> = {}) {
 }
 
 const isVueLoaderRule = (rule: LooseRule) =>
-  rule.test !== undefined && /[\\/]vue-loader[\\/]/.test(loaderOf(rule))
+  rule.test !== undefined && /[\\/]rspack-vue-loader[\\/]/.test(loaderOf(rule))
 
 describe('JsFrameworksPlugin aliases and framework rules', () => {
   it('aliases React to the project copy and keeps the refresh loader out of content scripts and the background', async () => {
@@ -160,7 +160,7 @@ describe('JsFrameworksPlugin aliases and framework rules', () => {
     // The plugin's own pitcher rule is how VueLoaderPlugin marks itself applied.
     expect(
       rulesOf(compiler).some((rule) =>
-        /[\\/]vue-loader[\\/]dist[\\/]pitcher/.test(String(rule.loader))
+        /[\\/]rspack-vue-loader[\\/]dist[\\/]pitcher/.test(String(rule.loader))
       )
     ).toBe(true)
 
@@ -374,7 +374,9 @@ describe('JsFrameworksPlugin and a framework that is not installed', () => {
       'manifest.json': MANIFEST
     })
     const compiler = await configure(root, {
-      rules: [{test: /\.vue$/, loader: fromDevelop.resolve('vue-loader')}]
+      rules: [
+        {test: /\.vue$/, loader: fromDevelop.resolve('rspack-vue-loader')}
+      ]
     })
 
     expect(missingRules(compiler)).toEqual([])
@@ -384,10 +386,14 @@ describe('JsFrameworksPlugin and a framework that is not installed', () => {
     const root = makeProject({'manifest.json': MANIFEST})
     const compiler = await configure(root, {
       rules: [
-        {oneOf: [{test: /\.vue$/, loader: fromDevelop.resolve('vue-loader')}]},
+        {
+          oneOf: [
+            {test: /\.vue$/, loader: fromDevelop.resolve('rspack-vue-loader')}
+          ]
+        },
         {
           test: (file: string) => file.endsWith('.svelte'),
-          loader: fromDevelop.resolve('vue-loader')
+          loader: fromDevelop.resolve('rspack-vue-loader')
         }
       ]
     })
@@ -404,7 +410,7 @@ describe('JsFrameworksPlugin and user rules', () => {
       rules: [
         {
           test: /\.vue$/,
-          loader: fromDevelop.resolve('vue-loader'),
+          loader: fromDevelop.resolve('rspack-vue-loader'),
           options: {compilerOptions: {isCustomElement}}
         }
       ]
@@ -418,6 +424,19 @@ describe('JsFrameworksPlugin and user rules', () => {
       experimentalInlineMatchResource: true,
       compilerOptions: {isCustomElement}
     })
+  })
+})
+
+describe('JsFrameworksPlugin and a rule that names vue-loader', () => {
+  it('runs the rule with the loader the plugin came with', async () => {
+    const compiler = await configure(vueProject(), {
+      rules: [{test: /\.vue$/, use: [{loader: 'vue-loader'}]}]
+    })
+    const [rule, ...others] = rulesOf(compiler).filter(isVueLoaderRule)
+    const [use] = rule.use as Array<{loader: string}>
+
+    expect(others).toEqual([])
+    expect(use.loader).toBe(fromDevelop.resolve('rspack-vue-loader'))
   })
 })
 

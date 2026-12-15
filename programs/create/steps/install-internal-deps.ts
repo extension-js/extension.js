@@ -188,7 +188,7 @@ export function detectOptionalDependencies(
   }
 
   if (usesVue) {
-    addIntegration('Vue', ['vue-loader', '@vue/compiler-sfc'])
+    addIntegration('Vue', ['rspack-vue-loader', '@vue/compiler-sfc'])
   }
 
   if (usesSvelte) {
