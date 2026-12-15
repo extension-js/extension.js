@@ -141,6 +141,7 @@ function armControlSession(attachAfter?: number | 'held') {
       controlledPath,
       logsPath: 'dist/extension-js/chrome/logs.ndjson',
       backgroundAssets: ['background/service_worker.js'],
+      staticTheme: false,
       // Preview never reaches the broker in these rows.
       broker: bridgeBrokerFake({}),
       close: async () => {}

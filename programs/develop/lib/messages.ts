@@ -1858,10 +1858,19 @@ export function productionControlOpen(
   controlledPath: string,
   distPath: string,
   allowEval: boolean,
-  hasBackground = true
+  hasBackground = true,
+  staticTheme = false
 ) {
   const controlled = asAskedPath(controlledPath)
   const dist = asAskedPath(distPath)
+
+  // A theme never gets a background, so advice to declare one would break it.
+  if (staticTheme) {
+    return (
+      `${getLoggingPrefix('warn')} Control channel open for the ${String(browser)} production build, but this build is a static theme, which runs no code, so every act verb will be refused.\n` +
+      `The browser loads ${controlled}, a copy of ${dist}. ${dist} is unchanged.`
+    )
+  }
 
   // With no background there is nothing to carry the producer, so the open
   // port answers every verb with a refusal. Saying so here saves the round trip.
