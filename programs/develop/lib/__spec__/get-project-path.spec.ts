@@ -360,6 +360,110 @@ describe('get-project-path', () => {
   })
 })
 
+describe('a project with more than one manifest', () => {
+  const EXTENSION = JSON.stringify({
+    manifest_version: 3,
+    name: 'ext',
+    version: '1.0.0'
+  })
+  const WEB_APP = JSON.stringify({
+    name: 'Site',
+    start_url: '/',
+    display: 'standalone'
+  })
+
+  function project(files: Record<string, string>) {
+    const root = fs.realpathSync(makeTempDir('extjs-two-manifests-'))
+
+    for (const [file, text] of Object.entries({
+      'package.json': '{"name":"pkg"}',
+      ...files
+    })) {
+      fs.mkdirSync(path.dirname(path.join(root, file)), {recursive: true})
+      fs.writeFileSync(path.join(root, file), text)
+    }
+
+    return root
+  }
+
+  // The chosen manifest, and what each of the given resolutions printed.
+  function resolve(root: string, runs: Array<{quiet?: boolean}> = [{}]) {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    try {
+      const chosen = runs.map(
+        (options) => resolveProjectStructureSync(root, options).manifestPath
+      )
+
+      return {
+        manifest: path.relative(root, chosen[0]).split(path.sep).join('/'),
+        printed: logSpy.mock.calls.map((call) =>
+          String(call[0]).split(path.sep).join('/')
+        )
+      }
+    } finally {
+      logSpy.mockRestore()
+    }
+  }
+
+  it('names src/manifest.json and the root manifest it left out', () => {
+    const {manifest, printed} = resolve(
+      project({'manifest.json': EXTENSION, 'src/manifest.json': EXTENSION})
+    )
+
+    expect(manifest).toBe('src/manifest.json')
+    expect(printed).toHaveLength(1)
+    expect(printed[0]).toContain(
+      'Using src/manifest.json as the extension manifest.'
+    )
+
+    expect(printed[0]).toMatch(/IGNORED manifest\.json\n/)
+    expect(printed[0]).toContain('Keep only the one your extension ships')
+  })
+
+  it('names the extension manifest it read in place of a web app manifest', () => {
+    const {manifest, printed} = resolve(
+      project({'manifest.json': WEB_APP, 'ext/manifest.json': EXTENSION})
+    )
+
+    expect(manifest).toBe('ext/manifest.json')
+    expect(printed).toHaveLength(1)
+    expect(printed[0]).toContain(
+      'Using ext/manifest.json as the extension manifest.'
+    )
+
+    expect(printed[0]).toContain('IGNORED manifest.json (a web app manifest)')
+    expect(printed[0]).not.toContain('Keep only')
+  })
+
+  it('names the root manifest when the one under src/ is a web app manifest', () => {
+    const {manifest, printed} = resolve(
+      project({'manifest.json': EXTENSION, 'src/manifest.json': WEB_APP})
+    )
+
+    expect(manifest).toBe('manifest.json')
+    expect(printed).toHaveLength(1)
+    expect(printed[0]).toContain(
+      'IGNORED src/manifest.json (a web app manifest)'
+    )
+  })
+
+  it('says it once per run, and a quiet resolution does not use it up', () => {
+    const {printed} = resolve(
+      project({'manifest.json': EXTENSION, 'src/manifest.json': EXTENSION}),
+      [{quiet: true}, {}, {}]
+    )
+
+    expect(printed).toHaveLength(1)
+  })
+
+  it('prints nothing for a project with one manifest', () => {
+    expect(resolve(project({'src/manifest.json': EXTENSION})).printed).toEqual(
+      []
+    )
+  })
+})
+
 describe('manifest scan with no project manifest', () => {
   const extensionManifest = (name: string) =>
     JSON.stringify({manifest_version: 3, name, version: '1.0.0'})
