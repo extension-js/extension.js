@@ -9,7 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {parse as parseModuleSyntax} from 'es-module-lexer'
-import {validate} from 'schema-utils'
+import {checkLoaderOptions} from '../../../../lib/check-loader-options'
 import {
   isChromiumBasedBrowser,
   isGeckoBasedBrowser
@@ -79,20 +79,17 @@ export interface ContentScriptLoaderContext {
   callback(err: Error | null, content?: string, sourceMap?: unknown): void
 }
 
-const schema = {
-  type: 'object',
-  properties: {
-    manifestPath: {type: 'string'},
-    mode: {type: 'string'},
-    devSession: {type: 'boolean'},
-    browser: {type: 'string'},
-    mainWorldScripts: {type: 'array', items: {type: 'string'}},
-    mainWorldCopies: {type: 'array', items: {type: 'string'}},
-    mainWorldBundle: {type: 'boolean'},
-    scriptsFolder: {anyOf: [{type: 'string'}, {const: false}]},
-    extensions: {type: 'array', items: {type: 'object'}}
-  }
-} as Parameters<typeof validate>[0]
+const OPTION_KINDS = {
+  manifestPath: 'string',
+  mode: 'string',
+  devSession: 'boolean',
+  browser: 'string',
+  mainWorldScripts: 'string[]',
+  mainWorldCopies: 'string[]',
+  mainWorldBundle: 'boolean',
+  scriptsFolder: 'path-or-false',
+  extensions: 'object[]'
+} as const
 
 function escapeCodeString(str: string): string {
   return str.replace(/[<>\u2028\u2029]/g, (ch) => {
@@ -264,9 +261,8 @@ export default function contentScriptWrapper(
   inputSourceMap?: unknown
 ): string | undefined {
   const options = this.getOptions()
-  validate(schema, options, {
-    name: 'scripts:content-script-wrapper',
-    baseDataPath: 'options'
+  checkLoaderOptions('scripts:content-script-wrapper', options, OPTION_KINDS, {
+    allowUnknown: true
   })
 
   const manifestPath = options.manifestPath

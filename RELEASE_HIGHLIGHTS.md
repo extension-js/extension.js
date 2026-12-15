@@ -47,7 +47,7 @@
 
 ## Also
 
-- Installing `extension` no longer downloads webpack and the packages it brings, about 35 of them and 23 MB on disk.
+- Installing `extension` brings about 70 fewer packages and takes 32 MB less on disk, webpack and axios among them.
 
 ## Upgrade notes
 

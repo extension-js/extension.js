@@ -168,7 +168,7 @@ describe('an offline machine falls back at once', () => {
     await fsp.rm(workDir, {recursive: true, force: true})
   })
 
-  // What axios rejects with when the request never left this machine: a
+  // What a download rejects with when the request never left this machine: a
   // system error code and no response.
   function failingWith(code: string) {
     return vi.fn(async () => {

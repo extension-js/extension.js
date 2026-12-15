@@ -1,7 +1,7 @@
 import * as http from 'node:http'
 import type {AddressInfo} from 'node:net'
-import axios from 'axios'
 import {strToU8, zipSync} from 'fflate'
+import {download} from '../lib/download'
 import type {TemplateFetch} from '../steps/import-external-template'
 
 // What one path answers. A redirect names the path the client is sent to.
@@ -85,5 +85,5 @@ export async function refusedLoopbackUrl(pathname: string): Promise<string> {
 // The real client, sent to one loopback URL whatever URL the import asked for.
 // It is how a spec serves an https URL or the pinned catalog without leaving.
 export function fetchFrom(url: string): TemplateFetch {
-  return (_asked, config) => axios.get(url, config)
+  return (_asked, config) => download(url, config)
 }

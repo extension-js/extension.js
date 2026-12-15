@@ -132,10 +132,10 @@ export function assertCompanionsPacked(tarballName, tarballFiles) {
 
 // What an install weighs without rspack's own binary, whose size moves with
 // the platform and with each rspack release.
-export const INSTALL_LIMIT_MB = 70
+export const INSTALL_LIMIT_MB = 64
 
 // Packages that reach an install only through a peer nobody asked for.
-export const UNWANTED_PACKAGES = ['webpack', 'terser']
+export const UNWANTED_PACKAGES = ['webpack', 'terser', 'axios']
 
 export function measureInstall(nodeModulesDir) {
   let bytes = 0

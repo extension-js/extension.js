@@ -117,7 +117,6 @@
     "react-refresh": "0.18.0",
     "rspack-vue-loader": "17.7.2",
     "sass-loader": "17.0.0",
-    "schema-utils": "^4.3.3",
     "svelte-loader": "3.2.4",
     "tiny-glob": "^0.2.9",
     "vue": "3.5.43",
