@@ -10,9 +10,13 @@ import {existsSync, realpathSync, statSync} from 'node:fs'
 import * as fs from 'node:fs/promises'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import axios, {type AxiosRequestConfig, type AxiosResponse} from 'axios'
 import {unzipSync} from 'fflate'
 import {cloneInChild} from '../lib/clone-in-child'
+import {
+  type DownloadConfig,
+  type DownloadReply,
+  download
+} from '../lib/download'
 import {formatDuration} from '../lib/format-duration'
 import * as messages from '../lib/messages'
 import {CODES, isDebug} from '../lib/messaging'
@@ -338,10 +342,8 @@ const waitFor = (ms: number) => new Promise((r) => setTimeout(r, ms))
 // How a download reaches the network. A caller that must not passes its own.
 export type TemplateFetch = (
   url: string,
-  config: AxiosRequestConfig
-) => Promise<Pick<AxiosResponse, 'data' | 'headers'>>
-
-const fetchWithAxios: TemplateFetch = (url, config) => axios.get(url, config)
+  config: DownloadConfig
+) => Promise<Pick<DownloadReply, 'data' | 'headers'>>
 
 // How a GitHub URL is cloned into a folder, go-git-it unless a caller says.
 // The signal aborts when the fetch budget runs out.
@@ -379,7 +381,7 @@ function budgetSpentBy(error: unknown, budget: FetchBudget): boolean {
 
   return (
     Date.now() >= budget.deadline ||
-    code === 'ERR_CANCELED' ||
+    code === 'ABORT_ERR' ||
     code === 'ECONNABORTED'
   )
 }
@@ -416,7 +418,7 @@ async function downloadArchive(
   url: string,
   budget: FetchBudget,
   {attempts = 2, backoffMs = 400, sleep = waitFor}: DownloadRetryOptions = {},
-  fetchTemplate: TemplateFetch = fetchWithAxios
+  fetchTemplate: TemplateFetch = download
 ): Promise<{body: Buffer; contentType: string}> {
   let lastError: unknown
 
@@ -424,14 +426,13 @@ async function downloadArchive(
     const remaining = budget.deadline - Date.now()
     if (remaining <= 0) throw fetchBudgetSpent(budget)
 
-    // axios times out an idle socket and not a reply that trickles in, so
+    // The timeout ends an idle socket and not a reply that trickles in, so
     // the budget aborts the request itself and its socket goes with it.
     const abort = new AbortController()
 
     try {
       const {data, headers} = await withTimeout(
         fetchTemplate(url, {
-          responseType: 'arraybuffer',
           maxRedirects: 5,
           timeout: remaining,
           signal: abort.signal,
@@ -936,7 +937,7 @@ export interface ImportExternalTemplateOptions {
   // where the defaults apply.
   downloadRetry?: DownloadRetryOptions
   // The transport under both downloads and the clone under a GitHub URL.
-  // Omitted in production, where axios and go-git-it do the work.
+  // Omitted in production, where our own download and go-git-it do the work.
   fetch?: TemplateFetch
   clone?: TemplateClone
   // Where a pinned catalog archive is kept. Left out, the per-user cache is
@@ -1279,7 +1280,7 @@ export async function importExternalTemplate(
     const tempPath = path.join(tempRoot, `${projectName}-temp`)
     await fs.mkdir(tempPath, {recursive: true})
     const timeoutMs = networkTimeoutMs()
-    const fetchTemplate = options?.fetch ?? fetchWithAxios
+    const fetchTemplate = options?.fetch ?? download
     const cloneTemplate = options?.clone ?? cloneWithGoGitIt
 
     const runGoGitIt = async (templatePath: string, destination: string) => {

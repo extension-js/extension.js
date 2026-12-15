@@ -10,8 +10,7 @@ import {
   init as esModuleLexerInit,
   parse as esModuleLexerParse
 } from 'es-module-lexer'
-import {validate} from 'schema-utils'
-import type {Schema} from 'schema-utils/declarations/validate'
+import {checkLoaderOptions} from '../../lib/check-loader-options'
 import {
   adjustLoaderSourceMap,
   inputOrIdentityMap,
@@ -20,16 +19,6 @@ import {
 import {debugLine} from '../../lib/messaging'
 import {EXTENSIONJS_CONTENT_SCRIPT_LAYER} from '../../plugin-web-extension/feature-scripts/contracts'
 import type {LoaderInterface} from '../../types'
-
-const schema: Schema = {
-  type: 'object',
-  properties: {
-    manifestPath: {
-      type: 'string'
-    }
-  },
-  additionalProperties: false
-}
 
 export default function ensureHMRForScripts(
   this: LoaderInterface,
@@ -64,9 +53,8 @@ export default function ensureHMRForScripts(
     (this as unknown as {_module?: {layer?: unknown}})?._module?.layer || ''
   )
 
-  validate(schema, options, {
-    name: 'reload:ensure-hmr-for-scripts',
-    baseDataPath: 'options'
+  checkLoaderOptions('reload:ensure-hmr-for-scripts', options, {
+    manifestPath: 'string'
   })
 
   if (moduleLayer === EXTENSIONJS_CONTENT_SCRIPT_LAYER) {

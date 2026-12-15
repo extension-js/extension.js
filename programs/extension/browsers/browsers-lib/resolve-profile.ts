@@ -8,14 +8,9 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import {
-  adjectives,
-  animals,
-  colors as ucColors,
-  uniqueNamesGenerator
-} from 'unique-names-generator'
 import {humanLine, humanWarn} from '../../helpers/messaging'
 import * as messages from './messages'
+import {nameNewProfile} from './profile-names'
 import {isInsidePath, realPath} from './real-path'
 import {markManagedEphemeralProfile} from './shared-utils'
 
@@ -337,11 +332,9 @@ export function resolveProfileConfig(
       profilePath = earlier
     }
   } else {
-    const human = uniqueNamesGenerator({
-      dictionaries: [adjectives, ucColors, animals],
-      separator: '-',
-      length: 3
-    })
+    const human = nameNewProfile((name) =>
+      fs.existsSync(path.join(managedBaseDir, name))
+    )
     profilePath = path.join(managedBaseDir, human)
   }
 
