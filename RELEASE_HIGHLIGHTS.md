@@ -50,6 +50,7 @@
 
 ## Also
 
+- A Vue component in an extension page keeps its state when you edit its template or styles in Chromium browsers.
 - Vue projects build under Yarn Plug'n'Play.
 - `vue-loader`, `svelte-loader` and `less-loader` are no longer needed in your project. A copy your project lists is still used.
 - A Vue project that lists `vue-loader` builds under Yarn without `webpack` installed.
