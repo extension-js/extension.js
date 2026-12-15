@@ -15,9 +15,9 @@ import {
   isSfcInlineStyleBlockQuery,
   isSfcModuleStyleBlockQuery,
   isSfcStyleBlock,
-  moduleStyleBlockRequest,
-  readStyleBlockProxyRequest,
-  sfcStyleBlockId
+  isSfcStyleBlockQuery,
+  sfcStyleBlockId,
+  styleBlockRequest
 } from '../lib/sfc-style-block'
 import {
   type DeadCssUrlLoaderContext,
@@ -59,32 +59,8 @@ export default function sfcStyleBlockLoader(
     return source
   }
 
-  const inline = isSfcInlineStyleBlockQuery(this.resourceQuery)
-  const proxied = readStyleBlockProxyRequest(source)
-
-  // An inline block is typed as text, so the proxy cannot import anything.
-  // The request it names is built here and its text takes the proxy's place.
-  if (proxied && inline) {
-    const done = this.async()
-
-    this.importModule(proxied, {}, (error, exports) => {
-      if (error) return done(error)
-
-      const text =
-        typeof exports === 'string'
-          ? exports
-          : (exports as {default?: unknown} | undefined)?.default
-
-      done(null, typeof text === 'string' ? text : '')
-    })
-
-    return
-  }
-
-  if (proxied) return `import ${JSON.stringify(proxied)};\n`
-
   // The component reads an inline block as text and places it itself.
-  if (inline) return source
+  if (isSfcInlineStyleBlockQuery(this.resourceQuery)) return source
 
   // The sheets the block imports came in ahead of PostCSS, in the run the
   // rule of a content script sheet gives every sheet.
@@ -113,14 +89,14 @@ export default function sfcStyleBlockLoader(
   )
 }
 
-// Pitching from a post rule runs ahead of vue-loader's own pitcher, the one
-// that refuses the block, and what it returns stands in for the whole chain.
+// Pitching from a post rule runs ahead of vue-loader's own pitcher, and what
+// it returns stands in for the whole chain.
 export function pitch(this: SfcStyleBlockLoaderContext): string | undefined {
   const query = String(this.resourceQuery || '')
-  if (!isSfcModuleStyleBlockQuery(query)) return undefined
+  if (!isSfcStyleBlockQuery(query)) return undefined
 
   const loaders = this.loaders || []
-  const absolute = moduleStyleBlockRequest({
+  const absolute = styleBlockRequest({
     resourcePath: this.resourcePath,
     resourceQuery: query,
     loaders,
@@ -130,11 +106,35 @@ export function pitch(this: SfcStyleBlockLoaderContext): string | undefined {
 
   // Relative to the importer, so the same sources build the same bytes
   // wherever the project folder lives.
-  const request = JSON.stringify(
+  const request =
     this.context && this.utils?.contextify
       ? this.utils.contextify(this.context, absolute)
       : absolute
-  )
 
-  return `export {default} from ${request};\nexport * from ${request};\n`
+  if (isSfcModuleStyleBlockQuery(query)) {
+    const name = JSON.stringify(request)
+
+    return `export {default} from ${name};\nexport * from ${name};\n`
+  }
+
+  if (!isSfcInlineStyleBlockQuery(query)) {
+    return `import ${JSON.stringify(request)};\n`
+  }
+
+  // An inline block is typed as text and cannot import anything, so its
+  // compiled text is built here.
+  const done = this.async()
+
+  this.importModule(request, {}, (error, exports) => {
+    if (error) return done(error)
+
+    const text =
+      typeof exports === 'string'
+        ? exports
+        : (exports as {default?: unknown} | undefined)?.default
+
+    done(null, typeof text === 'string' ? text : '')
+  })
+
+  return undefined
 }

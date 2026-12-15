@@ -201,8 +201,10 @@ describe('detectOptionalDependencies', () => {
       files: [],
       plan: {
         integrations: ['Vue'],
-        dependencies: ['vue-loader', '@vue/compiler-sfc'],
-        dependenciesByIntegration: {Vue: ['vue-loader', '@vue/compiler-sfc']}
+        dependencies: ['rspack-vue-loader', '@vue/compiler-sfc'],
+        dependenciesByIntegration: {
+          Vue: ['rspack-vue-loader', '@vue/compiler-sfc']
+        }
       }
     },
     {
@@ -318,12 +320,12 @@ describe('resolveMissingOptionalDeps', () => {
       dependencies: [
         'react-refresh',
         '@rspack/plugin-react-refresh',
-        'vue-loader',
+        'rspack-vue-loader',
         '@vue/compiler-sfc'
       ],
       dependenciesByIntegration: {
         React: ['react-refresh', '@rspack/plugin-react-refresh'],
-        Vue: ['vue-loader', '@vue/compiler-sfc']
+        Vue: ['rspack-vue-loader', '@vue/compiler-sfc']
       }
     })
   })
@@ -333,7 +335,7 @@ describe('resolveMissingOptionalDeps', () => {
     const present = new Set([
       'react-refresh',
       '@rspack/plugin-react-refresh',
-      'vue-loader'
+      'rspack-vue-loader'
     ])
 
     expect(
@@ -383,7 +385,7 @@ describe('resolveMissingOptionalDeps', () => {
     )
 
     expect(asked).toEqual([
-      {dependency: 'vue-loader', paths: [developRoot, projectRoot, cwd]},
+      {dependency: 'rspack-vue-loader', paths: [developRoot, projectRoot, cwd]},
       {dependency: '@vue/compiler-sfc', paths: [developRoot, projectRoot, cwd]}
     ])
   })
@@ -468,8 +470,14 @@ describe('pnpm optional install output', () => {
 
   it('drops --silent when the run is shown live', () => {
     expect(
-      buildOptionalInstallArgs('pnpm', ['vue-loader'], installDir, true)
-    ).toEqual(['add', 'vue-loader', '--dir', installDir, '--save-optional'])
+      buildOptionalInstallArgs('pnpm', ['rspack-vue-loader'], installDir, true)
+    ).toEqual([
+      'add',
+      'rspack-vue-loader',
+      '--dir',
+      installDir,
+      '--save-optional'
+    ])
   })
 
   it('lets pnpm speak in development and keeps it silent otherwise', async () => {
@@ -493,7 +501,7 @@ describe('pnpm optional install output', () => {
 
     const shared = [
       'add',
-      'vue-loader',
+      'rspack-vue-loader',
       '@vue/compiler-sfc',
       '--dir',
       developRoot,
@@ -575,7 +583,7 @@ describe('installInternalDependencies', () => {
     expect(asked).toEqual(['npm'])
     expect(frame.split('\n').slice(0, 4)).toEqual([
       `⏵⏵⏵ Error: Couldn't install the dependencies for ${path.basename(projectRoot)}.`,
-      'COMMAND npm install vue-loader @vue/compiler-sfc --save-optional --legacy-peer-deps',
+      'COMMAND npm install rspack-vue-loader @vue/compiler-sfc --save-optional --legacy-peer-deps',
       'REASON npm is not installed, or not on PATH',
       'Install npm or add it to PATH.'
     ])
@@ -752,7 +760,7 @@ describe('installInternalDependencies', () => {
         command: 'npm',
         args: [
           'install',
-          'vue-loader',
+          'rspack-vue-loader',
           '@vue/compiler-sfc',
           '--save-optional',
           '--legacy-peer-deps'
@@ -841,7 +849,7 @@ describe('installInternalDependencies', () => {
 
     expect(plain(error.message)).toContain(
       "Couldn't install the dependencies.\n" +
-        'COMMAND npm install react-refresh @rspack/plugin-react-refresh vue-loader @vue/compiler-sfc --save-optional --legacy-peer-deps\n' +
+        'COMMAND npm install react-refresh @rspack/plugin-react-refresh rspack-vue-loader @vue/compiler-sfc --save-optional --legacy-peer-deps\n' +
         'EXIT 1\n' +
         'REASON npm error code E404\nnpm error 404 Not Found\n' +
         'The new project files were removed. Fix the error above, then run ' +
@@ -888,7 +896,7 @@ describe('installInternalDependencies', () => {
     expect(installCalls.map((call) => call.opts.stdio)).toEqual(['tee'])
     expect(plain(error.message)).toContain(
       "Couldn't install the dependencies.\n" +
-        'COMMAND npm install vue-loader @vue/compiler-sfc --save-optional --legacy-peer-deps\n' +
+        'COMMAND npm install rspack-vue-loader @vue/compiler-sfc --save-optional --legacy-peer-deps\n' +
         'EXIT 1\n' +
         'REASON npm error code E404\nnpm error 404 Not Found\n' +
         'The new project files were removed.'

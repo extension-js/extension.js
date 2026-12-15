@@ -4,7 +4,6 @@ import {
   isSfcInlineStyleBlockQuery,
   isSfcModuleStyleBlockQuery,
   isSfcStyleBlockQuery,
-  readStyleBlockProxyRequest,
   SVELTE_STYLE_BLOCK_TEST,
   sfcStyleBlockId
 } from '../../lib/sfc-style-block'
@@ -13,10 +12,7 @@ import sfcStyleBlockLoader, {pitch} from '../sfc-style-block-loader'
 
 const STYLE_QUERY = '?vue&type=style&index=0&id=731d5dd6&scoped=true&lang=css'
 const OWN_PATH = '/develop/dist/sfc-style-block-loader.mjs'
-
-// What vue-loader's pitcher answers for a block when native CSS is on.
-const PROXY =
-  '@import "./Widget.vue.css?vue&type=style&index=0&id=731d5dd6&scoped=true&lang=css!=!-!../node_modules/vue-loader/dist/stylePostLoader.js!../node_modules/vue-loader/dist/index.js??ruleSet[0]!./Widget.vue?vue&type=style&index=0&id=731d5dd6&scoped=true&lang=css";'
+const VUE_LOADER = '/deps/node_modules/rspack-vue-loader/dist'
 
 // Both loaders read the same slice of a loader context.
 type LoaderContext = ThisParameterType<typeof sfcStyleBlockLoader> &
@@ -40,13 +36,6 @@ function context(overrides: Record<string, unknown> = {}) {
 }
 
 describe('sfc style block loader', () => {
-  it('turns the one-line @import proxy into a JavaScript import', () => {
-    const output = sfcStyleBlockLoader.call(context(), PROXY)
-
-    expect(output).toBe(`import ${JSON.stringify(PROXY.slice(9, -2))};\n`)
-    expect(output).not.toContain('@import')
-  })
-
   it('turns the finished sheet into a module that adds a <style> element', () => {
     const output = sfcStyleBlockLoader.call(
       context(),
@@ -109,14 +98,6 @@ describe('style block helpers', () => {
     expect(isSfcStyleBlockQuery('?vue&type=template&id=1')).toBe(false)
     expect(isSfcStyleBlockQuery('?revue&type=style')).toBe(false)
     expect(isSfcStyleBlockQuery(undefined)).toBe(false)
-  })
-
-  it('reads a proxy only from a lone @import of a loader request', () => {
-    expect(readStyleBlockProxyRequest(PROXY)).toBe(PROXY.slice(9, -2))
-    expect(readStyleBlockProxyRequest('@import "./theme.css";')).toBeUndefined()
-    expect(
-      readStyleBlockProxyRequest(`${PROXY}\n.a { color: red; }`)
-    ).toBeUndefined()
   })
 })
 
@@ -187,7 +168,6 @@ describe('a Svelte style block', () => {
 describe('an inline style block of a custom element component', () => {
   const INLINE_QUERY =
     '?vue&type=style&index=0&id=324a41f4&inline&scoped=true&lang=css'
-  const INLINE_PROXY = `@import "./Ce.ce.vue.css${INLINE_QUERY}!=!-!../node_modules/vue-loader/dist/stylePostLoader.js!./Ce.ce.vue${INLINE_QUERY}";`
 
   function inline(exports: unknown) {
     const imported: string[] = []
@@ -195,6 +175,11 @@ describe('an inline style block of a custom element component', () => {
     const loader = context({
       resourcePath: '/project/src/Ce.ce.vue',
       resourceQuery: INLINE_QUERY,
+      loaders: [
+        {path: OWN_PATH, request: OWN_PATH},
+        {path: `${VUE_LOADER}/pitcher.js`, request: 'pitcher'},
+        {path: `${VUE_LOADER}/index.js`, request: `${VUE_LOADER}/index.js`}
+      ],
       async: () => (error: Error | null, content?: string) => {
         result = {error, content}
       },
@@ -221,19 +206,27 @@ describe('an inline style block of a custom element component', () => {
     expect(isSfcInlineStyleBlockQuery('?inline')).toBe(false)
   })
 
-  it("answers the proxy with the compiled block's text", () => {
+  it("answers the component with the compiled block's text", () => {
     const css = '.probe[data-v-324a41f4] { color: rgb(4, 5, 6); }'
     const {loader, imported, result} = inline(css)
 
-    expect(sfcStyleBlockLoader.call(loader, INLINE_PROXY)).toBeUndefined()
-    expect(imported).toEqual([INLINE_PROXY.slice(8, -1).replace(/^"|"$/g, '')])
+    expect(pitch.call(loader)).toBeUndefined()
+    expect(imported).toEqual([
+      [
+        `/project/src/Ce.ce.vue.css${INLINE_QUERY}!=!-`,
+        `${VUE_LOADER}/stylePostLoader.js`,
+        `${VUE_LOADER}/index.js`,
+        `/project/src/Ce.ce.vue${INLINE_QUERY}`
+      ].join('!')
+    ])
+
     expect(result()).toEqual({error: null, content: css})
   })
 
   it('reads the text from a default export too', () => {
     const {loader, result} = inline({default: '.a { color: red; }'})
 
-    sfcStyleBlockLoader.call(loader, INLINE_PROXY)
+    pitch.call(loader)
 
     expect(result()?.content).toBe('.a { color: red; }')
   })
@@ -310,9 +303,23 @@ describe('a <style module> block', () => {
     expect(output).not.toContain('/project/src/')
   })
 
+  it('imports a plain block for its effect, scoped by the loader that split it out', () => {
+    expect(pitch.call(moduleContext({resourceQuery: STYLE_QUERY}))).toBe(
+      `import ${JSON.stringify(
+        [
+          `/project/src/Page.vue.css${STYLE_QUERY}!=!-`,
+          '/deps/node_modules/vue-loader/dist/stylePostLoader.js',
+          '/deps/sass-loader.js??sass',
+          '/deps/node_modules/vue-loader/dist/index.js??ruleSet[0]',
+          `/project/src/Page.vue${STYLE_QUERY}`
+        ].join('!')
+      )};\n`
+    )
+  })
+
   it('stays out of the way of every other block and of a chain with no pitcher', () => {
     expect(
-      pitch.call(moduleContext({resourceQuery: STYLE_QUERY}))
+      pitch.call(moduleContext({resourceQuery: '?vue&type=template&id=1'}))
     ).toBeUndefined()
 
     expect(

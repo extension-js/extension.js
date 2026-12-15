@@ -20,8 +20,11 @@ import {usesVue} from '../../lib/framework-detect'
 import {CODES, debugLine, isDebug, prefix} from '../../lib/messaging'
 import {
   ensureOptionalContractModuleLoaded,
-  ensureOptionalContractPackageResolved
+  ensureOptionalContractPackageResolved,
+  ensureOptionalModuleLoaded,
+  ensureOptionalPackageResolved
 } from '../../lib/optional-deps-resolver'
+import {hasProjectDependency} from '../../lib/project-manifest'
 import {hasProjectPlugin} from '../../lib/project-plugins'
 import type {JsFramework} from '../../types'
 import {
@@ -302,23 +305,24 @@ export async function maybeUseVue(
     return vueTwoWithoutLoader(requireFromProject, installedVersion)
   }
 
-  const vueLoaderPath = await ensureOptionalContractPackageResolved({
+  // A project that lists vue-loader itself compiles with its own copy.
+  const ownLoader = hasProjectDependency(projectPath, 'vue-loader')
+  const own = {integration: 'Vue', projectPath, dependencyId: 'vue-loader'}
+  const shipped = {
     contractId: 'vue',
     projectPath,
-    dependencyId: 'vue-loader'
-  })
+    dependencyId: 'rspack-vue-loader'
+  }
+  const vueLoaderPath = ownLoader
+    ? await ensureOptionalPackageResolved(own)
+    : await ensureOptionalContractPackageResolved(shipped)
 
-  const VueLoaderPlugin =
-    await ensureOptionalContractModuleLoaded<VueLoaderPluginCtor>({
-      contractId: 'vue',
-      projectPath,
-      dependencyId: 'vue-loader',
-      moduleAdapter: (mod) => {
-        return ((mod as VueLoaderModule)?.VueLoaderPlugin ||
-          (mod as VueLoaderModule)?.default
-            ?.VueLoaderPlugin) as VueLoaderPluginCtor
-      }
-    })
+  const moduleAdapter = (mod: unknown) =>
+    ((mod as VueLoaderModule)?.VueLoaderPlugin ||
+      (mod as VueLoaderModule)?.default?.VueLoaderPlugin) as VueLoaderPluginCtor
+  const VueLoaderPlugin = ownLoader
+    ? await ensureOptionalModuleLoaded({...own, moduleAdapter})
+    : await ensureOptionalContractModuleLoaded({...shipped, moduleAdapter})
 
   const customOptions = await loadLoaderOptions(
     projectPath,

@@ -37,9 +37,9 @@ interface StyleBlockLoader {
   request?: string
 }
 
-// vue-loader refuses a module block wherever native CSS is on. This names
-// the request it would have made, as a CSS module the native rules compile.
-export function moduleStyleBlockRequest(input: {
+// vue-loader answers a block for the bundler's own CSS types alone. This
+// names the request it would have made, compiled by the block's own loaders.
+export function styleBlockRequest(input: {
   resourcePath: string
   resourceQuery: string
   loaders: StyleBlockLoader[]
@@ -47,13 +47,19 @@ export function moduleStyleBlockRequest(input: {
 }): string | undefined {
   const {resourcePath, resourceQuery, loaders, ownPath} = input
   const pitcher = loaders.find((loader) =>
-    /[\\/]vue-loader[\\/]dist[\\/]pitcher\.js$/.test(String(loader.path))
+    /[\\/](?:rspack-)?vue-loader[\\/]dist[\\/]pitcher\.js$/.test(
+      String(loader.path)
+    )
   )
   if (!pitcher?.path) return undefined
 
   const params = new URLSearchParams(resourceQuery.slice(1))
   const lang = params.get('lang') || 'css'
   const index = params.get('index') || '0'
+  // A module block carries the name the native rules read as a CSS module.
+  const name = isSfcModuleStyleBlockQuery(resourceQuery)
+    ? `${resourcePath}.${index}.module.${lang}`
+    : `${resourcePath}.${lang}${resourceQuery}`
   const seen = new Set<string>()
   const chain = loaders
     .filter(({path}) => path !== ownPath && path !== pitcher.path)
@@ -68,7 +74,7 @@ export function moduleStyleBlockRequest(input: {
   const scoping = pitcher.path.slice(0, -'pitcher.js'.length)
 
   return [
-    `${resourcePath}.${index}.module.${lang}!=!-`,
+    `${name}!=!-`,
     `${scoping}stylePostLoader.js`,
     ...chain,
     `${resourcePath}${resourceQuery}`
@@ -91,23 +97,6 @@ export function isSfcStyleBlock(module: {
     isSfcStyleBlockQuery(module.resourceQuery) ||
     isSvelteStyleBlockPath(module.resourcePath)
   )
-}
-
-// vue-loader answers the first request for a block with one @import line
-// naming the request that compiles it. A block's own @import never has `!=!`.
-export function readStyleBlockProxyRequest(source: string): string | undefined {
-  const match = /^\s*@import\s+("(?:[^"\\]|\\.)*");?\s*$/.exec(source)
-  if (!match) return undefined
-
-  try {
-    const request = JSON.parse(match[1]) as unknown
-
-    return typeof request === 'string' && request.includes('!=!')
-      ? request
-      : undefined
-  } catch {
-    return undefined
-  }
 }
 
 // One id per block, the same in every build of the same sources. A dev

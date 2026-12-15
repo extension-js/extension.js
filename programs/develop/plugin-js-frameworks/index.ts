@@ -156,6 +156,7 @@ export class JsFrameworksPlugin {
   ): LooseRuleSetRule {
     const merged = {...userRule}
 
+    // The loader is the one VueLoaderPlugin came with: it finds no other.
     // Normalize rule to either `loader` + `options` or `use`-based.
     // Prefer keeping the user's structure (and loader order) intact.
     if (merged.use) {
@@ -164,7 +165,7 @@ export class JsFrameworksPlugin {
         merged.use = [
           {
             ...first,
-            loader: first?.loader || defaultRule?.loader,
+            loader: defaultRule?.loader,
             options: {
               ...(defaultRule?.options || {}),
               ...(first?.options || {})
@@ -176,7 +177,7 @@ export class JsFrameworksPlugin {
         const useObj = merged.use as LooseRuleUse
         merged.use = {
           ...useObj,
-          loader: useObj?.loader || defaultRule?.loader,
+          loader: defaultRule?.loader,
           options: {
             ...(defaultRule?.options || {}),
             ...(useObj?.options || {})
@@ -187,7 +188,7 @@ export class JsFrameworksPlugin {
       return merged
     }
 
-    merged.loader = merged.loader || defaultRule?.loader
+    merged.loader = defaultRule?.loader
     merged.options = {
       ...(defaultRule?.options || {}),
       ...(merged.options || {})

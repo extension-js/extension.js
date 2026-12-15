@@ -130,6 +130,57 @@ export function assertCompanionsPacked(tarballName, tarballFiles) {
   }
 }
 
+// What an install weighs without rspack's own binary, whose size moves with
+// the platform and with each rspack release.
+export const INSTALL_LIMIT_MB = 70
+
+// Packages that reach an install only through a peer nobody asked for.
+export const UNWANTED_PACKAGES = ['webpack', 'terser']
+
+export function measureInstall(nodeModulesDir) {
+  let bytes = 0
+
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, {withFileTypes: true})) {
+      const full = join(dir, entry.name)
+
+      if (entry.isDirectory()) {
+        if (/[\\/]@rspack[\\/]binding-[^\\/]+$/.test(full)) continue
+
+        walk(full)
+      } else if (entry.isFile()) {
+        bytes += statSync(full).size
+      }
+    }
+  }
+
+  walk(nodeModulesDir)
+
+  return bytes / 1e6
+}
+
+export function assertLeanInstall(nodeModulesDir, limit = INSTALL_LIMIT_MB) {
+  const unwanted = UNWANTED_PACKAGES.filter((name) =>
+    existsSync(join(nodeModulesDir, name))
+  )
+
+  if (unwanted.length > 0) {
+    throw new Error(
+      `The install pulled in ${unwanted.join(', ')}, which Extension.js does not use. Run npm explain ${unwanted[0]} in an install of the packed tarballs to see which dependency asks for it.`
+    )
+  }
+
+  const size = measureInstall(nodeModulesDir)
+
+  if (size > limit) {
+    throw new Error(
+      `The install weighs ${size.toFixed(1)} MB without the rspack binary, over the ${limit} MB limit in scripts/smoke-npx.mjs.`
+    )
+  }
+
+  return size
+}
+
 function main() {
   const {fast} = parseSmokeOptions(process.argv.slice(2))
   const root = resolve(process.cwd())
@@ -215,6 +266,11 @@ function main() {
 
     try {
       installTarballs(tmp)
+
+      const size = assertLeanInstall(join(tmp, 'node_modules'))
+      console.log(
+        `Install size ok: ${size.toFixed(1)} MB without the rspack binary`
+      )
 
       const out = run('npx', ['extension', '--help'], {cwd: tmp}).stdout
       const text = out.toString()

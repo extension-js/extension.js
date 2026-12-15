@@ -82,8 +82,7 @@ function productionSources(dir: string): string[] {
 const KEPT_UNNAMED: Record<string, string> = {
   // A project's PostCSS config may name it as syntax or parser, and it then
   // resolves from the CLI folder.
-  'postcss-scss': 'named by a user PostCSS config',
-  'webpack-target-webextension': 'kept by maintainer decision'
+  'postcss-scss': 'named by a user PostCSS config'
 }
 
 // A listed dependency that no production file names is installed for nothing.
