@@ -43,6 +43,14 @@ export function missingSassDependency(install: string) {
   ].join('\n')
 }
 
+export function lessNotInstalled(install: string) {
+  return [
+    "Couldn't compile the Less styles.",
+    `The ${colors.blue('less')} package is listed in your project and isn't installed.`,
+    `Install it: ${colors.blue(install)}`
+  ].join('\n')
+}
+
 export function postCssPluginNotResolved(
   pluginName: string,
   projectPath: string,

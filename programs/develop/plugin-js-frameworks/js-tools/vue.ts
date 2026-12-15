@@ -330,6 +330,22 @@ export function shareProjectVueCompiler(
   )
 }
 
+// vue-loader reads webpack's own files, and webpack is a peer that Yarn leaves
+// out. The shipped loader takes the same options and needs no webpack.
+function canRunOwnVueLoader(projectPath: string): boolean {
+  if (!hasProjectDependency(projectPath, 'vue-loader')) return false
+
+  try {
+    const fromProject = createRequire(path.join(projectPath, 'package.json'))
+    const fromLoader = createRequire(fromProject.resolve('vue-loader'))
+    fromLoader.resolve('webpack/package.json')
+
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function maybeUseVue(
   projectPath: string,
   mode: 'development' | 'production' | string = 'development',
@@ -348,7 +364,7 @@ export async function maybeUseVue(
   }
 
   // A project that lists vue-loader itself compiles with its own copy.
-  const ownLoader = hasProjectDependency(projectPath, 'vue-loader')
+  const ownLoader = canRunOwnVueLoader(projectPath)
   const own = {integration: 'Vue', projectPath, dependencyId: 'vue-loader'}
   const shipped = {
     contractId: 'vue',

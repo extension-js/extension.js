@@ -132,6 +132,7 @@ describe('maybeUseVue', () => {
       {version: '17.4.2', main: 'index.js'},
       {'index.js': 'exports.VueLoaderPlugin = class OwnPlugin {}\n'}
     )
+    fakePackage(root, 'webpack', {version: '5.0.0'})
     const result = await maybeUseVue(root, 'development')
 
     expect(fs.realpathSync(String(result?.loaders?.[0].loader))).toBe(
@@ -139,6 +140,29 @@ describe('maybeUseVue', () => {
     )
 
     expect(result?.plugins?.[0].constructor.name).toBe('OwnPlugin')
+  })
+
+  it('compiles with the shipped loader when the listed vue-loader finds no webpack', async () => {
+    const root = vueThreeProject({
+      'package.json': {
+        dependencies: {vue: '^3.5.0'},
+        devDependencies: {'vue-loader': '^17.4.2'}
+      }
+    })
+    fakePackage(
+      root,
+      'vue-loader',
+      {version: '17.4.2', main: 'index.js'},
+      {'index.js': "require('webpack/lib/NormalModule')\n"}
+    )
+
+    // Present and closed, so a copy on NODE_PATH cannot answer.
+    fakePackage(root, 'webpack', {version: '5.0.0', exports: {}})
+    const result = await maybeUseVue(root, 'development')
+
+    expect(result?.loaders?.[0].loader).toBe(
+      fromDevelop.resolve('rspack-vue-loader')
+    )
   })
 
   it('leaves a flag the project defines to the project, through the define option', async () => {

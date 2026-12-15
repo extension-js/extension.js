@@ -10,12 +10,18 @@ function compilerFile(version: string, body = '') {
     'compiler.cjs': `
       exports.VERSION = ${JSON.stringify(version)}
       exports.walk = () => {}
-      exports.preprocess = async (source) => ({toString: () => source, dependencies: ['/p/dep.css']})
+      exports.preprocess = async (source, preprocessors, options) => {
+        const list = Array.isArray(preprocessors) ? preprocessors : [preprocessors]
+        for (const {markup} of list) {
+          if (markup) source = markup({content: source, filename: options.filename}).code
+        }
+        return {toString: () => source, dependencies: ['/p/dep.css']}
+      }
       exports.compileModule = (source, options) => ({js: {code: 'module ' + JSON.stringify(options)}, warnings: []})
       exports.compile = (source, options) => {
         ${body}
         return {
-          js: {code: 'const App = ' + JSON.stringify(options) + ';\\nexport default App;'},
+          js: {code: '/* ' + source + ' */ const App = ' + JSON.stringify(options) + ';\\nexport default App;'},
           css: {code: '.a{color:red}'},
           warnings: ['unused selector'],
           vars: [],
@@ -31,7 +37,8 @@ function compilerFile(version: string, body = '') {
 function run(
   options: Record<string, unknown>,
   source = '<p/>',
-  resourcePath = RESOURCE
+  resourcePath = RESOURCE,
+  context: {target?: string; mode?: string} = {}
 ) {
   const addDependency = vi.fn()
   const emitWarning = vi.fn()
@@ -47,6 +54,8 @@ function run(
         resourcePath,
         context: path.dirname(resourcePath),
         target: 'web',
+        mode: 'development',
+        ...context,
         getOptions: () => options as never,
         async: () => (error, code) =>
           resolve({error, code: code as string, addDependency, emitWarning}),
@@ -108,5 +117,43 @@ describe('the Svelte component loader', () => {
     })
 
     expect(error?.message).toBe('CompileError: bad tag')
+  })
+
+  const rename = {
+    markup: ({content, filename}: {content: string; filename: string}) => ({
+      code: content.replace('NAME', path.basename(filename))
+    })
+  }
+
+  it.each([
+    ['one preprocessor', rename],
+    ['a list of them', [{}, rename]]
+  ])('runs %s over the component', async (_label, preprocess) => {
+    const {code} = await run(
+      {compilerPath: compilerFile('5.59.1'), preprocess},
+      '<p>NAME</p>'
+    )
+
+    expect(code).toContain('<p>App.svelte</p>')
+  })
+
+  it.each([
+    ['a production build', {mode: 'production'}, {}],
+    ['a server target', {target: 'node'}, {}],
+    ['a server-rendered component', {}, {generate: 'ssr'}]
+  ])('leaves hot reload out of %s that asks for it', async (_label, context, compilerOptions) => {
+    const {code} = await run(
+      {
+        compilerPath: compilerFile('4.2.20'),
+        hotReload: true,
+        compilerOptions
+      },
+      '<p/>',
+      RESOURCE,
+      context
+    )
+
+    expect(code).toContain('const App')
+    expect(code).not.toContain('svelte-hot-api')
   })
 })

@@ -50,7 +50,13 @@
 
 ## Also
 
+- A Vue component in an extension page keeps its state when you edit its template or styles in Chromium browsers.
 - Vue projects build under Yarn Plug'n'Play.
+- `vue-loader`, `svelte-loader` and `less-loader` are no longer needed in your project. A copy your project lists is still used.
+- A Vue project that lists `vue-loader` builds under Yarn without `webpack` installed.
+- `extension start` and `extension preview` with `--allow-control` load a static theme in Firefox, which refused it before.
+- A project with more than one manifest says which one the build reads and which it ignores.
+- The warning about remote WebAssembly skips a library's fallback address when your own code sets `locateFile`.
 
 ## Upgrade notes
 

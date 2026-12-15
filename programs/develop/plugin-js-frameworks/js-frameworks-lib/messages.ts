@@ -31,7 +31,7 @@ export function vueTwoSingleFileComponent(
     `Vue ${version} is installed, and Extension.js compiles .vue files for Vue 3 only.\n` +
     `${list}\n` +
     `Vue 2 reached end of life in December 2023 and vue-loader 15 cannot read the loader rules this build uses.\n` +
-    `Upgrade to ${colors.yellow('vue@3')} with ${colors.yellow('vue-loader@17')}, or write these components as render functions.`
+    `Upgrade to ${colors.yellow('vue@3')}, or write these components as render functions.`
   )
 }
 
