@@ -45,10 +45,15 @@
 
 ## Highlights
 
+- **A smaller install**, `extension` now brings half as many packages and takes about 89 MB on disk instead of 150.
+- **Your framework's own compiler**, Vue, Svelte and Less files compile with the version your project installs, so upgrading the framework upgrades its compiler too.
+
 ## Also
 
-- Installing `extension` brings about 70 fewer packages and takes 32 MB less on disk, webpack and axios among them.
+- Vue projects build under Yarn Plug'n'Play.
 
 ## Upgrade notes
 
-- `extension` no longer installs `webpack` or `vue-loader` along with it. An `extension.config.js` that imports either one needs it listed in the project's own `package.json`.
+- Solid projects need two packages of their own: `npm install -D babel-preset-solid @babel/preset-typescript`. The build names them when they are missing.
+- Vue projects older than 3.2.13 need `@vue/compiler-sfc` at the same version as `vue`, or a newer `vue`.
+- `extension` no longer installs `webpack`, `axios`, `vue`, `vue-loader`, `svelte`, `svelte-loader`, `less` or `less-loader` along with it. An `extension.config.js` that imports one of them needs it listed in the project's own `package.json`.

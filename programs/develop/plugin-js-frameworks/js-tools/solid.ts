@@ -152,8 +152,9 @@ export async function maybeUseSolid(
       dependencyId
     })
 
-  const babelLoader = await resolveContractPackage('babel-loader')
+  // Asked for first: the presets are the part a Solid project installs.
   const solidPreset = await resolveContractPackage('babel-preset-solid')
+  const babelLoader = await resolveContractPackage('babel-loader')
   const typescriptPreset = await resolveContractPackage(
     '@babel/preset-typescript'
   )

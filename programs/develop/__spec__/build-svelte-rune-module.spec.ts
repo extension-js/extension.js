@@ -6,8 +6,7 @@ import {buildProject} from './helpers/build-project'
 import {workspacePackage} from './helpers/workspace-package'
 
 const SVELTE_PACKAGES = {
-  svelte: workspacePackage('svelte'),
-  'svelte-loader': workspacePackage('svelte-loader')
+  svelte: workspacePackage('svelte')
 }
 const hasSvelte = Object.values(SVELTE_PACKAGES).every(Boolean)
 

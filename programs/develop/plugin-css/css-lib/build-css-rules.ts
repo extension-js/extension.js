@@ -20,6 +20,7 @@ import {
 } from '../../lib/resource-query'
 import type {DevOptions} from '../../types'
 import {commonStyleLoaders} from '../common-style-loaders'
+import {resolveLessLoader} from '../css-tools/less'
 import type {PostCssRuleReader} from '../css-tools/postcss'
 import {createSassLoaderOptions} from '../css-tools/sass'
 
@@ -37,15 +38,12 @@ type PreprocessorLoader = 'sass-loader' | 'less-loader'
 
 // Same absolute path the vue, svelte and postcss loaders already get. A
 // hoisted install keeps the loader above the project, so Node resolves it.
-async function resolvePreprocessorLoader(
-  loader: PreprocessorLoader,
-  projectPath: string
-): Promise<string> {
+async function resolveSassLoader(projectPath: string): Promise<string> {
   try {
     const resolved = await ensureOptionalContractPackageResolved({
-      contractId: loader === 'sass-loader' ? 'sass' : 'less',
+      contractId: 'sass',
       projectPath,
-      dependencyId: loader
+      dependencyId: 'sass-loader'
     })
 
     if (resolved !== projectPath) return resolved
@@ -53,7 +51,28 @@ async function resolvePreprocessorLoader(
     // Fall through to the bare name and rspack's own loader lookup.
   }
 
-  return loader
+  return 'sass-loader'
+}
+
+async function preprocessorLoaderFor(
+  loader: PreprocessorLoader,
+  projectPath: string
+) {
+  if (loader === 'less-loader') {
+    try {
+      const less = await resolveLessLoader(projectPath)
+
+      return {loader: less.loader, loaderOptions: less.options}
+    } catch {
+      // Fall through to the bare name and rspack's own loader lookup.
+      return {loader, loaderOptions: {}}
+    }
+  }
+
+  return {
+    loader: await resolveSassLoader(projectPath),
+    loaderOptions: createSassLoaderOptions(projectPath)
+  }
 }
 
 interface BuildCssRulesOptions {
@@ -194,12 +213,8 @@ export async function buildCssRules(
             mode: mode as 'development' | 'production',
             postCss,
             afterPreprocessor,
-            loader: await resolvePreprocessorLoader(loader, projectPath),
             // commonStyleLoaders sets sourceMap from the mode for both.
-            loaderOptions:
-              loader === 'sass-loader'
-                ? createSassLoaderOptions(projectPath)
-                : {}
+            ...(await preprocessorLoaderFor(loader, projectPath))
           })
         : await commonStyleLoaders(projectPath, {
             mode: mode as 'development' | 'production',

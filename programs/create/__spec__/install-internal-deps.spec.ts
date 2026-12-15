@@ -196,52 +196,24 @@ describe('detectOptionalDependencies', () => {
       plan: {integrations: [], dependencies: [], dependenciesByIntegration: {}}
     },
     {
-      name: 'Vue asks for its loader and the SFC compiler',
+      name: 'Vue asks for its loader',
       dependencies: {vue: '^3.0.0'},
       files: [],
       plan: {
         integrations: ['Vue'],
-        dependencies: ['rspack-vue-loader', '@vue/compiler-sfc'],
+        dependencies: ['rspack-vue-loader'],
         dependenciesByIntegration: {
-          Vue: ['rspack-vue-loader', '@vue/compiler-sfc']
+          Vue: ['rspack-vue-loader']
         }
       }
     },
     {
-      name: 'Svelte with TypeScript lists typescript once across both',
-      dependencies: {svelte: '^5.0.0', typescript: '^5.0.0'},
-      files: [],
-      plan: {
-        integrations: ['TypeScript', 'Svelte'],
-        dependencies: ['typescript', 'svelte-loader'],
-        dependenciesByIntegration: {
-          TypeScript: ['typescript'],
-          Svelte: ['svelte-loader', 'typescript']
-        }
-      }
-    },
-    {
-      name: 'Svelte in a project with no TypeScript asks for its loader alone',
+      // The loader ships with the toolchain and svelte/compiler is the
+      // project's own.
+      name: 'Svelte asks for nothing',
       dependencies: {svelte: '^5.0.0'},
       files: [],
-      plan: {
-        integrations: ['Svelte'],
-        dependencies: ['svelte-loader'],
-        dependenciesByIntegration: {Svelte: ['svelte-loader']}
-      }
-    },
-    {
-      name: 'Svelte beside a tsconfig.json asks for typescript too',
-      dependencies: {svelte: '^5.0.0'},
-      files: ['tsconfig.json'],
-      plan: {
-        integrations: ['TypeScript', 'Svelte'],
-        dependencies: ['typescript', 'svelte-loader'],
-        dependenciesByIntegration: {
-          TypeScript: ['typescript'],
-          Svelte: ['svelte-loader', 'typescript']
-        }
-      }
+      plan: {integrations: [], dependencies: [], dependenciesByIntegration: {}}
     },
     {
       name: 'Sass brings its own PostCSS loader, so PostCSS adds nothing',
@@ -257,13 +229,13 @@ describe('detectOptionalDependencies', () => {
       }
     },
     {
-      name: 'Less asks for less and its loader',
+      name: 'Less asks for less',
       dependencies: {'less-loader': '^12.0.0'},
       files: [],
       plan: {
         integrations: ['Less'],
-        dependencies: ['less', 'less-loader'],
-        dependenciesByIntegration: {Less: ['less', 'less-loader']}
+        dependencies: ['less'],
+        dependenciesByIntegration: {Less: ['less']}
       }
     },
     {
@@ -320,23 +292,18 @@ describe('resolveMissingOptionalDeps', () => {
       dependencies: [
         'react-refresh',
         '@rspack/plugin-react-refresh',
-        'rspack-vue-loader',
-        '@vue/compiler-sfc'
+        'rspack-vue-loader'
       ],
       dependenciesByIntegration: {
         React: ['react-refresh', '@rspack/plugin-react-refresh'],
-        Vue: ['rspack-vue-loader', '@vue/compiler-sfc']
+        Vue: ['rspack-vue-loader']
       }
     })
   })
 
   it('drops what already resolves and the integrations left with nothing', () => {
     const projectRoot = makeProject({react: '^18.0.0', vue: '^3.0.0'})
-    const present = new Set([
-      'react-refresh',
-      '@rspack/plugin-react-refresh',
-      'rspack-vue-loader'
-    ])
+    const present = new Set(['react-refresh', '@rspack/plugin-react-refresh'])
 
     expect(
       resolveMissingOptionalDeps(
@@ -347,8 +314,8 @@ describe('resolveMissingOptionalDeps', () => {
       )
     ).toEqual({
       integrations: ['Vue'],
-      dependencies: ['@vue/compiler-sfc'],
-      dependenciesByIntegration: {Vue: ['@vue/compiler-sfc']}
+      dependencies: ['rspack-vue-loader'],
+      dependenciesByIntegration: {Vue: ['rspack-vue-loader']}
     })
   })
 
@@ -385,8 +352,7 @@ describe('resolveMissingOptionalDeps', () => {
     )
 
     expect(asked).toEqual([
-      {dependency: 'rspack-vue-loader', paths: [developRoot, projectRoot, cwd]},
-      {dependency: '@vue/compiler-sfc', paths: [developRoot, projectRoot, cwd]}
+      {dependency: 'rspack-vue-loader', paths: [developRoot, projectRoot, cwd]}
     ])
   })
 })
@@ -502,7 +468,6 @@ describe('pnpm optional install output', () => {
     const shared = [
       'add',
       'rspack-vue-loader',
-      '@vue/compiler-sfc',
       '--dir',
       developRoot,
       '--save-optional'
@@ -583,7 +548,7 @@ describe('installInternalDependencies', () => {
     expect(asked).toEqual(['npm'])
     expect(frame.split('\n').slice(0, 4)).toEqual([
       `⏵⏵⏵ Error: Couldn't install the dependencies for ${path.basename(projectRoot)}.`,
-      'COMMAND npm install rspack-vue-loader @vue/compiler-sfc --save-optional --legacy-peer-deps',
+      'COMMAND npm install rspack-vue-loader --save-optional --legacy-peer-deps',
       'REASON npm is not installed, or not on PATH',
       'Install npm or add it to PATH.'
     ])
@@ -683,44 +648,7 @@ describe('installInternalDependencies', () => {
     ])
   })
 
-  it('installs a package two integrations share once', async () => {
-    const developRoot = makeDevelopRoot()
-    const projectRoot = makeProject({svelte: '^5.0.0', typescript: '^5.0.0'})
-    vi.stubEnv('EXTENSION_CREATE_DEVELOP_ROOT', developRoot)
-
-    const {logger, logs} = recordingLogger()
-    await installInternalDependencies(
-      projectRoot,
-      logger,
-      'npm',
-      undefined,
-      nothingResolves,
-      undefined,
-      runInstall
-    )
-
-    expect(installCalls).toEqual([
-      {
-        command: 'npm',
-        args: [
-          'install',
-          'typescript',
-          'svelte-loader',
-          '--save-optional',
-          '--legacy-peer-deps'
-        ],
-        opts: {cwd: developRoot, stdio: 'pipe'}
-      }
-    ])
-
-    expect(logs.map((line) => line.split('\n')[0])).toEqual([
-      expect.stringMatching(
-        / Installing the dependencies for TypeScript and Svelte…$/
-      )
-    ])
-  })
-
-  it('never asks for typescript in a Svelte project that has none', async () => {
+  it('installs nothing for a Svelte project', async () => {
     const developRoot = makeDevelopRoot()
     const projectRoot = makeProject({svelte: '^5.0.0'})
     vi.stubEnv('EXTENSION_CREATE_DEVELOP_ROOT', developRoot)
@@ -735,9 +663,7 @@ describe('installInternalDependencies', () => {
       runInstall
     )
 
-    expect(installCalls.map((call) => call.args)).toEqual([
-      ['install', 'svelte-loader', '--save-optional', '--legacy-peer-deps']
-    ])
+    expect(installCalls).toEqual([])
   })
 
   it('installs with npm for a Deno scaffold', async () => {
@@ -761,7 +687,6 @@ describe('installInternalDependencies', () => {
         args: [
           'install',
           'rspack-vue-loader',
-          '@vue/compiler-sfc',
           '--save-optional',
           '--legacy-peer-deps'
         ],
@@ -780,7 +705,7 @@ describe('installInternalDependencies', () => {
       recordingLogger().logger,
       'yarn',
       undefined,
-      (dependency) => dependency !== '@vue/compiler-sfc',
+      (dependency) => dependency !== 'rspack-vue-loader',
       undefined,
       runInstall
     )
@@ -788,7 +713,7 @@ describe('installInternalDependencies', () => {
     expect(installCalls).toEqual([
       {
         command: 'yarn',
-        args: ['add', '@vue/compiler-sfc', '--optional'],
+        args: ['add', 'rspack-vue-loader', '--optional'],
         opts: {cwd: developRoot, stdio: 'pipe'}
       }
     ])
@@ -849,7 +774,7 @@ describe('installInternalDependencies', () => {
 
     expect(plain(error.message)).toContain(
       "Couldn't install the dependencies.\n" +
-        'COMMAND npm install react-refresh @rspack/plugin-react-refresh rspack-vue-loader @vue/compiler-sfc --save-optional --legacy-peer-deps\n' +
+        'COMMAND npm install react-refresh @rspack/plugin-react-refresh rspack-vue-loader --save-optional --legacy-peer-deps\n' +
         'EXIT 1\n' +
         'REASON npm error code E404\nnpm error 404 Not Found\n' +
         'The new project files were removed. Fix the error above, then run ' +
@@ -896,7 +821,7 @@ describe('installInternalDependencies', () => {
     expect(installCalls.map((call) => call.opts.stdio)).toEqual(['tee'])
     expect(plain(error.message)).toContain(
       "Couldn't install the dependencies.\n" +
-        'COMMAND npm install rspack-vue-loader @vue/compiler-sfc --save-optional --legacy-peer-deps\n' +
+        'COMMAND npm install rspack-vue-loader --save-optional --legacy-peer-deps\n' +
         'EXIT 1\n' +
         'REASON npm error code E404\nnpm error 404 Not Found\n' +
         'The new project files were removed.'

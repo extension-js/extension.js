@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   utimesSync,
   writeFileSync
@@ -17,7 +18,9 @@ import {
   missingCompanionManifests,
   newestMtime,
   parseSmokeOptions,
-  workspacePackages
+  readBuild,
+  workspacePackages,
+  writeFrameworkProject
 } from '../smoke-npx.mjs'
 
 // What tar -tzf prints for a pnpm pack tarball that holds every companion.
@@ -164,14 +167,35 @@ test('an install is measured without the rspack binary and held to a limit', () 
     const binding = path.join(dir, '@rspack', 'binding-linux-x64-gnu')
     mkdirSync(binding, {recursive: true})
     writeFileSync(path.join(binding, 'rspack.node'), Buffer.alloc(3e6))
-    mkdirSync(path.join(dir, 'less'))
-    writeFileSync(path.join(dir, 'less', 'index.js'), Buffer.alloc(1e6))
+    mkdirSync(path.join(dir, 'acorn'))
+    writeFileSync(path.join(dir, 'acorn', 'index.js'), Buffer.alloc(1e6))
 
     assert.equal(assertLeanInstall(dir, 2), 1)
     assert.throws(() => assertLeanInstall(dir, 0.5), /1\.0 MB.*0\.5 MB limit/)
 
     mkdirSync(path.join(dir, 'webpack'))
     assert.throws(() => assertLeanInstall(dir, 2), /pulled in webpack/)
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+})
+
+test('a framework project is written whole and its build read back', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'extjs-smoke-npx-'))
+
+  try {
+    writeFrameworkProject(dir, {
+      name: 'svelte 4',
+      dependencies: {svelte: '^4.2.0'},
+      files: {'page.js': 'SMOKE'}
+    })
+
+    const read = (/** @type {string} */ file) =>
+      JSON.parse(readFileSync(path.join(dir, file), 'utf8'))
+
+    assert.equal(read('package.json').name, 'smoke-svelte4')
+    assert.equal(read('manifest.json').action.default_popup, 'page.html')
+    assert.match(readBuild(dir), /^SMOKE$/)
   } finally {
     rmSync(dir, {recursive: true, force: true})
   }

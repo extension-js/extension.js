@@ -3,15 +3,17 @@ import {createRequire} from 'node:module'
 import * as path from 'node:path'
 import {type RspackPluginInstance, rspack, type Stats} from '@rspack/core'
 import {describe, expect, it, vi} from 'vitest'
+import {resolveDevelopDistFile} from '../../../lib/develop-context'
 import type {JsFrameworkLoader, JsFrameworkRule} from '../../../types'
 import {maybeUseSvelte} from '../../js-tools/svelte'
-import {fakePackage, makeProject} from '../project-fixture'
+import {fakePackage, fakeSvelteLoader, makeProject} from '../project-fixture'
 
-// svelte-loader is not in the fixture, so it resolves from Extension.js.
+// The fixture svelte has no compiler, so the one installed here answers.
 const fromDevelop = createRequire(
   path.join(__dirname, '..', '..', '..', 'x.js')
 )
-const svelteLoader = fromDevelop.resolve('svelte-loader')
+const svelteLoader = resolveDevelopDistFile('svelte-component-loader')
+const compilerPath = fs.realpathSync(fromDevelop.resolve('svelte/compiler'))
 
 const CLIENT_FILES = {
   'src/index-client.js': '',
@@ -22,8 +24,7 @@ const CLIENT_FILES = {
 }
 
 // The project holds the release the compiler has, so its own copy links.
-const compilerVersion = createRequire(svelteLoader)('svelte/package.json')
-  .version as string
+const compilerVersion = fromDevelop('svelte/package.json').version as string
 
 function svelteProject(files: Record<string, string> = {}) {
   const root = makeProject({
@@ -77,6 +78,7 @@ describe('maybeUseSvelte', () => {
     const component = svelteLoaderOptionsFor(rules, '/p/Counter.svelte')
 
     expect(component).toEqual({
+      compilerPath,
       emitCss: true,
       compilerOptions: {dev: true},
       hotReload: true,
@@ -106,6 +108,7 @@ describe('maybeUseSvelte', () => {
     )?.loaders as JsFrameworkRule[]
 
     expect(svelteLoaderOptionsFor(rules, '/p/Counter.svelte')).toEqual({
+      compilerPath,
       emitCss: true,
       compilerOptions: {dev: true},
       hotReload: false
@@ -118,6 +121,7 @@ describe('maybeUseSvelte', () => {
       ?.loaders as JsFrameworkRule[]
 
     expect(svelteLoaderOptionsFor(rules, '/p/Counter.svelte')).toEqual({
+      compilerPath,
       emitCss: true,
       compilerOptions: {dev: false},
       hotReload: false
@@ -146,6 +150,7 @@ describe('maybeUseSvelte', () => {
       ?.loaders as JsFrameworkRule[]
 
     expect(svelteLoaderOptionsFor(rules, '/p/App.svelte')).toEqual({
+      compilerPath,
       emitCss: true,
       compilerOptions: {dev: true, runes: true},
       hotReload: true
@@ -231,7 +236,7 @@ describe('maybeUseSvelte', () => {
       const withItsOwn = await maybeUseSvelte(root, 'development')
       // With none of its own the project runs on the compiler's svelte.
       const compilerRoot = path.dirname(
-        createRequire(svelteLoader).resolve('svelte/package.json')
+        fromDevelop.resolve('svelte/package.json')
       )
 
       expect(withoutItsOwn?.alias?.svelte).toBe(
@@ -246,22 +251,23 @@ describe('maybeUseSvelte', () => {
     }
   })
 
-  it('runs a project that holds a newer svelte on the compiler copy', async () => {
+  it('keeps the svelte-loader a project lists, on the svelte beside it', async () => {
     const root = makeProject({
-      'package.json': {dependencies: {svelte: '99.0.0'}}
+      'package.json': {dependencies: {svelte: '99.0.0', 'svelte-loader': '3'}}
     })
     fakePackage(root, 'svelte', {version: '99.0.0'}, CLIENT_FILES)
+    const loader = fakeSvelteLoader(root, '98.0.0', CLIENT_FILES)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     try {
       const result = await maybeUseSvelte(root, 'development')
-      const compilerRoot = path.dirname(
-        createRequire(svelteLoader).resolve('svelte/package.json')
-      )
+      const [entry] = [result?.loaders?.[0].use].flat() as JsFrameworkLoader[]
 
+      expect(entry.loader).toBe(path.join(loader.dir, 'index.js'))
+      expect(entry.options).not.toHaveProperty('compilerPath')
       expect(result?.alias).toMatchObject({
-        svelte: path.join(compilerRoot, 'src', 'index-client.js'),
-        'svelte/internal': path.join(compilerRoot, 'src', 'internal')
+        svelte: path.join(loader.svelteDir, 'src', 'index-client.js'),
+        'svelte/internal': path.join(loader.svelteDir, 'src', 'internal')
       })
 
       expect(String(warn.mock.calls[0]?.[0])).toContain('99.0.0')

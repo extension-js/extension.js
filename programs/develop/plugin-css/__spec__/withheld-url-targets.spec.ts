@@ -346,17 +346,12 @@ describe('a url() that names a file the build withholds, built', () => {
   const FRAMEWORKS = {
     vue: workspacePackage('vue'),
     runtime: workspacePackage('@vue/runtime-dom'),
-    svelte: workspacePackage('svelte'),
-    svelteLoader: workspacePackage('svelte-loader')
+    svelte: workspacePackage('svelte')
   }
 
   it.each([
     ['Vue', 'App.vue', Boolean(FRAMEWORKS.vue && FRAMEWORKS.runtime)],
-    [
-      'Svelte',
-      'Page.svelte',
-      Boolean(FRAMEWORKS.svelte && FRAMEWORKS.svelteLoader)
-    ]
+    ['Svelte', 'Page.svelte', Boolean(FRAMEWORKS.svelte)]
   ])(
     'the style block of a %s page component ships nothing it withholds',
     async (label, component, installed) => {
@@ -420,12 +415,6 @@ describe('a url() that names a file the build withholds, built', () => {
         fs.symlinkSync(
           FRAMEWORKS.svelte as string,
           path.join(modules, 'svelte'),
-          'junction'
-        )
-
-        fs.symlinkSync(
-          FRAMEWORKS.svelteLoader as string,
-          path.join(modules, 'svelte-loader'),
           'junction'
         )
       }

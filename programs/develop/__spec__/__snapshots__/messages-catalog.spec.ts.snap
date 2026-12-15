@@ -287,6 +287,7 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "jsFrameworksIntegrationsEnabled: function(1)",
     "loaderOptionsLoadFailed: function(2)",
     "svelteCompilerRuntimeMismatch: function(2)",
+    "vueCompilerMissing: function(2)",
     "vueTwoSingleFileComponent: function(3)",
   ],
   "plugin-perf-budgets/messages.ts": [

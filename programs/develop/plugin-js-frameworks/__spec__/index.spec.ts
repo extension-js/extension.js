@@ -2,6 +2,7 @@ import {createRequire} from 'node:module'
 import * as path from 'node:path'
 import {rspack} from '@rspack/core'
 import {describe, expect, it} from 'vitest'
+import {resolveDevelopDistFile} from '../../lib/develop-context'
 import {EXTENSIONJS_CONTENT_SCRIPT_LAYER} from '../../plugin-web-extension/feature-scripts/contracts'
 import {EXTENSIONJS_BACKGROUND_LAYER, JsFrameworksPlugin} from '../index'
 import {
@@ -18,7 +19,8 @@ import {
   swcRules
 } from './project-fixture'
 
-// The same resolution the plugin does for a package the fixture lacks.
+// The same resolution the plugin does for a package the fixture lacks.import {resolveDevelopDistFile} from '../../lib/develop-context'
+
 const fromDevelop = createRequire(path.join(__dirname, '..', '..', 'x.js'))
 
 function reactProject(extra: Record<string, string | object> = {}) {
@@ -175,7 +177,7 @@ describe('JsFrameworksPlugin aliases and framework rules', () => {
       'manifest.json': MANIFEST
     })
     const compiler = await configure(root)
-    const svelteLoader = fromDevelop.resolve('svelte-loader')
+    const svelteLoader = resolveDevelopDistFile('svelte-component-loader')
     const svelteRule = rulesOf(compiler).find((rule) =>
       (rule.test as RegExp | undefined)?.test?.('/x/App.svelte')
     )

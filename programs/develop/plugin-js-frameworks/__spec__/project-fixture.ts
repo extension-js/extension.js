@@ -63,6 +63,25 @@ export function fakePackage(
   return dir
 }
 
+// A svelte-loader the project lists itself, with a svelte of its own inside.
+export function fakeSvelteLoader(
+  root: string,
+  svelteVersion: string,
+  files: Record<string, string> = {}
+) {
+  const dir = fakePackage(
+    root,
+    'svelte-loader',
+    {version: '3.2.4', main: 'index.js'},
+    {'index.js': 'module.exports = () => {}'}
+  )
+
+  return {
+    dir,
+    svelteDir: fakePackage(dir, 'svelte', {version: svelteVersion}, files)
+  }
+}
+
 export const MANIFEST = {manifest_version: 3, name: 'fixture', version: '1.0.0'}
 
 export interface ConfigureOptions {
