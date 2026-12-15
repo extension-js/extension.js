@@ -59,19 +59,22 @@ describe('the compiler the Vue loader uses', () => {
   })
 
   it('names what to install when the project has no compiler', () => {
-    const root = makeProject({'package.json': {dependencies: {vue: '3.2.0'}}})
-    fakePackage(
-      root,
-      'vue',
-      {
-        version: '3.2.0',
-        exports: {'.': './index.js', './package.json': './package.json'}
-      },
-      {'index.js': ''}
-    )
+    const root = makeProject({
+      'package.json': {dependencies: {vue: '3.2.0'}},
+      'loader/index.js': '',
+      'loader/compiler.js': ''
+    })
 
-    expect(() => shareProjectVueCompiler(root, loaderApart())).toThrow(
-      /@vue\/compiler-sfc@3\.2\.0/
-    )
+    // Present and closed, so a copy on NODE_PATH cannot answer for either.
+    for (const name of ['vue', '@vue/compiler-sfc']) {
+      fakePackage(root, name, {
+        version: '3.2.0',
+        exports: {'./package.json': './package.json'}
+      })
+    }
+
+    expect(() =>
+      shareProjectVueCompiler(root, path.join(root, 'loader', 'index.js'))
+    ).toThrow(/@vue\/compiler-sfc@3\.2\.0/)
   })
 })
