@@ -145,6 +145,27 @@ export const contractsEntries = {
 // the published package ships a byte-for-byte copy under dist/contract.
 const contractDir = path.resolve(__dirname, '../extension/__spec__/contract')
 
+// Installed as dependencies these two bring a compiler of their own along. Only
+// their files ship, and the compiler is always the one the project installs.
+const vendoredFiles = [
+  {name: 'less-loader', files: 'dist/cjs'},
+  {name: 'svelte-hmr', files: 'lib'},
+  {name: 'svelte-hmr', files: 'runtime'},
+  {name: 'svelte-hmr', files: 'index.js'}
+].flatMap(({name, files}) => {
+  const from = findPackageDir(name, __dirname)
+  if (!from) throw new Error(`${name} is not installed, run pnpm install.`)
+
+  return [
+    {from: path.join(from, files), to: path.join(name, files)},
+    ...['package.json', 'LICENSE'].map((file) => ({
+      from: path.join(from, file),
+      to: path.join(name, file),
+      toType: 'file' as const
+    }))
+  ]
+})
+
 // Node-side entries and rspack loaders run at build time on Node, so they need
 // the require shim for bundled bare require()/require.resolve() sites.
 export const nodeEntries = {
@@ -203,6 +224,10 @@ export const nodeEntries = {
     __dirname,
     './plugin-js-frameworks/js-tools/missing-framework-loader.ts'
   ),
+  'svelte-component-loader': path.resolve(
+    __dirname,
+    './plugin-js-frameworks/js-tools/svelte-component-loader.ts'
+  ),
   'solid-jsx-gate-loader': path.resolve(
     __dirname,
     './plugin-js-frameworks/js-tools/solid-jsx-gate-loader.ts'
@@ -237,6 +262,14 @@ export default defineConfig({
             from: contractDir,
             to: 'contract',
             globOptions: {ignore: ['**/*.ts']}
+          },
+          ...vendoredFiles,
+          {
+            from: path.resolve(
+              __dirname,
+              './plugin-js-frameworks/js-tools/svelte-hot-api.mjs'
+            ),
+            to: 'svelte-hot-api.mjs'
           }
         ],
         externals

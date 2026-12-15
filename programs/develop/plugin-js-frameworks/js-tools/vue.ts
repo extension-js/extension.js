@@ -7,7 +7,7 @@
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
 import * as fs from 'node:fs'
-import {createRequire} from 'node:module'
+import {createRequire, Module} from 'node:module'
 import * as path from 'node:path'
 import {
   type Compiler,
@@ -22,7 +22,8 @@ import {
   ensureOptionalContractModuleLoaded,
   ensureOptionalContractPackageResolved,
   ensureOptionalModuleLoaded,
-  ensureOptionalPackageResolved
+  ensureOptionalPackageResolved,
+  formatInstallHint
 } from '../../lib/optional-deps-resolver'
 import {hasProjectDependency} from '../../lib/project-manifest'
 import {hasProjectPlugin} from '../../lib/project-plugins'
@@ -288,6 +289,47 @@ export class VueFeatureFlagsPlugin {
   }
 }
 
+// The shipped loader asks for the compiler by name from its own folder, which
+// an isolated install or an npx run keeps apart from the project's vue. Its one
+// compiler module is answered here with the compiler the project installs.
+export function shareProjectVueCompiler(
+  projectPath: string,
+  vueLoaderPath: string
+): void {
+  const file = path.join(path.dirname(vueLoaderPath), 'compiler.js')
+  if (!fs.existsSync(file)) return
+
+  const fromProject = createRequire(path.join(projectPath, 'package.json'))
+  const fromLoader = createRequire(file)
+
+  for (const load of [fromProject, fromLoader]) {
+    for (const id of ['vue/compiler-sfc', '@vue/compiler-sfc']) {
+      let compiler: unknown
+
+      try {
+        compiler = load(id)
+      } catch {
+        continue
+      }
+
+      const shared = new Module(file)
+      shared.filename = file
+      shared.loaded = true
+      shared.exports = {compiler}
+      fromLoader.cache[file] = shared
+
+      return
+    }
+  }
+
+  throw codedError(
+    CODES.E_OPTIONAL_DEP_UNRESOLVED,
+    messages.vueCompilerMissing(readInstalledVueVersion(fromProject), (spec) =>
+      formatInstallHint(projectPath, [spec])
+    )
+  )
+}
+
 export async function maybeUseVue(
   projectPath: string,
   mode: 'development' | 'production' | string = 'development',
@@ -316,6 +358,8 @@ export async function maybeUseVue(
   const vueLoaderPath = ownLoader
     ? await ensureOptionalPackageResolved(own)
     : await ensureOptionalContractPackageResolved(shipped)
+
+  if (!ownLoader) shareProjectVueCompiler(projectPath, vueLoaderPath)
 
   const moduleAdapter = (mod: unknown) =>
     ((mod as VueLoaderModule)?.VueLoaderPlugin ||

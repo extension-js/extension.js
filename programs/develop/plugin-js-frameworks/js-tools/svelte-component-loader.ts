@@ -1,0 +1,248 @@
+//  ██████╗███████╗███████╗
+// ██╔════╝██╔════╝██╔════╝
+// ██║     ███████╗███████╗
+// ██║     ╚════██║╚════██║
+// ╚██████╗███████║███████║
+//  ╚═════╝╚══════╝╚══════╝
+// MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
+
+// Derived from svelte-loader (MIT, Copyright 2016 Nico Rehwaldt).
+
+import {createRequire} from 'node:module'
+import * as path from 'node:path'
+import {fileURLToPath} from 'node:url'
+
+interface SvelteWarning {
+  toString(): string
+}
+
+interface CompiledCode {
+  code: string
+  map?: {sourcesContent?: string[]; sources?: string[]; toUrl?(): string}
+}
+
+interface SvelteCompiler {
+  VERSION: string
+  walk: unknown
+  compile(
+    source: string,
+    options: Record<string, unknown>
+  ): {js: CompiledCode; css?: CompiledCode | null; warnings: SvelteWarning[]}
+  compileModule(
+    source: string,
+    options: Record<string, unknown>
+  ): {js: CompiledCode; warnings: SvelteWarning[]}
+  preprocess(
+    source: string,
+    preprocessors: unknown
+  ): Promise<{
+    map?: unknown
+    dependencies?: string[]
+    toString(): string
+  }>
+}
+
+interface SvelteLoaderOptions {
+  // The svelte/compiler file of the svelte the project installs.
+  compilerPath: string
+  // Set on the request that reads a component's split-out stylesheet back.
+  cssPath?: string
+  emitCss?: boolean
+  hotReload?: boolean
+  hotOptions?: Record<string, unknown>
+  compilerOptions?: Record<string, unknown>
+  preprocess?: unknown
+  onwarn?(
+    warning: SvelteWarning,
+    defaultHandler: (warning: SvelteWarning) => void
+  ): void
+}
+
+interface SvelteLoaderContext {
+  resourcePath: string
+  context: string
+  target?: string
+  mode?: string
+  getOptions(): SvelteLoaderOptions
+  async(): (error: Error | null, code?: string, map?: unknown) => void
+  addDependency(file: string): void
+  emitWarning(warning: Error): void
+  utils: {contextify(context: string, request: string): string}
+}
+
+type MakeHot = (
+  id: string,
+  code: string,
+  hotOptions: Record<string, unknown>,
+  compiled: unknown,
+  source: string,
+  compileOptions: Record<string, unknown>
+) => string
+
+const SVELTE_MODULE = /\.svelte(\.[^./\\]+)*\.(js|ts)$/
+const ownPath = fileURLToPath(import.meta.url)
+const requireModule = createRequire(import.meta.url)
+const stylesheets = new Map<string, string>()
+let stylesheetCount = 0
+
+// A build rule names this file, so the compiler is loaded by path and not by
+// name: the name would answer for this package, which installs no svelte.
+function loadCompiler(compilerPath: string): SvelteCompiler {
+  return requireModule(compilerPath) as SvelteCompiler
+}
+
+// svelte-hmr swaps a Svelte 3 or 4 component in place. Svelte 5 does it itself.
+function makeHotFor(
+  compiler: SvelteCompiler,
+  hotOptions: Record<string, unknown>
+): MakeHot {
+  const folder = path.join(path.dirname(ownPath), 'svelte-hmr')
+  const {createMakeHot} = requireModule(path.join(folder, 'index.js')) as {
+    createMakeHot(input: Record<string, unknown>): MakeHot
+  }
+
+  return createMakeHot({
+    walk: compiler.walk,
+    meta: 'module',
+    hotApi: path.join(path.dirname(ownPath), 'svelte-hot-api.mjs'),
+    hotOptions
+  })
+}
+
+function describeCompileError(error: unknown, major: number): Error {
+  const text = String(error)
+  if (major >= 5 && text.startsWith('CompileError:')) return new Error(text)
+
+  return new Error(`${(error as Error)?.name}: ${text}`)
+}
+
+export default function svelteComponentLoader(
+  this: SvelteLoaderContext,
+  source: string,
+  inputMap?: unknown
+): void {
+  const options = this.getOptions()
+  const done = this.async()
+
+  if (options.cssPath) {
+    const css = stylesheets.get(options.cssPath)
+    stylesheets.delete(options.cssPath)
+    done(null, css)
+
+    return
+  }
+
+  const svelte = loadCompiler(options.compilerPath)
+  const major = Number(svelte.VERSION.split('.')[0])
+  const warn = (warning: SvelteWarning) =>
+    this.emitWarning(new Error(String(warning)))
+
+  const report = (warnings: SvelteWarning[]) => {
+    for (const warning of warnings) {
+      if (options.onwarn) options.onwarn(warning, warn)
+      else warn(warning)
+    }
+  }
+
+  const compileOptions: Record<string, unknown> = {
+    filename: this.resourcePath,
+    css:
+      major === 3
+        ? !options.emitCss
+        : options.emitCss
+          ? 'external'
+          : 'injected',
+    ...options.compilerOptions
+  }
+
+  if (major >= 5 && SVELTE_MODULE.test(this.resourcePath)) {
+    let js: CompiledCode
+
+    try {
+      const compiled = svelte.compileModule(source, {
+        filename: this.resourcePath,
+        dev: compileOptions.dev,
+        generate: compileOptions.generate
+      })
+      js = compiled.js
+      report(compiled.warnings)
+    } catch (error) {
+      done(describeCompileError(error, 0))
+
+      return
+    }
+
+    done(null, js.code, js.map ?? inputMap)
+
+    return
+  }
+
+  if (major === 3) compileOptions.format ??= 'esm'
+
+  const compile = async (): Promise<[string, unknown]> => {
+    const processed = await svelte.preprocess(source, {
+      ...(options.preprocess as object | undefined),
+      filename: this.resourcePath
+    })
+
+    for (const file of processed.dependencies || []) this.addDependency(file)
+    if (processed.map) compileOptions.sourcemap = processed.map
+
+    let compiled: ReturnType<SvelteCompiler['compile']>
+
+    try {
+      compiled = svelte.compile(processed.toString(), compileOptions)
+      report(compiled.warnings)
+    } catch (error) {
+      throw describeCompileError(error, major)
+    }
+
+    const {js, css} = compiled
+
+    if (js.map && !js.map.sourcesContent) {
+      js.map.sourcesContent = [source]
+      js.map.sources = [this.resourcePath]
+    }
+
+    if (options.hotReload && this.target !== 'node' && major < 5) {
+      const hotOptions = {...options.hotOptions}
+
+      js.code = makeHotFor(svelte, hotOptions)(
+        JSON.stringify(path.relative(process.cwd(), this.resourcePath)),
+        js.code,
+        hotOptions,
+        compiled,
+        source,
+        compileOptions
+      )
+    }
+
+    if (options.emitCss && css?.code) {
+      const resource = this.resourcePath.replace(/\\/g, '/')
+      const cssPath = `${resource}.${stylesheetCount++}.css`
+      const map = css.map?.toUrl
+        ? `\n/*# sourceMappingURL=${css.map.toUrl()}*/`
+        : ''
+      const loader = this.utils.contextify(this.context, ownPath)
+      const request = `${cssPath}!=!${loader}?cssPath=${cssPath}!${resource}`
+
+      stylesheets.set(cssPath, css.code + map)
+      js.code += `\nimport ${JSON.stringify(request)};\n`
+    }
+
+    return [js.code, js.map]
+  }
+
+  compile().then(
+    ([code, map]) => done(null, code, map),
+    (error: Error & {file?: string; filename?: string}) => {
+      const file = error.file || error.filename
+
+      if (typeof file === 'string' && file !== this.resourcePath) {
+        this.addDependency(file)
+      }
+
+      done(error)
+    }
+  )
+}

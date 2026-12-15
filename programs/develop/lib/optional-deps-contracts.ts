@@ -67,15 +67,9 @@ const OPTIONAL_DEPENDENCY_CONTRACTS = {
   vue: defineContract({
     id: 'vue',
     integration: 'Vue',
-    installPackages: specs(['rspack-vue-loader', '@vue/compiler-sfc', 'vue']),
-    verificationRules: [
-      ...installRootRules(['rspack-vue-loader', '@vue/compiler-sfc', 'vue']),
-      {
-        type: 'module-context-load',
-        fromPackage: 'rspack-vue-loader',
-        packageId: '@vue/compiler-sfc'
-      }
-    ]
+    // The compiler is the one the project's own vue brings.
+    installPackages: specs(['rspack-vue-loader', 'vue']),
+    verificationRules: installRootRules(['rspack-vue-loader', 'vue'])
   }),
   solid: defineContract({
     id: 'solid',
@@ -98,16 +92,16 @@ const OPTIONAL_DEPENDENCY_CONTRACTS = {
   svelte: defineContract({
     id: 'svelte',
     integration: 'Svelte',
-    // svelte-loader only. It does not depend on typescript, and requiring it
-    // here would hard-fail Svelte projects that never asked for TypeScript.
-    installPackages: specs(['svelte-loader']),
-    verificationRules: installRootRules(['svelte-loader'])
+    // svelte only. No typescript here: requiring it would hard-fail Svelte
+    // projects that never asked for TypeScript.
+    installPackages: specs(['svelte']),
+    verificationRules: installRootRules(['svelte'])
   }),
   less: defineContract({
     id: 'less',
     integration: 'LESS',
-    installPackages: specs(['less', 'less-loader']),
-    verificationRules: installRootRules(['less', 'less-loader'])
+    installPackages: specs(['less']),
+    verificationRules: installRootRules(['less'])
   }),
   postcss: defineContract({
     id: 'postcss',

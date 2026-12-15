@@ -319,8 +319,8 @@ describe('the rules CssPlugin adds, per language and surface', () => {
       }
     }
     const less = {
-      loader: developRequire.resolve('less-loader'),
-      options: {sourceMap}
+      loader: resolveDevelopDistFile('less-loader/dist/cjs/index'),
+      options: {implementation: developRequire.resolve('less'), sourceMap}
     }
 
     expect(await configureCss(root, mode)).toEqual(

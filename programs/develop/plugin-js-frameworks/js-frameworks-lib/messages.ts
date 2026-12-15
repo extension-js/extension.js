@@ -54,6 +54,21 @@ export function creatingTSConfig() {
   return `${prefix('info')} Creating a default tsconfig.json…`
 }
 
+// Vue brings its compiler along from 3.2.13 on.
+export function vueCompilerMissing(
+  version: string | undefined,
+  install: (spec: string) => string
+) {
+  const compiler = version
+    ? `@vue/compiler-sfc@${version}`
+    : '@vue/compiler-sfc'
+
+  return (
+    `[Vue] No compiler for .vue files was found next to ${colors.yellow(version ? `vue@${version}` : 'vue')}.\n` +
+    `Upgrade to ${colors.yellow('vue@3.2.13')} or newer, or install the compiler with: ${install(compiler)}`
+  )
+}
+
 // svelte-loader compiles with the svelte that sits beside it, so a project
 // that installs another release gets output its own runtime cannot run.
 export function svelteCompilerRuntimeMismatch(
@@ -64,7 +79,7 @@ export function svelteCompilerRuntimeMismatch(
     `${prefix('warn')} Svelte ${colors.blue(compilerVersion)} compiles this project, ` +
     `which installs svelte ${colors.blue(projectVersion)}.\n` +
     `The build uses ${colors.blue(compilerVersion)} for both, so the page mounts. ` +
-    `Add ${colors.blue('svelte-loader')} to the project to compile with ${colors.blue(projectVersion)} instead.`
+    `Remove ${colors.blue('svelte-loader')} from the project to compile with ${colors.blue(projectVersion)} instead.`
   )
 }
 

@@ -28,6 +28,7 @@ export const DEVELOP_BUILD_ENTRIES: readonly string[] = [
   'public-css-url-loader',
   'preprocessor-passthrough-loader',
   'missing-framework-loader',
+  'svelte-component-loader',
   'solid-jsx-gate-loader',
   'env-write-loader',
   'minimum-script-file',

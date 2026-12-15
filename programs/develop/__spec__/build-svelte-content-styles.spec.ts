@@ -6,8 +6,7 @@ import {buildProject} from './helpers/build-project'
 import {workspacePackage} from './helpers/workspace-package'
 
 const SVELTE_PACKAGES = {
-  svelte: workspacePackage('svelte'),
-  'svelte-loader': workspacePackage('svelte-loader')
+  svelte: workspacePackage('svelte')
 }
 const hasSvelte = Object.values(SVELTE_PACKAGES).every(Boolean)
 
@@ -44,7 +43,7 @@ const LANES = [
   ['scripts/injected.js', 'Injected', 'rgb(31, 32, 33)']
 ]
 
-// A content script's stylesheet is a JavaScript module. svelte-loader's
+// A content script's stylesheet is a JavaScript module. The Svelte loader's
 // block reached that rule as a data URL no importer read, so it never applied.
 function project(options: {sideEffectsFree: boolean}) {
   const root = fs.mkdtempSync(

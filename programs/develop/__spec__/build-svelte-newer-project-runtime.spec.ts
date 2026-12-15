@@ -9,12 +9,7 @@ import {workspacePackage} from './helpers/workspace-package'
 const PROJECT_VERSION = '5.999.0'
 const PROJECT_STAMP = 'PROJECT SVELTE RUNTIME COPY'
 
-// svelte-loader is not in the fixture, so it resolves from Extension.js and
-// compiles with the svelte beside it.
-const fromDevelop = createRequire(path.join(__dirname, '..', 'x.js'))
-const hasSvelte = Boolean(
-  workspacePackage('svelte') && workspacePackage('svelte-loader')
-)
+const SVELTE_PACKAGE = workspacePackage('svelte')
 
 const roots: string[] = []
 
@@ -30,16 +25,6 @@ function write(root: string, rel: string, content: string) {
   const file = path.join(root, rel)
   fs.mkdirSync(path.dirname(file), {recursive: true})
   fs.writeFileSync(file, content)
-}
-
-function compilerSvelte() {
-  const fromLoader = createRequire(fromDevelop.resolve('svelte-loader'))
-  const packageJson = fromLoader.resolve('svelte/package.json')
-
-  return {
-    dir: fs.realpathSync(path.dirname(packageJson)),
-    version: JSON.parse(fs.readFileSync(packageJson, 'utf8')).version as string
-  }
 }
 
 // A real runtime under a newer version number, stamped so the bundle shows
@@ -135,42 +120,38 @@ function emittedScripts(root: string) {
     .join('\n')
 }
 
-describe.skipIf(!hasSvelte)('a project svelte newer than the compiler', () => {
-  it.each([
-    'development',
-    'production'
-  ] as const)('links the runtime of the svelte that compiled in %s', async (mode) => {
-    const compiler = compilerSvelte()
-    const root = project(compiler.dir)
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+describe.skipIf(!SVELTE_PACKAGE)(
+  'a project svelte newer than the one tested here',
+  () => {
+    it.each([
+      'development',
+      'production'
+    ] as const)('compiles with the project svelte and links its runtime in %s', async (mode) => {
+      const root = project(fs.realpathSync(SVELTE_PACKAGE as string))
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    const summary = await buildProject(root, {mode})
-    const emitted = emittedScripts(root)
+      const summary = await buildProject(root, {mode})
+      const emitted = emittedScripts(root)
 
-    expect(summary.errors_count).toBe(0)
-    // Output from one release mounts nothing on the runtime of another, so
-    // the page runs on the copy that compiled it and the session says so.
-    expect(emitted.includes(PROJECT_STAMP)).toBe(false)
-    expect(emitted.includes('MOUNTED BY SVELTE')).toBe(true)
-    expect(summary.warnings).toEqual([
-      expect.stringContaining(
-        `W_MANAGED_DEP_CONFLICT: Svelte ${compiler.version} compiles this project, which installs svelte ${PROJECT_VERSION}.`
-      )
-    ])
+      expect(summary.errors_count).toBe(0)
+      // Output from one release mounts nothing on the runtime of another.
+      expect(emitted.includes(PROJECT_STAMP)).toBe(true)
+      expect(emitted.includes('MOUNTED BY SVELTE')).toBe(true)
+      expect(summary.warnings ?? []).toEqual([])
+      expect(warn).not.toHaveBeenCalled()
+    }, 180_000)
 
-    expect(warn).toHaveBeenCalledTimes(1)
-  }, 180_000)
+    it('runs the DOM setup the mount depends on in a dev page', async () => {
+      const root = project(fs.realpathSync(SVELTE_PACKAGE as string))
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-  it('runs the DOM setup the mount depends on in a dev page', async () => {
-    const root = project(compilerSvelte().dir)
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
+      await buildProject(root, {mode: 'development'})
 
-    await buildProject(root, {mode: 'development'})
-
-    // Defined is not enough: a page whose bundle never calls it throws on the
-    // first template and leaves the mount container empty.
-    expect(
-      /(?<!function )init_operations\)?\(\)/.test(emittedScripts(root))
-    ).toBe(true)
-  }, 180_000)
-})
+      // Defined is not enough: a page whose bundle never calls it throws on the
+      // first template and leaves the mount container empty.
+      expect(
+        /(?<!function )init_operations\)?\(\)/.test(emittedScripts(root))
+      ).toBe(true)
+    }, 180_000)
+  }
+)

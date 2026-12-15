@@ -1,10 +1,14 @@
-import {createRequire} from 'node:module'
-import * as path from 'node:path'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {takeCodedWarnings} from '../../lib/coded-warnings'
 import {prefix, stripChannelPrefix} from '../../lib/messaging'
 import * as messages from '../js-frameworks-lib/messages'
-import {configure, fakePackage, MANIFEST, makeProject} from './project-fixture'
+import {
+  configure,
+  fakePackage,
+  fakeSvelteLoader,
+  MANIFEST,
+  makeProject
+} from './project-fixture'
 
 type Notice = {delivered: boolean}
 
@@ -159,19 +163,17 @@ describe('two builds in one process', () => {
 })
 
 describe('the Svelte compiler and runtime mismatch warning', () => {
-  const compilerVersion = createRequire(
-    createRequire(path.join(__dirname, '..', '..', 'x.js')).resolve(
-      'svelte-loader'
-    )
-  )('svelte/package.json').version as string
+  // The project lists svelte-loader itself, with another svelte beside it.
+  const compilerVersion = '5.1.0'
   const frame = messages.svelteCompilerRuntimeMismatch(compilerVersion, '5.0.0')
 
   function olderSvelteProject() {
     const root = makeProject({
-      'package.json': {dependencies: {svelte: '5'}},
+      'package.json': {dependencies: {svelte: '5', 'svelte-loader': '3'}},
       'manifest.json': MANIFEST
     })
     fakePackage(root, 'svelte', {version: '5.0.0'})
+    fakeSvelteLoader(root, compilerVersion)
 
     return root
   }

@@ -8,13 +8,31 @@ import {
 const bundled = (developPackageJson as {dependencies?: Record<string, string>})
   .dependencies as Record<string, string>
 
+// Installed by the project that uses them, never by extension-develop.
+const FROM_PROJECT = [
+  '@babel/preset-typescript',
+  'babel-preset-solid',
+  'less',
+  'svelte',
+  'vue'
+]
+
 describe('optional dependency contracts', () => {
+  it('installs no framework compiler for a project that has none', () => {
+    for (const name of FROM_PROJECT) expect(bundled[name], name).toBe(undefined)
+  })
+
   it('derives every install spec from the bundled develop dependency version', () => {
     for (const contract of Object.values(OPTIONAL_DEPENDENCY_CONTRACTS)) {
       for (const spec of contract.installPackages) {
         const at = spec.lastIndexOf('@')
         const name = at > 0 ? spec.slice(0, at) : spec
         const version = at > 0 ? spec.slice(at + 1) : undefined
+
+        if (FROM_PROJECT.includes(name)) {
+          expect(version).toBe(undefined)
+          continue
+        }
 
         expect(
           bundled[name],
@@ -41,6 +59,8 @@ describe('optional dependency contracts', () => {
     )
 
     for (const name of referenced) {
+      if (FROM_PROJECT.includes(name)) continue
+
       expect(bundled[name], `${name} must be a bundled dependency`).toBeTruthy()
     }
   })
@@ -106,8 +126,6 @@ describe('typescript is not a build-time requirement', () => {
 
   it('keeps the svelte contract free of typescript', () => {
     const svelte = getOptionalDependencyContract('svelte')
-    expect(svelte.installPackages).toEqual([
-      `svelte-loader@${bundled['svelte-loader']}`
-    ])
+    expect(svelte.installPackages).toEqual(['svelte'])
   })
 })

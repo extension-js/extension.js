@@ -123,7 +123,6 @@ export function detectOptionalDependencies(
   const usesReact =
     hasDependency(pkg, 'react') || hasDependency(pkg, 'react-dom')
   const usesVue = hasDependency(pkg, 'vue')
-  const usesSvelte = hasDependency(pkg, 'svelte')
 
   const hasTsConfig = fs.existsSync(path.join(projectPath, 'tsconfig.json'))
   const usesTypeScript = hasDependency(pkg, 'typescript') || hasTsConfig
@@ -188,16 +187,7 @@ export function detectOptionalDependencies(
   }
 
   if (usesVue) {
-    addIntegration('Vue', ['rspack-vue-loader', '@vue/compiler-sfc'])
-  }
-
-  if (usesSvelte) {
-    // svelte-loader runs without typescript, so only a TypeScript project
-    // asks for it here.
-    addIntegration(
-      'Svelte',
-      usesTypeScript ? ['svelte-loader', 'typescript'] : ['svelte-loader']
-    )
+    addIntegration('Vue', ['rspack-vue-loader'])
   }
 
   if (usesSass) {
@@ -205,7 +195,7 @@ export function detectOptionalDependencies(
   }
 
   if (usesLess) {
-    addIntegration('Less', ['less', 'less-loader'])
+    addIntegration('Less', ['less'])
   }
 
   if (usesPostCss && !usesSass && !usesLess) {

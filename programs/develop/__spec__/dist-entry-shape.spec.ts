@@ -24,6 +24,8 @@ const WEB_ENTRIES: Record<string, string> = {
   ...contractsEntries
 }
 const ALL_ENTRIES: Record<string, string> = {...nodeEntries, ...WEB_ENTRIES}
+// Copied whole from a devDependency by the same config, not built.
+const COPIED_STEMS = ['less-loader/dist/cjs/index']
 
 type PackageJson = {
   name: string
@@ -250,6 +252,7 @@ describe('the develop build entries and their consumers', () => {
   it('resolves only stems that rslib.config.ts builds', () => {
     const unknown = [...uses, ...exported]
       .filter((use) => !(use.stem in ALL_ENTRIES))
+      .filter((use) => !COPIED_STEMS.includes(use.stem))
       .map((use) => `${use.where} -> ${use.stem}`)
 
     expect(

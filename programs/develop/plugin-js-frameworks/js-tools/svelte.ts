@@ -10,6 +10,7 @@ import * as fs from 'node:fs'
 import {createRequire} from 'node:module'
 import * as path from 'node:path'
 import {recordCodedWarning} from '../../lib/coded-warnings'
+import {resolveDevelopDistFile} from '../../lib/develop-context'
 import {usesSvelte} from '../../lib/framework-detect'
 import {
   CODES,
@@ -19,7 +20,11 @@ import {
   prefix,
   stripChannelPrefix
 } from '../../lib/messaging'
-import {ensureOptionalContractPackageResolved} from '../../lib/optional-deps-resolver'
+import {
+  ensureOptionalContractPackageResolved,
+  ensureOptionalPackageResolved
+} from '../../lib/optional-deps-resolver'
+import {hasProjectDependency} from '../../lib/project-manifest'
 import type {DevOptions, JsFramework} from '../../types'
 import {
   loadLoaderOptions,
@@ -50,14 +55,14 @@ function readPackageVersion(packageJsonPath: string): string | undefined {
   }
 }
 
-// svelte-loader does `require('svelte/compiler')` when it loads, so the svelte
-// beside the loader is the one that compiles, wherever the loader lives.
-export function resolveCompilerSvelte(loaderPath: string): {
+// The svelte that answers from the compiler file itself, or from beside the
+// svelte-loader a project lists, is the one that compiles.
+export function resolveCompilerSvelte(fromPath: string): {
   root?: string
   version?: string
 } {
   try {
-    const req = createRequire(loaderPath)
+    const req = createRequire(fromPath)
     const packageJsonPath = req.resolve('svelte/package.json')
 
     return {
@@ -171,13 +176,23 @@ export async function maybeUseSvelte(
 ): Promise<JsFramework | undefined> {
   if (!isUsingSvelte(projectPath, notices?.svelte)) return undefined
 
-  const svelteLoaderPath = await ensureOptionalContractPackageResolved({
-    contractId: 'svelte',
-    projectPath,
-    dependencyId: 'svelte-loader'
-  })
+  // A project that lists svelte-loader itself compiles with its own copy.
+  const ownLoaderPath = hasProjectDependency(projectPath, 'svelte-loader')
+    ? await ensureOptionalPackageResolved({
+        integration: 'Svelte',
+        projectPath,
+        dependencyId: 'svelte-loader'
+      })
+    : undefined
+  const compilerPath = ownLoaderPath
+    ? undefined
+    : await ensureOptionalContractPackageResolved({
+        contractId: 'svelte',
+        projectPath,
+        dependencyId: 'svelte/compiler'
+      })
 
-  // No `typescript` check here: svelte-loader does not depend on it, and
+  // No `typescript` check here: the loader does not depend on it, and
   // requiring it would hard-fail Svelte projects that never asked for TS.
   const customOptions = await loadLoaderOptions(
     projectPath,
@@ -186,9 +201,10 @@ export async function maybeUseSvelte(
   )
 
   const svelteLoader = {
-    loader: svelteLoaderPath,
+    loader: ownLoaderPath ?? resolveDevelopDistFile('svelte-component-loader'),
     options: mergeLoaderOptions(
       {
+        ...(compilerPath ? {compilerPath} : {}),
         emitCss: true,
         compilerOptions: {
           dev: mode === 'development'
@@ -240,7 +256,9 @@ export async function maybeUseSvelte(
   const projectRoot = sveltePackageJson
     ? path.dirname(sveltePackageJson)
     : undefined
-  const compilerSvelte = resolveCompilerSvelte(svelteLoaderPath)
+  const compilerSvelte = resolveCompilerSvelte(
+    ownLoaderPath ?? (compilerPath as string)
+  )
   const chosen = chooseSvelteRoot({
     projectRoot,
     projectVersion: sveltePackageJson
@@ -311,6 +329,16 @@ export async function maybeUseSvelte(
 
   if (svelteInternal && fs.existsSync(svelteInternal)) {
     alias['svelte/internal'] = svelteInternal
+  } else if (sveltePackageRoot) {
+    // Svelte 3 and 4: the hot reload runtime shipped here imports this one.
+    const legacyInternal = [
+      'src/runtime/internal/index.js',
+      'internal/index.mjs'
+    ]
+      .map((file) => path.join(sveltePackageRoot, file))
+      .find((file) => fs.existsSync(file))
+
+    if (legacyInternal) alias['svelte/internal$'] = legacyInternal
   }
 
   const resolverPlugin = {
