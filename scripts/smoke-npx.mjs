@@ -10,11 +10,13 @@ import {spawnSync} from 'node:child_process'
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
-  statSync
+  statSync,
+  writeFileSync
 } from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
@@ -132,10 +134,119 @@ export function assertCompanionsPacked(tarballName, tarballFiles) {
 
 // What an install weighs without rspack's own binary, whose size moves with
 // the platform and with each rspack release.
-export const INSTALL_LIMIT_MB = 64
+export const INSTALL_LIMIT_MB = 40
 
-// Packages that reach an install only through a peer nobody asked for.
-export const UNWANTED_PACKAGES = ['webpack', 'terser', 'axios']
+// Packages an install must not bring back.
+export const UNWANTED_PACKAGES = [
+  'webpack',
+  'terser',
+  'axios',
+  'vue',
+  'svelte',
+  'less'
+]
+
+// Each project brings its own framework. `proof` is text only that framework's
+// compiler can put in the build.
+export const FRAMEWORK_PROJECTS = [
+  {
+    name: 'vue',
+    dependencies: {vue: '^3.5.0'},
+    files: {
+      'App.vue':
+        '<script setup lang="ts">\nconst label: string = "SMOKE"\n</script>\n<template><p class="a">{{ label }}</p></template>\n<style scoped>.a { color: red }</style>\n',
+      'page.js':
+        'import {createApp} from "vue"\nimport App from "./App.vue"\ncreateApp(App).mount("#app")\n'
+    },
+    proof: /\[data-v-[0-9a-f]{8}\]/
+  },
+  {
+    name: 'svelte',
+    dependencies: {svelte: '^5.0.0'},
+    files: {
+      'App.svelte': '<p>SMOKE</p>\n<style>\n  p { color: red }\n</style>\n',
+      'page.js':
+        'import {mount} from "svelte"\nimport App from "./App.svelte"\nmount(App, {target: document.body})\n'
+    },
+    proof: /p\.svelte-[0-9a-z]+/
+  },
+  {
+    name: 'svelte 4',
+    dependencies: {svelte: '^4.2.0'},
+    files: {
+      'App.svelte': '<p>SMOKE</p>\n<style>\n  p { color: red }\n</style>\n',
+      'page.js':
+        'import App from "./App.svelte"\nnew App({target: document.body})\n'
+    },
+    proof: /p\.svelte-[0-9a-z]+/
+  },
+  {
+    name: 'solid',
+    dependencies: {
+      'solid-js': '^1.9.0',
+      'babel-preset-solid': '^1.9.0',
+      '@babel/preset-typescript': '^7.27.0'
+    },
+    files: {
+      'App.tsx':
+        'export const App = (props: {label: string}) => <p>{props.label}</p>\n',
+      'page.js':
+        'import {render, createComponent} from "solid-js/web"\nimport {App} from "./App"\nrender(() => createComponent(App, {label: "SMOKE"}), document.body)\n'
+    },
+    proof: /<p>/
+  },
+  {
+    name: 'less',
+    dependencies: {less: '^4.4.0'},
+    files: {
+      'page.less': '@tone: rgb(1, 2, 3);\n.a { .b { color: @tone } }\n',
+      'page.js': 'import "./page.less"\n'
+    },
+    proof: /\.a \.b/
+  },
+  {
+    name: 'sass',
+    dependencies: {sass: '^1.90.0'},
+    files: {
+      'page.scss': '$tone: rgb(1, 2, 3);\n.a { .b { color: $tone } }\n',
+      'page.js': 'import "./page.scss"\n'
+    },
+    proof: /\.a \.b/
+  }
+]
+
+export function writeFrameworkProject(dir, {name, dependencies, files}) {
+  const all = {
+    'package.json': JSON.stringify({
+      name: `smoke-${name.replace(/\s/g, '')}`,
+      private: true,
+      dependencies
+    }),
+    'manifest.json': JSON.stringify({
+      manifest_version: 3,
+      name: `Smoke ${name}`,
+      version: '1.0.0',
+      action: {default_popup: 'page.html'}
+    }),
+    'page.html':
+      '<!doctype html><div id="app"></div><script type="module" src="./page.js"></script>',
+    ...files
+  }
+
+  mkdirSync(dir, {recursive: true})
+
+  for (const [file, content] of Object.entries(all)) {
+    writeFileSync(join(dir, file), content)
+  }
+}
+
+export function readBuild(distDir) {
+  return readdirSync(distDir, {recursive: true})
+    .map(String)
+    .filter((file) => /\.(js|css)$/.test(file))
+    .map((file) => readFileSync(join(distDir, file), 'utf8'))
+    .join('\n')
+}
 
 export function measureInstall(nodeModulesDir) {
   let bytes = 0
@@ -320,6 +431,44 @@ function main() {
       }
 
       console.log('Scenario B ok: build runs from packed tarballs')
+    } finally {
+      rmSync(tmp, {recursive: true, force: true})
+    }
+  }
+
+  // Scenario C: the CLI sits apart from the project, the way npx runs it, and
+  // every framework compiles with the copy the project installs.
+  {
+    const tmp = mkdtempSync(join(tmpdir(), 'extjs-smoke-c-'))
+
+    try {
+      const cliDir = join(tmp, 'cli')
+      mkdirSync(cliDir)
+      installTarballs(cliDir)
+      const cli = join(cliDir, 'node_modules', 'extension', 'dist', 'cli.cjs')
+
+      for (const project of FRAMEWORK_PROJECTS) {
+        const projectDir = join(tmp, project.name.replace(/\s/g, '-'))
+        writeFrameworkProject(projectDir, project)
+        run('npm', ['i', '--no-audit', '--no-fund'], {cwd: projectDir})
+        run(
+          process.execPath,
+          [cli, 'build', projectDir, '--browser=chromium'],
+          {cwd: projectDir}
+        )
+
+        const built = readBuild(join(projectDir, 'dist', 'chromium'))
+
+        if (!project.proof.test(built)) {
+          throw new Error(
+            `The ${project.name} project built, but ${project.proof} is nowhere in its output`
+          )
+        }
+      }
+
+      console.log(
+        `Scenario C ok: ${FRAMEWORK_PROJECTS.map(({name}) => name).join(', ')} build with the project's own compilers`
+      )
     } finally {
       rmSync(tmp, {recursive: true, force: true})
     }
