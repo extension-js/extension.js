@@ -33,7 +33,7 @@ export function isUsingLess(projectPath: string): boolean {
   return false
 }
 
-export interface LessLoader {
+interface LessLoader {
   loader: string
   options: {implementation?: string}
 }
