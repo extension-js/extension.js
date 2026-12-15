@@ -720,6 +720,40 @@ describe("the controlled copy's content security policy", () => {
     )
   })
 
+  // Firefox refuses a theme that carries content_security_policy.
+  it.each([
+    'firefox',
+    'chrome'
+  ])('leaves a static theme manifest as built on %s', async (browser) => {
+    const {projectDir, distPath, shipped} = makeFirefoxProject({
+      manifest_version: 3,
+      background: undefined,
+      theme: {colors: {frame: [10, 20, 30]}}
+    })
+
+    fs.rmSync(path.join(distPath, 'background'), {recursive: true})
+
+    session = await startProductionControl({
+      parts: controlledBuildParts,
+      packageJsonDir: projectDir,
+      browser,
+      command: 'start',
+      distPath,
+      allowControl: true
+    })
+
+    expect(controlledManifest(session.controlledPath)).toEqual(
+      JSON.parse(shipped)
+    )
+
+    expect(session.staticTheme).toBe(true)
+
+    const message = refusal(session)
+
+    expect(message).toContain('static theme')
+    expect(message).not.toContain('Declare background')
+  })
+
   it("drops upgrade-insecure-requests from the author's policy and admits the control port", async () => {
     const {projectDir, distPath, shipped} = makeFirefoxProject({
       manifest_version: 3,

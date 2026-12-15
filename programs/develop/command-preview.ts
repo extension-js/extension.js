@@ -720,7 +720,8 @@ async function runPreview(
           launchPath,
           outputPath,
           Boolean(previewOptions.allowEval),
-          session.backgroundAssets.length > 0
+          session.backgroundAssets.length > 0,
+          session.staticTheme
         )
       )
     }

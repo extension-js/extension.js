@@ -14,6 +14,7 @@ import parse from 'content-security-policy-parser'
 import {isGeckoBasedBrowser, isWebkitBasedBrowser} from '../../lib/constants'
 import {prependBehindTakeBlock} from '../../lib/extension-base-from-stack'
 import {describeJsonParseFailure} from '../../lib/json-parse-position'
+import {isStaticTheme} from '../../lib/manifest-utils'
 import {isSameOrInsidePath} from '../../lib/real-path'
 import {
   actionsPath,
@@ -85,6 +86,8 @@ export interface ProductionControlSession {
   // Project-relative, as the ready contract publishes it.
   logsPath: string
   backgroundAssets: string[]
+  // A theme runs no code, so no background could be added for the bridge.
+  staticTheme: boolean
   broker: BridgeBroker
   close(): Promise<void>
 }
@@ -274,7 +277,7 @@ function prepareControlledBuild(input: {
   instanceId: string
   host?: string
   browser?: string
-}): string[] {
+}): {backgroundAssets: string[]; staticTheme: boolean} {
   fs.rmSync(input.controlledPath, {recursive: true, force: true})
   fs.mkdirSync(path.dirname(input.controlledPath), {recursive: true})
   fs.cpSync(input.distPath, input.controlledPath, {recursive: true})
@@ -293,25 +296,31 @@ function prepareControlledBuild(input: {
     files: [],
     runsNone: false
   }
+  let staticTheme = false
 
   if (fs.existsSync(manifestPath)) {
     const manifest = readBuiltManifest(manifestPath)
     const controlSource = `ws://${input.host || '127.0.0.1'}:${input.controlPort}`
 
     declared = declaredBackgroundFiles(manifest, input.browser)
+    staticTheme = isStaticTheme(manifest)
 
-    fs.writeFileSync(
-      manifestPath,
-      JSON.stringify(
-        patchControlledManifest(
-          manifest,
-          controlSource,
-          input.parts.addPolicySources
-        ),
-        null,
-        2
+    // Firefox refuses a static theme that carries a policy, and a theme has
+    // no page or background for one to govern.
+    if (!staticTheme) {
+      fs.writeFileSync(
+        manifestPath,
+        JSON.stringify(
+          patchControlledManifest(
+            manifest,
+            controlSource,
+            input.parts.addPolicySources
+          ),
+          null,
+          2
+        )
       )
-    )
+    }
   }
 
   fs.writeFileSync(
@@ -363,7 +372,7 @@ function prepareControlledBuild(input: {
     injected.push(rel)
   }
 
-  return injected
+  return {backgroundAssets: injected, staticTheme}
 }
 
 export async function startProductionControl(
@@ -448,7 +457,7 @@ export async function startProductionControl(
       browser,
       options.distPath
     )
-    const backgroundAssets = prepareControlledBuild({
+    const {backgroundAssets, staticTheme} = prepareControlledBuild({
       parts: options.parts,
       distPath: options.distPath,
       controlledPath,
@@ -458,7 +467,7 @@ export async function startProductionControl(
       browser
     })
 
-    if (backgroundAssets.length === 0) broker.noteNoBackground()
+    if (backgroundAssets.length === 0) broker.noteNoBackground(staticTheme)
 
     return {
       controlPort: opened.port,
@@ -469,6 +478,7 @@ export async function startProductionControl(
         logsPath(packageJsonDir, browser)
       ),
       backgroundAssets,
+      staticTheme,
       broker,
       async close() {
         if (closed) return

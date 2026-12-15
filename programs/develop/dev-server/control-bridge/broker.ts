@@ -187,6 +187,7 @@ type ExecutorAbsence =
   | 'suspended-event-page'
   | 'browser-exited'
   | 'no-background'
+  | 'static-theme'
 
 // What runs the executor, as the engine names it. Firefox has no extension
 // service worker: its background is a page.
@@ -216,6 +217,11 @@ const EXECUTOR_ABSENT: Record<
     'channel and no retry changes that. Declare background.service_worker ' +
     '(Chromium) or background.scripts (Firefox) in the manifest, build ' +
     `again and restart extension ${command}`,
+  // A static theme runs no code, and a background would stop it being one.
+  'static-theme': (_secs, _engine, command = 'dev') =>
+    `no executor connected: this extension ${command} session loaded a static ` +
+    'theme, which runs no code, so nothing in it dials the control channel ' +
+    'and no retry changes that. The browser still applies the theme',
   'stale-resync-pending': (secs, engine, command = 'dev') =>
     `no executor connected: a ${backgroundNoun(engine)} from a previous ${sessionNoun(command)} ` +
     `dialed in ${secs}s ago and was told to full-reload; the resynced ` +
@@ -449,6 +455,7 @@ export class BridgeBroker {
   private readonly sessionCommand: BridgeSessionCommand
   // Set once the session learns the build it loaded carries no producer.
   private producerless = false
+  private staticTheme = false
   private lastProducerDisconnectedAt: number | null = null
   // The launcher's exit stamp, once the dev server has read it off ready.json.
   // Cleared by a producer hello, since a worker that talks means a browser
@@ -1419,8 +1426,9 @@ export class BridgeBroker {
   // The control bridge never bound, so from here on every absence names the
   // bind failure instead of a worker that was never given a port to dial.
   // A production build with no background has nothing that could dial in.
-  noteNoBackground(): void {
+  noteNoBackground(staticTheme = false): void {
     this.producerless = true
+    this.staticTheme = staticTheme
   }
 
   noteControlPortUnavailable(reason?: string | null): void {
@@ -1502,11 +1510,9 @@ export class BridgeBroker {
     }
 
     if (this.absentForNoBackground()) {
-      return EXECUTOR_ABSENT['no-background'](
-        undefined,
-        this.engine,
-        this.sessionCommand
-      )
+      return EXECUTOR_ABSENT[
+        this.staticTheme ? 'static-theme' : 'no-background'
+      ](undefined, this.engine, this.sessionCommand)
     }
 
     if (
