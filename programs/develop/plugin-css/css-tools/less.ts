@@ -6,11 +6,13 @@
 //  ╚═════╝╚══════╝╚══════╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
+import {codedError} from '../../lib/coded-error'
 import {resolveDevelopDistFile} from '../../lib/develop-context'
-import {debugLine, isDebug, prefix} from '../../lib/messaging'
+import {CODES, debugLine, isDebug, prefix} from '../../lib/messaging'
 import {
   ensureOptionalContractPackageResolved,
-  ensureOptionalPackageResolved
+  ensureOptionalPackageResolved,
+  formatInstallHint
 } from '../../lib/optional-deps-resolver'
 import {hasProjectDependency} from '../../lib/project-manifest'
 import * as messages from '../css-lib/messages'
@@ -59,10 +61,17 @@ export async function resolveLessLoader(
     dependencyId: 'less'
   })
 
+  // A listed package that Node cannot reach answers with the project folder.
+  if (implementation === projectPath) {
+    throw codedError(
+      CODES.E_OPTIONAL_DEP_UNRESOLVED,
+      messages.lessNotInstalled(formatInstallHint(projectPath, ['less']))
+    )
+  }
+
   return {
     loader: resolveDevelopDistFile('less-loader/dist/cjs/index'),
-    // A package Node cannot reach answers with the project folder instead.
-    options: implementation === projectPath ? {} : {implementation}
+    options: {implementation}
   }
 }
 

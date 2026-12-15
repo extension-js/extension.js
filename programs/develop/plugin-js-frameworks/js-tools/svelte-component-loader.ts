@@ -34,7 +34,8 @@ interface SvelteCompiler {
   ): {js: CompiledCode; warnings: SvelteWarning[]}
   preprocess(
     source: string,
-    preprocessors: unknown
+    preprocessors: unknown,
+    options: {filename: string}
   ): Promise<{
     map?: unknown
     dependencies?: string[]
@@ -180,10 +181,12 @@ export default function svelteComponentLoader(
   if (major === 3) compileOptions.format ??= 'esm'
 
   const compile = async (): Promise<[string, unknown]> => {
-    const processed = await svelte.preprocess(source, {
-      ...(options.preprocess as object | undefined),
-      filename: this.resourcePath
-    })
+    // Passed on as written: a list of preprocessors stays a list.
+    const processed = await svelte.preprocess(
+      source,
+      options.preprocess ?? [],
+      {filename: this.resourcePath}
+    )
 
     for (const file of processed.dependencies || []) this.addDependency(file)
     if (processed.map) compileOptions.sourcemap = processed.map
@@ -204,7 +207,15 @@ export default function svelteComponentLoader(
       js.map.sources = [this.resourcePath]
     }
 
-    if (options.hotReload && this.target !== 'node' && major < 5) {
+    // A project can ask for hot reload itself, and a shipped or server-rendered
+    // component still goes without it.
+    const canHotReload =
+      this.mode !== 'production' &&
+      process.env.NODE_ENV !== 'production' &&
+      this.target !== 'node' &&
+      compileOptions.generate !== 'ssr'
+
+    if (options.hotReload && canHotReload && major < 5) {
       const hotOptions = {...options.hotOptions}
 
       js.code = makeHotFor(svelte, hotOptions)(
