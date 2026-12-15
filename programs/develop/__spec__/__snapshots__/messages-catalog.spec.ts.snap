@@ -179,6 +179,7 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "unresolvedCssUrlRef: function(2)",
     "unresolvedScriptUrlRef: function(2)",
     "updatingTypeDefinitions: function(1)",
+    "usingManifestOver: function(3)",
     "writingTypeDefinitions: function(1)",
     "writingTypeDefinitionsError: function(1)",
     "zipArtifactNotCreated: function(3)",

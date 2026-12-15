@@ -73,6 +73,31 @@ export function declinedProjectRoot(
   )
 }
 
+// A build reads one manifest, and the other file may ask for other permissions.
+export function usingManifestOver(
+  projectPath: string,
+  manifestPath: string,
+  ignored: ReadonlyArray<{path: string; webApp: boolean}>
+) {
+  const shown = (filePath: string) =>
+    path.relative(projectPath, filePath) || filePath
+
+  return [
+    `${getLoggingPrefix('info')} ${colors.gray(`Using ${shown(manifestPath)} as the extension manifest.`)}`,
+    ...ignored.map(
+      (other) =>
+        `${colors.gray('IGNORED')} ${colors.underline(shown(other.path))}${other.webApp ? colors.gray(' (a web app manifest)') : ''}`
+    ),
+    ...(ignored.every((other) => other.webApp)
+      ? []
+      : [
+          colors.gray(
+            'A build reads one manifest. Keep only the one your extension ships.'
+          )
+        ])
+  ].join('\n')
+}
+
 export function remoteFetchTimedOut(target: string, ms: number) {
   return (
     `${getLoggingPrefix('error')} Timed out after ${Math.round(ms / 1000)} s fetching the remote file.\n` +

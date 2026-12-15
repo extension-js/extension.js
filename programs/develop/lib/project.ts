@@ -160,6 +160,9 @@ function announceDeclinedProjectRoot(
   )
 }
 
+// A start resolves the project twice, and a dev restart resolves it again.
+const announcedManifestChoices = new Set<string>()
+
 export interface ProjectStructure {
   manifestPath: string
   // Optional in web-only mode (no package manager present)
@@ -706,6 +709,12 @@ export function resolveProjectStructureSync(
   let manifestPath = fs.existsSync(srcManifestPath)
     ? srcManifestPath
     : rootManifestPath
+  // Every manifest this walk saw and left for another one.
+  const passedOver = new Set<string>()
+
+  if (manifestPath === srcManifestPath && fs.existsSync(rootManifestPath)) {
+    passedOver.add(rootManifestPath)
+  }
 
   if (!fs.existsSync(manifestPath)) {
     const missingManifestError = (candidates: string[] = []) => {
@@ -870,8 +879,8 @@ export function resolveProjectStructureSync(
     )
 
     if (alternatives.length === 1) {
+      passedOver.add(manifestPath)
       manifestPath = alternatives[0]
-      log(messages.resolvedWorkspaceManifest(projectPath, manifestPath))
     } else {
       throw codedError(
         CODES.E_MANIFEST_INVALID,
@@ -908,8 +917,10 @@ export function resolveProjectStructureSync(
       const fallbackRoot = path.join(projectRootDir, 'manifest.json')
 
       if (fs.existsSync(fallbackSrc)) {
+        passedOver.add(manifestPath)
         manifestPath = fallbackSrc
       } else if (fs.existsSync(fallbackRoot)) {
+        passedOver.add(manifestPath)
         manifestPath = fallbackRoot
       } else {
         throw codedError(
@@ -918,6 +929,28 @@ export function resolveProjectStructureSync(
         )
       }
     }
+  }
+
+  passedOver.delete(manifestPath)
+
+  const choice = [manifestPath, ...passedOver].join('::')
+
+  if (
+    passedOver.size > 0 &&
+    !options.quiet &&
+    !announcedManifestChoices.has(choice)
+  ) {
+    announcedManifestChoices.add(choice)
+    log(
+      messages.usingManifestOver(
+        projectPath,
+        manifestPath,
+        [...passedOver].map((ignored) => ({
+          path: ignored,
+          webApp: isPwaManifest(ignored)
+        }))
+      )
+    )
   }
 
   // A project manifest that does not own this extension is a stranger's
