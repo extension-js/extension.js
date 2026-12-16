@@ -38,6 +38,7 @@ import type {ParsedJson} from './parse-json-safe'
 import {resolveProjectStructureSync} from './project'
 import {markProjectPlugins} from './project-plugins'
 import {thrownFrom} from './thrown-location'
+import {readEsModuleSourceUnderPnp} from './yarn-pnp'
 
 // Keys this module introduced into process.env by loading a dotenv file, as
 // opposed to keys the shell or CI really set. dotenv.config mutates
@@ -900,6 +901,7 @@ async function loadConfigFileUncached(
     // The config is imported from its real path so relative imports resolve
     // and import.meta.dirname is the project, which a temp copy both broke.
     prepareImportMetaEnv(absolutePath)
+    readEsModuleSourceUnderPnp()
 
     const module = await import(configImportUrl(absolutePath, earlierRuns))
 

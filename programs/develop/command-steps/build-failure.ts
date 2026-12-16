@@ -6,7 +6,8 @@
 // ╚═════╝ ╚══════╝  ╚═══╝  ╚══════╝╚══════╝ ╚═════╝ ╚═╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
-import {accessSync, constants} from 'node:fs'
+import {accessSync, constants, existsSync} from 'node:fs'
+import * as path from 'node:path'
 import {codedError} from '../lib/coded-error'
 import * as messages from '../lib/messages'
 import {CODES, stripChannelPrefix} from '../lib/messaging'
@@ -50,6 +51,18 @@ const WRITE_REFUSALS: Record<string, string> = {
   EROFS: 'read-only file system'
 }
 
+// A first build creates its output folder, so the folder above it is the one
+// that can refuse.
+function nearestExisting(folder: string): string {
+  let current = path.resolve(folder)
+
+  while (!existsSync(current) && path.dirname(current) !== current) {
+    current = path.dirname(current)
+  }
+
+  return current
+}
+
 // The bundler reports a folder it may not write to as its own fatal error.
 // It is the output folder's state, so it is named as that, with the folder.
 export function outputNotWritable(thrown: unknown, outputRoot: string) {
@@ -66,7 +79,7 @@ export function outputNotWritable(thrown: unknown, outputRoot: string) {
     // A native filesystem error can omit the path. Confirm the folder itself
     // refuses writes before attributing a compiler failure to it.
     try {
-      accessSync(outputRoot, constants.W_OK)
+      accessSync(nearestExisting(outputRoot), constants.W_OK)
     } catch (error) {
       code = (error as NodeJS.ErrnoException).code
     }

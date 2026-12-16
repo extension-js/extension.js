@@ -281,6 +281,15 @@ export function getContractVerificationFailuresFromKnownLocations(
 
     if (!fromPackagePath) {
       failures.push(rule.fromPackage)
+
+      // Named in the same message, so the project installs once.
+      if (
+        process.versions.pnp &&
+        !declaresDependency(projectPath, rule.packageId)
+      ) {
+        failures.push(rule.packageId)
+      }
+
       continue
     }
 

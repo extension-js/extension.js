@@ -26,6 +26,7 @@ import {
   hasProjectDependency,
   readProjectDependencies
 } from '../../lib/project-manifest'
+import {findPnpApi} from '../../lib/yarn-pnp'
 import type {StyleLoaderOptions} from '../common-style-loaders'
 import * as messages from '../css-lib/messages'
 import {reportStyleDiagnostic} from '../css-lib/style-diagnostics'
@@ -592,6 +593,9 @@ function requireFromProject(base: string, id: string): AnyModule {
   const req = createRequire(path.join(base, '__extensionjs__.js'))
 
   if (id.startsWith('.') || path.isAbsolute(id)) return req(id)
+
+  // Yarn's install map lists what the project declares and nothing else.
+  if (findPnpApi(base)) return req(id)
 
   const resolved = fs.realpathSync(req.resolve(id))
 

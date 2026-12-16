@@ -51,7 +51,9 @@
 ## Also
 
 - A Vue component in an extension page keeps its state when you edit its template or styles in Chromium browsers.
-- Vue projects build under Yarn Plug'n'Play.
+- Vue, Svelte and Tailwind projects build under Yarn Plug'n'Play with its default shared cache.
+- `extension.config.js`, `vue.loader.js` and `svelte.loader.js` load under Yarn Plug'n'Play when `package.json` has no `"type"`.
+- A Solid project under Yarn Plug'n'Play is told to install `@babel/core`, where the build used to fail inside Babel.
 - `vue-loader`, `svelte-loader` and `less-loader` are no longer needed in your project. A copy your project lists is still used.
 - A Vue project that lists `vue-loader` builds under Yarn without `webpack` installed.
 - `extension start` and `extension preview` with `--allow-control` load a static theme in Firefox, which refused it before.

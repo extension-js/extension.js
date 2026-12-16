@@ -12,6 +12,7 @@ import {pathToFileURL} from 'node:url'
 import {codedError} from '../../lib/coded-error'
 import {CODES, debugLine, isDebug} from '../../lib/messaging'
 import type {AnyModule} from '../../lib/optional-deps-resolver'
+import {readEsModuleSourceUnderPnp} from '../../lib/yarn-pnp'
 import * as messages from './messages'
 import type {Notice} from './session-notices'
 
@@ -67,6 +68,8 @@ export async function loadLoaderOptions(
     }
 
     try {
+      readEsModuleSourceUnderPnp()
+
       const module = await import(pathToFileURL(configPath).href)
 
       return module.default || module

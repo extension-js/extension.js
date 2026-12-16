@@ -82,12 +82,21 @@ const OPTIONAL_DEPENDENCY_CONTRACTS = {
       'babel-preset-solid',
       '@babel/preset-typescript'
     ]),
-    verificationRules: installRootRules([
-      'babel-loader',
-      '@babel/core',
-      'babel-preset-solid',
-      '@babel/preset-typescript'
-    ])
+    verificationRules: [
+      ...installRootRules([
+        'babel-loader',
+        '@babel/core',
+        'babel-preset-solid',
+        '@babel/preset-typescript'
+      ]),
+      // The preset loads Babel itself. Yarn's Plug'n'Play hides a copy the
+      // project does not declare, and Babel then fails from deep inside.
+      {
+        type: 'module-context-resolve',
+        fromPackage: '@babel/preset-typescript',
+        packageId: '@babel/core'
+      }
+    ]
   }),
   svelte: defineContract({
     id: 'svelte',
