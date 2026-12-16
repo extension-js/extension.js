@@ -72,8 +72,9 @@ export function outputNotWritable(thrown: unknown, outputRoot: string) {
     }
   }
 
-  if (!code || !Object.prototype.hasOwnProperty.call(WRITE_REFUSALS, code))
-    {return undefined}
+  if (!code || !Object.prototype.hasOwnProperty.call(WRITE_REFUSALS, code)) {
+    return undefined
+  }
 
   return Object.assign(
     codedError(
