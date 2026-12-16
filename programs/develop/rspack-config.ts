@@ -60,6 +60,7 @@ import {
 } from './plugin-compilation/node-builtins'
 import {OneDiagnosticPerLocationPlugin} from './plugin-compilation/one-diagnostic-per-location'
 import {PackageRootQueryPlugin} from './plugin-compilation/package-root-query'
+import {PnpSharedCachePlugin} from './plugin-compilation/pnp-shared-cache'
 import {UnresolvedBareRequires} from './plugin-compilation/unresolved-bare-requires'
 import {CssPlugin} from './plugin-css'
 import {JsFrameworksPlugin} from './plugin-js-frameworks'
@@ -314,6 +315,7 @@ export default function webpackConfig(
     missingReferences,
     new NodeBuiltinsPlugin(),
     new HiddenPackageSubpathPlugin(),
+    new PnpSharedCachePlugin(),
     new PackageRootQueryPlugin(),
     new OneDiagnosticPerLocationPlugin(),
     // A watch session sees an edit when the file reports it, not when a busy

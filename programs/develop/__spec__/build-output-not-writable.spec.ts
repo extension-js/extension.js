@@ -41,6 +41,24 @@ describe('a build whose output folder cannot be written', () => {
   })
 
   it.runIf(canLock)(
+    'names the folder when it does not exist and the one above refuses it',
+    () => {
+      const root = project()
+      const error = new Error(
+        'Rspack FS Error: IO error: Permission denied (os error 13)'
+      )
+
+      fs.chmodSync(root, 0o555)
+      locked.push(root)
+
+      expect(outputNotWritable(error, path.join(root, 'dist'))).toMatchObject({
+        code: 'E_OUTPUT_NOT_WRITABLE',
+        message: expect.stringContaining('EACCES: permission denied')
+      })
+    }
+  )
+
+  it.runIf(canLock)(
     'names the folder and its state, and no bundler',
     async () => {
       const root = project()

@@ -499,6 +499,47 @@ describe('maybeUsePostCss with Tailwind', () => {
     }
   })
 
+  // Plug'n'Play writes no node_modules, so only Yarn's map can vouch for it.
+  it("takes the Tailwind Yarn's Plug'n'Play map gives the project", async () => {
+    const cache = makeProject({}, 'extjs-css-pnp-')
+    fakePackage(cache, '@tailwindcss/postcss')
+    const root = makeProject({
+      'package.json': packageJson({
+        devDependencies: {'@tailwindcss/postcss': '^4.0.0'}
+      })
+    })
+    const Module = createRequire(import.meta.url)('node:module')
+    const versions = {
+      configurable: true,
+      enumerable: true,
+      ...Object.getOwnPropertyDescriptor(process, 'versions')
+    }
+    const previous = process.env.NODE_PATH
+
+    process.env.NODE_PATH = path.join(cache, 'node_modules')
+    Module._initPaths()
+    Module.findPnpApi = () => ({})
+    Object.defineProperty(process, 'versions', {
+      ...versions,
+      value: {...process.versions, pnp: '3'}
+    })
+
+    try {
+      await maybeUsePostCss(root, {mode: 'development'})
+
+      expect(calls(cache)).toEqual([
+        {id: '@tailwindcss/postcss', opts: {base: root}}
+      ])
+    } finally {
+      Object.defineProperty(process, 'versions', versions)
+      delete Module.findPnpApi
+      if (previous === undefined) delete process.env.NODE_PATH
+      else process.env.NODE_PATH = previous
+
+      Module._initPaths()
+    }
+  })
+
   it('says once that a Tailwind named in the config is not installed', async () => {
     const root = makeProject({
       'package.json': packageJson({

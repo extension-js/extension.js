@@ -61,6 +61,30 @@ describe('optional-deps-resolver', () => {
     developInstallRoot = undefined
   })
 
+  it('names the Babel a Solid preset cannot reach from where it sits', async () => {
+    const {getContractVerificationFailuresFromKnownLocations} = await import(
+      '../optional-deps-resolver'
+    )
+    const {getOptionalDependencyContract} = await import(
+      '../optional-deps-contracts'
+    )
+    const missing = () =>
+      getContractVerificationFailuresFromKnownLocations(
+        getOptionalDependencyContract('solid'),
+        projectPath
+      )
+
+    // Extension.js carries its own loader and Babel, the project the presets.
+    createPackage(runtimePath, 'babel-loader', '')
+    createPackage(runtimePath, '@babel/core', '')
+    createPackage(projectPath, 'babel-preset-solid', '')
+    createPackage(projectPath, '@babel/preset-typescript', '')
+    expect(missing()).toEqual(['@babel/core'])
+
+    createPackage(projectPath, '@babel/core', '')
+    expect(missing()).toEqual([])
+  })
+
   it('resolves optional package from project root when already installed', async () => {
     const dependencyId = '@extjs-test/postcss-loader'
     createPackage(
