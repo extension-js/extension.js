@@ -13,7 +13,7 @@
 
 export const TEMPLATE_CORPUS_REPO = 'extension-js/templates'
 
-export const TEMPLATE_CORPUS_REF = '9f4b95f1509d2f881db9443bb69028528f31fff1'
+export const TEMPLATE_CORPUS_REF = '68a7258bb770177c6a8a0f2fa22d5e52b7120747'
 
 export const TEMPLATE_CORPUS_SLUGS: readonly string[] = [
   'action',
@@ -21,6 +21,7 @@ export const TEMPLATE_CORPUS_SLUGS: readonly string[] = [
   'action-preact',
   'action-react',
   'action-svelte',
+  'action-typescript-pdf',
   'action-vue',
   'ai-chatgpt',
   'ai-claude',
@@ -67,6 +68,8 @@ export const TEMPLATE_CORPUS_SLUGS: readonly string[] = [
   'newtab-svelte',
   'newtab-svelte-router',
   'newtab-typescript',
+  'newtab-typescript-sqlite',
+  'newtab-typescript-webp',
   'newtab-vue',
   'newtab-vue-router',
   'playwright',
