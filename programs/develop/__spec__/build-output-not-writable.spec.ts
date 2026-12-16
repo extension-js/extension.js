@@ -1,6 +1,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {afterEach, describe, expect, it, vi} from 'vitest'
+import {outputNotWritable} from '../command-steps/build-failure'
 import {buildProject} from './helpers/build-project'
 import {writeExtensionProject} from './helpers/extension-project'
 import {trackTempFolders} from './helpers/temp-folders'
@@ -30,6 +31,15 @@ function project() {
 const canLock = process.platform !== 'win32' && process.getuid?.() !== 0
 
 describe('a build whose output folder cannot be written', () => {
+  it('keeps an unlocated permission error when the output folder is writable', () => {
+    const root = project()
+    const error = new Error(
+      'Rspack FS Error: IO error: Permission denied (os error 13)'
+    )
+
+    expect(outputNotWritable(error, root)).toBeUndefined()
+  })
+
   it.runIf(canLock)(
     'names the folder and its state, and no bundler',
     async () => {

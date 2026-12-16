@@ -6,6 +6,7 @@
 // ╚═════╝ ╚══════╝  ╚═══╝  ╚══════╝╚══════╝ ╚═════╝ ╚═╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
+import {accessSync, constants} from 'node:fs'
 import {codedError} from '../lib/coded-error'
 import * as messages from '../lib/messages'
 import {CODES, stripChannelPrefix} from '../lib/messaging'
@@ -53,9 +54,27 @@ const WRITE_REFUSALS: Record<string, string> = {
 // It is the output folder's state, so it is named as that, with the folder.
 export function outputNotWritable(thrown: unknown, outputRoot: string) {
   const text = thrown instanceof Error ? thrown.message : String(thrown)
-  const code = Object.keys(WRITE_REFUSALS).find((name) => text.includes(name))
+  let code: string | undefined
 
-  if (!code || !text.includes(outputRoot)) return undefined
+  if (text.includes(outputRoot)) {
+    code = Object.keys(WRITE_REFUSALS).find((name) => text.includes(name))
+  } else if (
+    /Rspack FS Error: IO error: (?:Permission denied|Operation not permitted|Read-only file system) \(os error \d+\)/i.test(
+      text
+    )
+  ) {
+    // A native filesystem error can omit the path. Confirm the folder itself
+    // refuses writes before attributing a compiler failure to it.
+    try {
+      accessSync(outputRoot, constants.W_OK)
+    } catch (error) {
+      code = (error as NodeJS.ErrnoException).code
+    }
+  }
+
+  if (!code || !Object.prototype.hasOwnProperty.call(WRITE_REFUSALS, code)) {
+    return undefined
+  }
 
   return Object.assign(
     codedError(
