@@ -7,7 +7,7 @@
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
 import {getDevExtension} from '@/background/define-initial-tab'
-import {sessionBrowser} from '@/background/session-flags'
+import {readSessionFlags, sessionBrowser} from '@/background/session-flags'
 import logo from '@/images/logo.png'
 import {applyTheme} from '@/lib/utils'
 
@@ -191,7 +191,11 @@ function renderWelcome(root: HTMLElement) {
         }
 
         if (isFirefox && !userIconUrl.startsWith('data:')) {
-          const dataUrl = await resolveIconInBackground(userIconUrl)
+          // The background fetch only succeeds for a web accessible icon,
+          // so the copy the CLI wrote at launch stands in for the rest.
+          const dataUrl =
+            (await resolveIconInBackground(userIconUrl)) ||
+            (await readSessionFlags()).icon
           if (turn !== painting) return
 
           icon.src = dataUrl || logo

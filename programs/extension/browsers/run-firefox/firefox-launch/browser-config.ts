@@ -9,7 +9,10 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {humanLine, isDebug} from '../../../helpers/messaging'
-import {stageCompanionForSession} from '../../browsers-lib/companion-session'
+import {
+  projectIconDataUrl,
+  stageCompanionForSession
+} from '../../browsers-lib/companion-session'
 import {
   type ConfigPreferencesRecord,
   configPreferencesNeedWarning,
@@ -317,14 +320,18 @@ export async function resolveFirefoxLaunchConfig(
   // per-session copy, and the profile dir is the one place only this run owns.
   // The starting URL lands in the launch tab after the add-on installs, so
   // the companion's first-run welcome page has to open behind it.
+  // Firefox lets no add-on read another's files, so the welcome page gets
+  // the project's icon through the same copy.
+  const extensionPaths = configOptions.extension
+    ? toExtensionLoadList(configOptions.extension)
+    : []
   const extensionsToLoad = stageCompanionForSession({
-    extensionPaths: configOptions.extension
-      ? toExtensionLoadList(configOptions.extension)
-      : [],
+    extensionPaths,
     noOpen: configOptions.noOpen,
     startingUrl: Boolean(resolveStartingUrl(configOptions)),
     stageRoot: profilePath || undefined,
-    provision
+    provision,
+    icon: configOptions.noOpen ? undefined : projectIconDataUrl(extensionPaths)
   })
 
   const parts = ['--verbose']

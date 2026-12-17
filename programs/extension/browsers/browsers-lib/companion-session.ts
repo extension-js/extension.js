@@ -22,7 +22,25 @@ const COMPANION_DIR_NAME = 'extension-js-devtools'
 export interface CompanionSessionFlags {
   noOpen: boolean
   startingUrl: boolean
+  // The project's icon as a data URL, for a browser whose add-ons cannot
+  // read each other's files.
+  icon?: string
 }
+
+const THEME_DIR_NAME = 'extension-js-theme'
+
+const ICON_MIME_TYPES: Record<string, string> = {
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif'
+}
+
+// The session file is fetched whole by the companion, so a huge icon is
+// left out and the welcome page keeps its own logo.
+const ICON_MAX_BYTES = 512 * 1024
 
 export function isDevtoolsCompanionPath(extensionPath: string): boolean {
   return path
@@ -56,6 +74,48 @@ export function companionPathsForCdpLoad(
 
     return !readManifest(extensionPath)?.theme
   })
+}
+
+// The largest icon of the project's built manifest, as a data URL. The
+// project is the last path that is neither of the bundled companions.
+export function projectIconDataUrl(
+  extensionPaths: string[]
+): string | undefined {
+  const projectPath = [...extensionPaths].reverse().find((extensionPath) => {
+    const segments = path.normalize(String(extensionPath || '')).split(/[\\/]+/)
+
+    return (
+      !segments.includes(COMPANION_DIR_NAME) &&
+      !segments.includes(THEME_DIR_NAME)
+    )
+  })
+
+  if (!projectPath) return undefined
+
+  const icons = readManifest(projectPath)?.icons
+  if (!icons || typeof icons !== 'object') return undefined
+
+  const largest = Object.entries(icons as Record<string, unknown>)
+    .filter(
+      (entry): entry is [string, string] =>
+        typeof entry[1] === 'string' && Number(entry[0]) > 0
+    )
+    .sort((a, b) => Number(b[0]) - Number(a[0]))[0]
+
+  if (!largest) return undefined
+
+  try {
+    const root = path.resolve(projectPath)
+    const file = path.resolve(root, largest[1].replace(/^[\\/]+/, ''))
+    const mime = ICON_MIME_TYPES[path.extname(file).toLowerCase()]
+
+    if (!mime || !file.startsWith(root + path.sep)) return undefined
+    if (fs.statSync(file).size > ICON_MAX_BYTES) return undefined
+
+    return `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`
+  } catch {
+    return undefined
+  }
 }
 
 // Keeps the extension-js-devtools segment so every companion filter in the
@@ -92,9 +152,10 @@ export function stageCompanionForSession(input: {
   startingUrl?: boolean
   stageRoot?: string
   provision?: boolean
+  icon?: string
 }): string[] {
   const {extensionPaths} = input
-  const plain = !input.noOpen && !input.startingUrl
+  const plain = !input.noOpen && !input.startingUrl && !input.icon
   if (plain || !input.stageRoot) return extensionPaths
 
   const index = extensionPaths.findIndex((p) => isDevtoolsCompanionPath(p))
@@ -110,7 +171,8 @@ export function stageCompanionForSession(input: {
       fs.cpSync(source, staged, {recursive: true})
       const flags: CompanionSessionFlags = {
         noOpen: Boolean(input.noOpen),
-        startingUrl: Boolean(input.startingUrl)
+        startingUrl: Boolean(input.startingUrl),
+        ...(input.icon ? {icon: input.icon} : {})
       }
       fs.writeFileSync(
         path.join(staged, COMPANION_SESSION_FLAGS_FILE),
