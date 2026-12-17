@@ -348,6 +348,7 @@ function readHighlights(file) {
 }
 
 const UPGRADE_TITLE = 'Upgrade notes'
+const HIGHLIGHTS_TITLE = 'Highlights'
 
 // The long tail of a release is printed folded, so the top of the notes stays
 // a short list. Upgrade notes are printed first and open.
@@ -363,10 +364,13 @@ function readFolded(file, version = '') {
 
 const NOTHING = '- No user-facing changes.'
 
+// A reader that drops raw HTML, such as a Dependabot pull request, shows the
+// list with no fold, so the title is a heading and not the fold's label.
 function details(title, items) {
   const body = items.map((item) => `- ${item}`).join('\n')
+  const count = `${items.length} more ${items.length === 1 ? 'change' : 'changes'}`
 
-  return `<details>\n<summary>${title} (${items.length})</summary>\n\n${body}\n\n</details>`
+  return `### ${title}\n\n<details>\n<summary>${count}</summary>\n\n${body}\n\n</details>`
 }
 
 // The reader is someone weighing a version bump: what to do first, what is
@@ -390,8 +394,11 @@ function formatMarkdown({
     )
   }
 
+  // Under its own heading, or Markdown joins it to the upgrade notes list.
   if (highlights.length > 0) {
-    sections.push(highlights.map((h) => `- ${h}`).join('\n'))
+    sections.push(
+      `### ${HIGHLIGHTS_TITLE}\n\n${highlights.map((h) => `- ${h}`).join('\n')}`
+    )
   }
 
   for (const group of rest) sections.push(details(group.title, group.items))
