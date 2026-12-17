@@ -10,6 +10,8 @@ export type SessionFlags = {
   noOpen: boolean
   // The session opens a starting URL, so the welcome page stays behind it.
   startingUrl: boolean
+  // The project's icon as a data URL, written by the CLI for Firefox.
+  icon?: string
 }
 
 // The build ships this file from public/ with noOpen false. Under --no-open
@@ -27,9 +29,15 @@ export function parseSessionFlags(raw: unknown): SessionFlags {
   const record =
     raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
 
+  const icon =
+    typeof record.icon === 'string' && record.icon.startsWith('data:image/')
+      ? record.icon
+      : undefined
+
   return {
     noOpen: record.noOpen === true,
-    startingUrl: record.startingUrl === true
+    startingUrl: record.startingUrl === true,
+    ...(icon ? {icon} : {})
   }
 }
 

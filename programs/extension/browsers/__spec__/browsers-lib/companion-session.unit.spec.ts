@@ -6,6 +6,7 @@ import {
   COMPANION_SESSION_FLAGS_FILE,
   companionPathsForCdpLoad,
   isDevtoolsCompanionPath,
+  projectIconDataUrl,
   stageCompanionForSession,
   stagedCompanionPath,
   stageRootWithoutProfile
@@ -232,6 +233,90 @@ describe('stageCompanionForSession', () => {
         stageRoot: profile
       })
     ).toBe(list)
+  })
+})
+
+describe('the project icon in the session file', () => {
+  const pixel = Buffer.from('not really a png')
+
+  function writeProjectIcons(icons: Record<string, string>) {
+    fs.writeFileSync(path.join(user, 'manifest.json'), JSON.stringify({icons}))
+    fs.mkdirSync(path.join(user, 'images'), {recursive: true})
+    fs.writeFileSync(path.join(user, 'images', 'small.png'), 'small')
+    fs.writeFileSync(path.join(user, 'images', 'large.png'), pixel)
+  }
+
+  it('reads the largest manifest icon of the project, not of a companion', () => {
+    writeProjectIcons({'16': 'images/small.png', '128': '/images/large.png'})
+    const theme = path.join(root, 'extension-js-theme', 'dist', 'firefox')
+
+    expect(projectIconDataUrl([companion, theme, user])).toBe(
+      `data:image/png;base64,${pixel.toString('base64')}`
+    )
+  })
+
+  it('answers nothing for no icons, a missing file, a file outside the project or an unknown type', () => {
+    expect(projectIconDataUrl([companion, user])).toBeUndefined()
+    expect(projectIconDataUrl([companion])).toBeUndefined()
+
+    writeProjectIcons({'128': 'images/gone.png'})
+    expect(projectIconDataUrl([companion, user])).toBeUndefined()
+
+    fs.writeFileSync(path.join(root, 'outside.png'), pixel)
+    writeProjectIcons({'128': '../../../outside.png'})
+    expect(projectIconDataUrl([companion, user])).toBeUndefined()
+
+    fs.writeFileSync(path.join(user, 'images', 'icon.bmp'), pixel)
+    writeProjectIcons({'128': 'images/icon.bmp'})
+    expect(projectIconDataUrl([companion, user])).toBeUndefined()
+  })
+
+  it('stages a copy for the icon alone, and writes it beside the flags', () => {
+    const icon = 'data:image/png;base64,AAAA'
+    const next = stageCompanionForSession({
+      extensionPaths: [companion, user],
+      stageRoot: profile,
+      icon
+    })
+
+    const staged = stagedCompanionPath(profile, companion)
+    expect(next).toEqual([staged, user])
+    expect(
+      JSON.parse(
+        fs.readFileSync(path.join(staged, COMPANION_SESSION_FLAGS_FILE), 'utf8')
+      )
+    ).toEqual({noOpen: false, startingUrl: false, icon})
+  })
+
+  it('gives a Firefox launch the project icon, and none under --no-open', async () => {
+    writeProjectIcons({'128': 'images/large.png'})
+    const firefoxProfile = path.join(root, 'profiles', 'firefox-profile', 'dev')
+    const staged = stagedCompanionPath(firefoxProfile, companion)
+    const launch = (noOpen: boolean) =>
+      resolveFirefoxLaunchConfig(
+        {options: {mode: 'development', context: root, output: {path: user}}},
+        firefoxOptions({
+          extension: [companion, user],
+          browser: 'firefox',
+          profile: firefoxProfile,
+          noOpen,
+          mode: 'development'
+        })
+      )
+    const flags = () =>
+      JSON.parse(
+        fs.readFileSync(path.join(staged, COMPANION_SESSION_FLAGS_FILE), 'utf8')
+      )
+
+    expect((await launch(false)).extensionsToLoad).toEqual([staged, user])
+    expect(flags()).toEqual({
+      noOpen: false,
+      startingUrl: false,
+      icon: `data:image/png;base64,${pixel.toString('base64')}`
+    })
+
+    await launch(true)
+    expect(flags()).toEqual({noOpen: true, startingUrl: false})
   })
 })
 
