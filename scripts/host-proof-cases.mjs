@@ -747,7 +747,7 @@ async function main() {
   }
 
   const set = value('--set') ?? ''
-  const cli = value('--cli') ?? ''
+  const cli = path.resolve(value('--cli') ?? '')
   const firefox = value('--firefox') ?? FIREFOX
   const runs = Number(value('--runs') ?? 10)
 
@@ -759,7 +759,7 @@ async function main() {
   }
 
   // A real path, so a process command line and this script spell it alike.
-  const work = fs.realpathSync(
+  const work = fs.realpathSync.native(
     fs.mkdtempSync(path.join(os.tmpdir(), 'host-proofs-'))
   )
 
