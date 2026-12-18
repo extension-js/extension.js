@@ -1,0 +1,137 @@
+name: CI – Windows and macOS Hosts
+
+# Rules that only a real Windows or macOS host can prove: a project created on
+# Windows, a pinned browser binary, the Firefox process a session adopts, and
+# a warning Firefox prints in a tab. Advisory: neither CI nor a release waits
+# for it, since it leans on the browsers the hosted images ship.
+on:
+  schedule:
+    - cron: '10 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/host-proof-cases.mjs'
+      - '.github/workflows/host-proofs.yml'
+
+permissions:
+  contents: read
+
+# A new push to a pull request supersedes its run, a run of main always reports.
+concurrency:
+  group: host-proofs-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Every host installs the tarballs this commit packs, the way a user gets
+  # the CLI, so no host builds and all of them test the same bytes.
+  build:
+    name: Pack the CLI
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: '22'
+      - name: Compile
+        run: pnpm compile
+      - name: Pack the four packages and the cases
+        run: |
+          mkdir -p host-proofs/packs
+          for program in create develop install extension; do
+            pnpm --dir "programs/$program" pack --pack-destination "$PWD/host-proofs/packs"
+          done
+          cp scripts/host-proof-cases.mjs host-proofs/
+          ls -la host-proofs host-proofs/packs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: host-proofs
+          path: host-proofs
+          retention-days: 3
+
+  host:
+    name: ${{ matrix.set }} on ${{ matrix.os }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # Downloads the packed CLI of this run
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2022, set: create}
+          - {os: windows-2025, set: create}
+          - {os: windows-11-arm, set: create}
+          - {os: windows-2025, set: pins}
+          - {os: macos-15, set: pins}
+          - {os: windows-2025, set: cleanup-warning}
+          - {os: macos-15, set: cleanup-warning}
+          - {os: windows-2025, set: handoff}
+          - {os: macos-15, set: handoff}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Fetch the packed CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n host-proofs -D host-proofs
+      - name: Install the packed CLI
+        run: |
+          mkdir cli
+          cd cli
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund ../host-proofs/packs/*.tgz
+          node node_modules/extension/bin/extension.cjs --version
+      # The hosted images ship Firefox. An image that drops it gets it back here.
+      - name: Find Firefox
+        if: matrix.set != 'create'
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            FIREFOX='C:\Program Files\Mozilla Firefox\firefox.exe'
+            [ -f "$FIREFOX" ] || choco install firefox -y --no-progress
+          else
+            FIREFOX=/Applications/Firefox.app/Contents/MacOS/firefox
+            [ -x "$FIREFOX" ] || brew install --cask firefox
+          fi
+          "$FIREFOX" --version || true
+      - name: Run the ${{ matrix.set }} cases
+        env:
+          # A headed browser, the way a person runs it.
+          EXTENSION_BROWSER_FLAGS: ''
+          CASE_SET: ${{ matrix.set }}
+        run: node host-proofs/host-proof-cases.mjs --set "$CASE_SET" --cli cli/node_modules/extension/bin/extension.cjs
+
+  # A run of main puts a red host in the issue tracker and closes it when green.
+  report:
+    needs: host
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # report-red-lane.sh opens or comments on the red lane issue
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RED_LANE_REPRO: |
+        Dispatch "CI – Windows and macOS Hosts" on main. On a Windows or macOS machine, with the CLI installed in a folder:
+        node scripts/host-proof-cases.mjs --set <create|pins|cleanup-warning|handoff> --cli <folder>/node_modules/extension/bin/extension.cjs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Report a red host
+        if: needs.host.result == 'failure'
+        run: bash scripts/report-red-lane.sh "Windows and macOS hosts"
+      - name: Close the red host
+        if: needs.host.result == 'success'
+        run: bash scripts/close-red-lane.sh "Windows and macOS hosts"
