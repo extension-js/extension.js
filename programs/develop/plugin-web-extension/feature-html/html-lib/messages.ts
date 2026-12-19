@@ -53,7 +53,7 @@ function javaScriptError(
 function cssError(
   errorSourcePath: string,
   missingFilePath: string,
-  opts?: {publicRootHint?: boolean; deadRefHint?: boolean}
+  opts?: {publicRootHint?: boolean; deadRefHint?: boolean; copiedPage?: boolean}
 ) {
   const lines: string[] = []
   lines.push(`The page references a stylesheet that doesn't exist.`)
@@ -67,8 +67,12 @@ function cssError(
   }
 
   if (opts?.deadRefHint) {
+    // A built page gets one link to its bundled sheet and loses the tags it
+    // was written with. A copied page keeps its tags, so its browser asks.
     lines.push(
-      `Chrome loads the page anyway and 404s this reference silently, so it is likely dead code.`
+      opts.copiedPage
+        ? `Chrome loads the page anyway and 404s this reference silently, so it is likely dead code.`
+        : `The build leaves this reference out of the page, so the page loads and no 404 appears in DevTools (likely dead code).`
     )
   }
 
