@@ -927,7 +927,14 @@ export class TraceRuntimeLoadedFiles {
       for (const [feature, source] of Object.entries(pages)) {
         if (typeof source !== 'string') continue
 
-        const authored = unixify(path.relative(run.manifestDir, source))
+        const projectRoot =
+          (run.compiler.options?.context as string | undefined) ||
+          run.manifestDir
+        const beside = unixify(path.relative(run.manifestDir, source))
+        // The folder sits beside package.json, above a manifest kept in src/.
+        const authored = beside.startsWith('..')
+          ? unixify(path.relative(projectRoot, source))
+          : beside
         const output = `${feature}.html`
         if (authored.startsWith('..') || authored === output) continue
 
@@ -1911,6 +1918,7 @@ class TraceRun {
     const plan = planTracedFile({
       ...opts,
       manifestDir: this.manifestDir,
+      projectRoot: this.projectRoots[0],
       hasAsset: this.hasAsset,
       mayRead: this.mayShip
     })
@@ -2584,6 +2592,8 @@ function keepsCompletionValue(request: CompileRequest): boolean {
 // runtime asks for, or at the .js spelling when the literal names a source.
 export function planTracedFile(opts: {
   manifestDir: string
+  // Where scripts/ sits when the manifest is kept in a folder below it.
+  projectRoot?: string
   sourceRel: string
   distRel: string
   loadsAs: TracedLoad
@@ -2687,6 +2697,24 @@ export function planTracedFile(opts: {
         emitPath: distRel,
         format: 'classic'
       }
+    }
+  }
+
+  // A scripts/ entry sits beside package.json, so a manifest kept in src/
+  // has no file at this path, yet the build compiled the one above it.
+  const compiled = compiledSourceEmittedPath(distRel)
+
+  if (
+    compiled &&
+    hasAsset(compiled) &&
+    opts.projectRoot &&
+    isFile(path.join(opts.projectRoot, distRel))
+  ) {
+    return {
+      kind: 'skip',
+      reason: 'compiled-elsewhere',
+      emitPath: compiled,
+      spelledAs: distRel
     }
   }
 

@@ -8,7 +8,7 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import type {Compilation} from '@rspack/core'
+import {type Compilation, sources} from '@rspack/core'
 import * as parse5utilities from 'parse5-utilities'
 import {publicContainmentRoot} from '../../../lib/special-folders/resolve-public-folder'
 import type {FilepathList} from '../../../types'
@@ -124,8 +124,10 @@ export function patchHtml(
   const htmlDocument = parse5utilities.parse(htmlFile)
   const baseHref = getBaseHref(htmlDocument)
 
+  // A link goes in only for a sheet the build emitted: a page whose every
+  // stylesheet is missing has none, and its dead tags are dropped below.
   const cssAsset = resolveCssAsset(compilation, feature)
-  let hasCssEntry = cssAsset.found
+  const hasCssEntry = cssAsset.found
   const cssHrefOverride = cssAsset.href
 
   const entryScript = options.entryScript || getFilePath(feature, '.js', true)
@@ -216,8 +218,6 @@ export function patchHtml(
                       typeof parse5utilities.remove
                     >[0]
                   )
-
-                  hasCssEntry = true
                 }
 
                 break
@@ -271,6 +271,17 @@ export function patchHtml(
     // One script tag for the page's bundle. An entry may import a script
     // the page never names, and the page has to load that bundle too.
     if (hasJsEntry || entryImportsScript(compilation, feature)) {
+      // An entry whose every script is missing builds no file, so the tag
+      // below would 404. An empty file stands in for the bundle.
+      const entryFile = entryScript.replace(/^\/+/, '')
+
+      if (
+        typeof compilation.emitAsset === 'function' &&
+        !compilation.getAsset(entryFile)
+      ) {
+        compilation.emitAsset(entryFile, new sources.RawSource(''))
+      }
+
       if (bundledScriptNodes.length > 0) {
         // Swap the last original tag for the bundle tag in place; drop the rest.
         // Execution order relative to inline and preserved tags stays the author's.

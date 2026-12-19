@@ -39,7 +39,11 @@ function project(files: Record<string, string>) {
   return dir
 }
 
-async function runTrace(projectDir: string, assets: Record<string, string>) {
+async function runTrace(
+  projectDir: string,
+  assets: Record<string, string>,
+  manifestDir = projectDir
+) {
   const emitted = new Map<string, EmittedAsset>(
     Object.entries(assets).map(([name, src]) => [
       name,
@@ -74,7 +78,7 @@ async function runTrace(projectDir: string, assets: Record<string, string>) {
   })
 
   new TraceRuntimeLoadedFiles({
-    manifestPath: path.join(projectDir, 'manifest.json')
+    manifestPath: path.join(manifestDir, 'manifest.json')
   }).apply(compiler)
 
   await Promise.resolve()
@@ -127,6 +131,49 @@ describe('a pages/ folder page a script names through getURL', () => {
     expect(names).not.toContain('pages/deep/er/index.ts')
     expect(names).not.toContain('pages/deep/er/index.js')
     expect(text('pages/deep/er/index.html')).toBe(COMPILED('pages/deep/er.js'))
+  })
+
+  it('serves the compiled page when the manifest is kept in src/', async () => {
+    const dir = project({
+      'src/manifest.json': JSON.stringify({manifest_version: 3, name: 'x'}),
+      'pages/welcome/index.html': RAW,
+      'pages/welcome/index.ts': 'export {}\n'
+    })
+    const {names, text, compilation} = await runTrace(
+      dir,
+      {
+        'background/service_worker.js':
+          'chrome.runtime.getURL("pages/welcome/index.html")',
+        'pages/welcome.html': COMPILED('pages/welcome.js'),
+        'pages/welcome.js': 'console.log("compiled")'
+      },
+      path.join(dir, 'src')
+    )
+
+    expect(names).toContain('pages/welcome/index.html')
+    expect(text('pages/welcome/index.html')).toBe(COMPILED('pages/welcome.js'))
+    expect(compilation.warnings).toEqual([])
+  })
+
+  it('names the compiled path of an injected scripts/ source when the manifest is kept in src/', async () => {
+    const dir = project({
+      'src/manifest.json': JSON.stringify({manifest_version: 3, name: 'x'}),
+      'scripts/foo.ts': 'export {}\n'
+    })
+    const {compilation} = await runTrace(
+      dir,
+      {
+        'background/service_worker.js':
+          'chrome.scripting.executeScript({target: {tabId: 1}, files: ["scripts/foo.ts"]})',
+        'scripts/foo.js': 'console.log("compiled")'
+      },
+      path.join(dir, 'src')
+    )
+
+    expect(compilation.warnings).toHaveLength(1)
+    expect(compilation.warnings[0].message).toContain(
+      'Inject the emitted path: scripts/foo.js'
+    )
   })
 
   it('leaves pages/x.html alone, since it is built where it was written', async () => {

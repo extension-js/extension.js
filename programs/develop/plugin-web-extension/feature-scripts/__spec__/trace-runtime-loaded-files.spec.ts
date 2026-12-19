@@ -569,6 +569,34 @@ describe('planTracedFile', () => {
     })
   })
 
+  it('reports the compiled path of a scripts/ entry kept above a manifest in src/', () => {
+    const projectRoot = createTempProject({
+      'scripts/helper.ts': 'export {}\n',
+      'scripts/unbuilt.ts': 'export {}\n',
+      'src/manifest.json': '{}'
+    })
+    const planFromSrc = (distRel: string) =>
+      planTracedFile({
+        manifestDir: path.join(projectRoot, 'src'),
+        projectRoot,
+        sourceRel: distRel,
+        distRel,
+        loadsAs: 'classic',
+        hasAsset: (name) => name === 'scripts/helper.js'
+      })
+
+    expect(planFromSrc('scripts/helper.ts')).toEqual({
+      kind: 'skip',
+      reason: 'compiled-elsewhere',
+      emitPath: 'scripts/helper.js',
+      spelledAs: 'scripts/helper.ts'
+    })
+
+    // Only a source the build compiled answers, the rest is still missing.
+    expect(planFromSrc('scripts/unbuilt.ts').kind).toBe('missing')
+    expect(planFromSrc('scripts/absent.ts').kind).toBe('missing')
+  })
+
   it('compiles the source sibling when a .js literal has no file of its own', () => {
     const {manifestDir, result} = plan(
       {'inject/classic.ts': 'function hi(n: string) {}\n'},

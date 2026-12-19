@@ -3,6 +3,7 @@ import * as path from 'node:path'
 import type {Compilation} from '@rspack/core'
 import {describe, expect, it} from 'vitest'
 import {trackTempFolders} from '../../../../__spec__/helpers/temp-folders'
+import {fileNotFound} from '../../html-lib/messages'
 import {patchHtml, patchHtmlNested} from '../../html-lib/patch-html'
 
 const tempFolder = trackTempFolders()
@@ -109,6 +110,66 @@ describe('patchHtml', () => {
     expect(updated).toContain('href="/public/missing.css"')
     expect(updated).toContain('src="/public/missing.js"')
     expect(Array.isArray(compilation.warnings)).toBe(true)
+  })
+})
+
+describe('patchHtml on a page whose script and stylesheet are missing', () => {
+  const MARKUP = `<html><head><link rel="stylesheet" href="./missing.css"></head><body><script src="./missing.js"></script></body></html>`
+
+  function patch(built: string[]) {
+    const tmp = makeTmp('dead-refs')
+    const htmlPath = path.join(tmp, 'index.html')
+    fs.writeFileSync(htmlPath, MARKUP)
+
+    const emitted = new Map<string, string>()
+    const compilation = {
+      options: {mode: 'production'},
+      getAsset: (name: string) =>
+        built.includes(name) || emitted.has(name) ? {source: {}} : undefined,
+      emitAsset(name: string, source: {source(): string}) {
+        emitted.set(name, String(source.source()))
+      },
+      warnings: []
+    } as unknown as Compilation
+
+    const updated = patchHtml(compilation, 'feature/index', htmlPath, {
+      'feature/index': htmlPath
+    })
+
+    return {updated, emitted}
+  }
+
+  it('ships an empty file for the script tag and links no stylesheet', () => {
+    const {updated, emitted} = patch([])
+
+    expect(updated).toContain('src="/feature/index.js"')
+    expect([...emitted]).toEqual([['feature/index.js', '']])
+    expect(updated).not.toContain('<link')
+    expect(updated).not.toContain('missing.')
+  })
+
+  it('leaves the bundle a real sibling script and sheet built', () => {
+    const {updated, emitted} = patch(['feature/index.js', 'feature/index.css'])
+
+    expect(updated).toContain('src="/feature/index.js"')
+    expect(updated).toContain('href="/feature/index.css"')
+    expect(emitted.size).toBe(0)
+  })
+
+  it('says of a built page that the stylesheet reference is left out', () => {
+    const built = fileNotFound('index.html', '/x/missing.css', {
+      deadRefHint: true,
+      kind: 'style'
+    })
+    const copied = fileNotFound('index.html', '/x/missing.css', {
+      deadRefHint: true,
+      kind: 'style',
+      copiedPage: true
+    })
+
+    expect(built).toContain('The build leaves this reference out of the page')
+    expect(built).not.toContain('404s this reference')
+    expect(copied).toContain('404s this reference silently')
   })
 })
 
