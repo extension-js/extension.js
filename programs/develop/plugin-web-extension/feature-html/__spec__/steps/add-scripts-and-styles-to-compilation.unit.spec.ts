@@ -81,6 +81,77 @@ describe('AddScriptsAndStylesToCompilation', () => {
     expect('layer' in compiler.options.entry['action/index']).toBe(false)
   })
 
+  // Three pages around one sheet two of them link. `keepInPages` is what a
+  // plugin that needs every sheet in its page's entry asks for.
+  function sharedSheetEntries(keepInPages: boolean) {
+    const tmp = makeTmp('steps-shared-sheet')
+
+    const page = (name: string, head: string) => {
+      const file = path.join(tmp, `${name}.html`)
+      fs.writeFileSync(
+        file,
+        `<html><head>${head}</head><body><script src="main.js"></script></body></html>`
+      )
+
+      return file
+    }
+
+    for (const file of ['main.js', 'reset.css', 'theme.css', 'own.css']) {
+      fs.writeFileSync(path.join(tmp, file), '')
+    }
+
+    fs.writeFileSync(path.join(tmp, 'solo.css'), '')
+
+    const manifestPath = path.join(tmp, 'manifest.json')
+    fs.writeFileSync(manifestPath, '{}')
+    const compiler: EntryCompiler = {
+      options: {mode: 'production', entry: {}}
+    }
+
+    new AddScriptsAndStylesToCompilation(
+      {
+        manifestPath,
+        includeList: {
+          'action/index': page(
+            'popup',
+            '<link rel="stylesheet" href="reset.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="own.css">'
+          ),
+          'options/index': page(
+            'options',
+            '<link rel="stylesheet" href="theme.css">'
+          ),
+          'pages/solo': page('solo', '<link rel="stylesheet" href="solo.css">')
+        }
+      },
+      keepInPages
+    ).apply(asCompiler(compiler))
+
+    return Object.fromEntries(
+      Object.entries(compiler.options.entry).map(([name, entry]) => [
+        name,
+        entry.import.map((file) => path.basename(file))
+      ])
+    )
+  }
+
+  it('compiles a sheet two pages link once, and leaves each page what comes before it', () => {
+    expect(sharedSheetEntries(false)).toEqual({
+      'action/index': ['main.js', 'reset.css'],
+      'options/index': ['main.js'],
+      'pages/solo': ['main.js', 'solo.css'],
+      'shared/styles/theme': ['theme.css'],
+      'action/index.own': ['own.css']
+    })
+  })
+
+  it('keeps every sheet in its page entry when a plugin asks for it', () => {
+    expect(sharedSheetEntries(true)).toEqual({
+      'action/index': ['main.js', 'reset.css', 'theme.css', 'own.css'],
+      'options/index': ['main.js', 'theme.css'],
+      'pages/solo': ['main.js', 'solo.css']
+    })
+  })
+
   it('drops a <script src> whose file does not exist instead of failing the bundle', () => {
     const tmp = makeTmp('steps-dead-ref')
     const htmlPath = path.join(tmp, 'index.html')

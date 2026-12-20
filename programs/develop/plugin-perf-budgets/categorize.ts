@@ -126,7 +126,8 @@ export function categorizeAsset(
   if (info?.copied) return 'public'
   if (manifestEntries?.background.has(name)) return 'service-worker'
   if (manifestEntries?.contentScripts.has(name)) return 'content-script'
-  if (isSharedChunk(name)) return 'shared'
+  // A sheet the pages link from there is page styling on the page budget.
+  if (isSharedChunk(name) && !/\.css$/i.test(name)) return 'shared'
 
   const surface = budgetSurfaceOf(name)
 

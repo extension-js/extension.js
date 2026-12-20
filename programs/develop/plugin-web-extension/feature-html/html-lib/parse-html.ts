@@ -87,7 +87,8 @@ export function parseHtml(
     }
 
     if (!href) return
-    if (isUrl(href)) return
+    // A protocol-relative href names a host, never a file of the project.
+    if (isUrl(href) || href.startsWith('//')) return
 
     // rel is a space-separated, case-insensitive token list, so legacy
     // rel="shortcut icon" must match icon and never count as a stylesheet.
