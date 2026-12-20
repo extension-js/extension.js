@@ -1110,9 +1110,20 @@ export class TraceRuntimeLoadedFiles {
       const atRoot: Ref = {literal, baseRel: '', isRuntimeSurface: true}
       const moved = (bare?: boolean): Ref => ({
         ...atRoot,
-        baseRel: item.copied
-          ? ''
-          : movedPageSourceBase(run, pageSources, item.assetName, literal, bare)
+        // Gecko runs background.scripts, never the worker, and its page
+        // sits at the root, so the worker file's paths are read from there.
+        baseRel:
+          item.copied ||
+          (item.assetName === EMITTED_WORKER_PATH &&
+            isGeckoBasedBrowser(String(this.browser)))
+            ? ''
+            : movedPageSourceBase(
+                run,
+                pageSources,
+                item.assetName,
+                literal,
+                bare
+              )
       })
       const address = item.copied
         ? 'unknown'
