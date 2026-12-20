@@ -521,3 +521,30 @@ describe('a page a DevTools page shows as a panel', () => {
     expect(textOf('devtools/index.js')).toContain('"/dev/only.html"')
   })
 })
+
+describe('a page a worker file opens, on firefox', () => {
+  it('reads a relative url from the root, where background.scripts runs', async () => {
+    const dir = createTempProject(
+      {'ui/background.js': '', 'ui/changelog.html': '<html></html>'},
+      {
+        background: {
+          service_worker: 'ui/background.js',
+          scripts: ['ui/background.js']
+        }
+      }
+    )
+    const {emitted, compilation} = await runTrace(
+      dir,
+      {[WORKER]: 'chrome.tabs.create({url: "ui/changelog.html"})'},
+      {
+        'background/service_worker': {
+          import: [path.join(dir, 'ui/background.js')]
+        }
+      },
+      'firefox'
+    )
+
+    expect(compilation.warnings).toHaveLength(0)
+    expect(copies(emitted, '.html')).toEqual(['ui/changelog.html'])
+  })
+})
