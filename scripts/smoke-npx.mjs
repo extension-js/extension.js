@@ -109,14 +109,14 @@ export function describeReusedDist(packageName, distDir, builtAt) {
 export function missingCompanionManifests(
   tarballFiles,
   packages = buildExtensions.BUNDLED_PACKAGES,
-  engines = buildExtensions.ENGINES
+  enginesOf = buildExtensions.enginesOf
 ) {
   const packed = new Set(
     tarballFiles.map((file) => file.trim().replace(/^package\//, ''))
   )
 
   return packages.flatMap((name) =>
-    engines
+    enginesOf(name)
       .map((engine) => `dist/${name}/${engine}/manifest.json`)
       .filter((file) => !packed.has(file))
   )

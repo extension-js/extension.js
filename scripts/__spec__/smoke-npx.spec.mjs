@@ -28,7 +28,7 @@ function fullListing() {
   const lines = ['package/package.json', 'package/dist/module.cjs']
 
   for (const name of ['extension-js-devtools', 'extension-js-theme']) {
-    for (const engine of ['chromium', 'chrome', 'edge', 'firefox']) {
+    for (const engine of buildExtensions.enginesOf(name)) {
       lines.push(`package/dist/${name}/${engine}/manifest.json`)
     }
   }
@@ -114,6 +114,17 @@ test('the companion check expects every engine the build script produces', () =>
     'extension-js-theme'
   ])
 
+  assert.deepEqual(buildExtensions.enginesOf('extension-js-theme'), [
+    'chromium',
+    'chrome',
+    'firefox'
+  ])
+
+  assert.deepEqual(
+    buildExtensions.enginesOf('extension-js-devtools'),
+    buildExtensions.ENGINES
+  )
+
   assert.deepEqual(missingCompanionManifests(fullListing()), [])
   assert.doesNotThrow(() =>
     assertCompanionsPacked('extension-develop-1.0.0.tgz', fullListing())
@@ -156,8 +167,8 @@ test('a tarball without a companion manifest fails and names each missing file',
 })
 
 test('an empty listing is a failure, not a pass', () => {
-  assert.equal(missingCompanionManifests([]).length, 8)
-  assert.equal(missingCompanionManifests(['']).length, 8)
+  assert.equal(missingCompanionManifests([]).length, 7)
+  assert.equal(missingCompanionManifests(['']).length, 7)
 })
 
 test('an install is measured without the rspack binary and held to a limit', () => {

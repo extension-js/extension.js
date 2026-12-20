@@ -2,6 +2,8 @@
 
 The built-in Extension.js browser theme used during development.
 
+It is built for Chromium, Chrome and Firefox. Edge, Opera and Yandex runs keep the browser's own look: Edge shows an "Installed theme, Undo" bar on every launch, and the other two refuse a theme extension.
+
 ## Theme notes
 
 - Updated background tab text colors to meet WCAG AA contrast against the dark frame.
