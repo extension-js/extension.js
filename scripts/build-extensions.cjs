@@ -12,15 +12,18 @@ const path = require('node:path')
 const {execSync} = require('node:child_process')
 
 const ENGINES = ['chromium', 'chrome', 'edge', 'firefox']
-const BUILD_TARGETS = [
-  'build:chromium',
-  'build:chrome',
-  'build:firefox',
-  'build:edge'
-]
+// Edge shows an "Installed theme, Undo" bar on every launch, so a run never
+// loads the theme there and the package ships no folder for it.
+const ENGINES_LEFT_OUT = {'extension-js-theme': ['edge']}
 const BUNDLED_PACKAGES = ['extension-js-devtools', 'extension-js-theme']
 const PINNED_COMPANION = 'extension-js-devtools'
 const STAMP_FILE = 'build-stamp.json'
+
+function enginesOf(packageName) {
+  const leftOut = ENGINES_LEFT_OUT[packageName] || []
+
+  return ENGINES.filter((engine) => !leftOut.includes(engine))
+}
 
 function main() {
   const root = path.resolve(__dirname, '..')
@@ -140,7 +143,7 @@ function main() {
   }
 
   function buildAllTargets(pkgRoot, packageName) {
-    for (const script of BUILD_TARGETS) {
+    for (const script of enginesOf(packageName).map((e) => `build:${e}`)) {
       try {
         execSync(`pnpm run -s ${script}`, {
           cwd: pkgRoot,
@@ -175,7 +178,7 @@ function main() {
     ensureDependencies(pkgRoot)
     buildAllTargets(pkgRoot, packageName)
 
-    const missing = ENGINES.filter(
+    const missing = enginesOf(packageName).filter(
       (engine) => !fs.existsSync(path.join(distRoot, engine, 'manifest.json'))
     )
 
@@ -255,7 +258,7 @@ function main() {
     const base = path.join(developDist, packageName)
     const problems = []
 
-    for (const engine of ENGINES) {
+    for (const engine of enginesOf(packageName)) {
       const manifestPath = path.join(base, engine, 'manifest.json')
 
       if (!fs.existsSync(manifestPath)) {
@@ -315,7 +318,7 @@ function main() {
 }
 
 // The smoke reads which engines and packages a packed extension-develop holds.
-module.exports = {BUNDLED_PACKAGES, ENGINES}
+module.exports = {BUNDLED_PACKAGES, ENGINES, enginesOf}
 
 if (require.main === module) {
   try {

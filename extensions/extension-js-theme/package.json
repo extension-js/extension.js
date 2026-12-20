@@ -8,8 +8,7 @@
   "scripts": {
     "build:chromium": "node ../../programs/extension/dist/cli.cjs build . --browser=chromium --no-telemetry",
     "build:chrome": "node ../../programs/extension/dist/cli.cjs build . --browser=chrome --no-telemetry",
-    "build:firefox": "node ../../programs/extension/dist/cli.cjs build . --browser=firefox --no-telemetry",
-    "build:edge": "node ../../programs/extension/dist/cli.cjs build . --browser=edge --no-telemetry"
+    "build:firefox": "node ../../programs/extension/dist/cli.cjs build . --browser=firefox --no-telemetry"
   },
   "keywords": [
     "chrome",

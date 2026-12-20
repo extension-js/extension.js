@@ -21,13 +21,13 @@ const realScript = path.resolve(
   'build-extensions.cjs'
 )
 const PACKAGES = ['extension-js-devtools', 'extension-js-theme']
-const ENGINES = ['chromium', 'chrome', 'edge', 'firefox']
-const TARGETS = [
-  'build:chromium',
-  'build:chrome',
-  'build:firefox',
-  'build:edge'
-]
+const ALL_ENGINES = ['chromium', 'chrome', 'edge', 'firefox']
+
+// No run loads the theme on Edge, so its package has no Edge build.
+const enginesOf = (name) =>
+  name === 'extension-js-theme'
+    ? ALL_ENGINES.filter((engine) => engine !== 'edge')
+    : ALL_ENGINES
 
 // The devtools companion pins its permissions and IDs in src/manifest.json,
 // and the fake build copies the fields each engine resolves from it.
@@ -99,7 +99,7 @@ function scaffold() {
       )
     }
 
-    for (const engine of ENGINES) {
+    for (const engine of ALL_ENGINES) {
       mkdirSync(path.join(pkgRoot, 'dist', engine), {recursive: true})
       writeFileSync(
         path.join(pkgRoot, 'dist', engine, 'manifest.json'),
@@ -114,11 +114,11 @@ function scaffold() {
 function setBuildScripts(root, outcome) {
   for (const name of PACKAGES) {
     const scripts = Object.fromEntries(
-      TARGETS.map((target) => [
-        target,
+      enginesOf(name).map((engine) => [
+        `build:${engine}`,
         outcome === 'fail'
           ? 'node -e "process.exit(1)"'
-          : `node build.cjs ${target.split(':')[1]}`
+          : `node build.cjs ${engine}`
       ])
     )
 
@@ -201,8 +201,14 @@ test('a successful rebuild mirrors the fresh bytes with a stamp for the current 
 
     assert.equal(first.status, 0, first.stderr)
 
+    assert.equal(
+      existsSync(mirroredManifest(root, 'extension-js-theme', 'edge')),
+      false,
+      'the stale Edge theme from the last build is not mirrored'
+    )
+
     for (const name of PACKAGES) {
-      for (const engine of ENGINES) {
+      for (const engine of enginesOf(name)) {
         assert.deepEqual(
           JSON.parse(
             readFileSync(mirroredManifest(root, name, engine), 'utf8')
