@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 4.5.1 (December 20, 2026)
+
+- Emit a sheet many pages link once, skip hint links in the warning (#1626)
+- Read a worker file's page paths from the root on Firefox builds (#1625)
+- Write the promised empty script, find scripts above a src manifest (#1623)
+- Show the project icon on the Firefox welcome tab (#1620)
+
+[All commits since 4.5.0](https://github.com/extension-js/extension.js/compare/v4.5.0...v4.5.1)
+
+Tested before publishing on Chrome, Firefox, Edge and Safari: this build compiled every buildable sample of [extension-js/corpus](https://github.com/extension-js/corpus) and passed the [extension-js/templates](https://github.com/extension-js/templates) suite ([run](https://github.com/extension-js/extension.js/actions/runs/50661318731)).
+
 ## 4.5.0 (December 16, 2026)
 
 ### Upgrade notes
