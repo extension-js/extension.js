@@ -13,6 +13,7 @@ import type {FilepathList, PluginInterface} from '../../../types'
 import {EXTENSIONJS_SANDBOX_LAYER} from '../../feature-scripts/contracts'
 import {classicConcatEntry, isClassicScript} from '../../shared/classic-concat'
 import type {HtmlPage} from '../../shared/html-page-extensions'
+import {planLinkedSheets, setLinkedSheets} from '../html-lib/linked-sheets'
 import {readHtmlText} from '../html-lib/read-html'
 import {sourceMayShip} from '../html-lib/source-may-ship'
 import * as htmlUtils from '../html-lib/utils'
@@ -24,16 +25,22 @@ export class AddScriptsAndStylesToCompilation {
   // Every page that got an entry, filled when the step applies.
   public readonly pages: HtmlPage[] = []
 
-  constructor(options: PluginInterface) {
+  // Set when a sheet two pages link must stay in each page's own entry.
+  private readonly keepSheetsInPages: boolean
+
+  constructor(options: PluginInterface, keepSheetsInPages = false) {
     this.manifestPath = options.manifestPath
     this.includeList = options.includeList
     this.browser = options.browser
+    this.keepSheetsInPages = keepSheetsInPages
   }
 
   public apply(compiler: Compiler) {
     const htmlEntries = this.includeList || {}
     const manifestDir = path.dirname(this.manifestPath)
     const projectRoot = (compiler.options.context as string) || manifestDir
+
+    const pageSheets = new Map<string, string[]>()
 
     for (const field of Object.entries(htmlEntries)) {
       const [feature, resource] = field
@@ -100,6 +107,8 @@ export class AddScriptsAndStylesToCompilation {
         const fileAssets = [...jsImports, ...cssAssets]
 
         if (fs.existsSync(resource as string)) {
+          pageSheets.set(feature, cssAssets)
+
           compiler.options.entry = {
             ...compiler.options.entry,
             [feature]: {
@@ -120,5 +129,25 @@ export class AddScriptsAndStylesToCompilation {
         }
       }
     }
+
+    if (this.keepSheetsInPages) return
+
+    const linked = planLinkedSheets(pageSheets)
+    const entries = compiler.options.entry as Record<string, {import: string[]}>
+
+    for (const [feature, page] of linked.pages) {
+      const sheets = pageSheets.get(feature) || []
+      const own = new Set(sheets.slice(0, sheets.indexOf(page.first)))
+
+      entries[feature].import = entries[feature].import.filter(
+        (file) => !sheets.includes(file) || own.has(file)
+      )
+    }
+
+    for (const [name, sheet] of linked.entries) {
+      entries[name] = {import: [sheet]}
+    }
+
+    setLinkedSheets(compiler, linked)
   }
 }

@@ -4,6 +4,7 @@ import {type Compiler, rspack} from '@rspack/core'
 import {afterAll, afterEach, describe, expect, it, vi} from 'vitest'
 import {sessionOf} from '../../__spec__/helpers/dev-session'
 import {trackTempFolders} from '../../__spec__/helpers/temp-folders'
+import {HtmlPlugin} from '../../plugin-web-extension/feature-html'
 import {EXTENSIONJS_CONTENT_SCRIPT_LAYER} from '../../plugin-web-extension/feature-scripts/contracts'
 import {
   type HtmlPage,
@@ -114,6 +115,67 @@ function pageHmrRuleOf(compiler: Compiler): PageHmrRule | undefined {
       : false
   ) as PageHmrRule | undefined
 }
+
+describe('a sheet two pages link', () => {
+  // The entries the pages plugin declares for two pages around one sheet.
+  function sheetEntries(
+    mode: 'development' | 'production',
+    devSession?: boolean
+  ) {
+    const tmp = fs.realpathSync(makeTmp('extjs-page-sheets'))
+    const manifestPath = path.join(tmp, 'manifest.json')
+    const html =
+      '<!doctype html><html><head><link rel="stylesheet" href="./theme.css"></head><body></body></html>'
+
+    fs.writeFileSync(manifestPath, '{}')
+    fs.writeFileSync(path.join(tmp, 'theme.css'), 'body{margin:0}\n')
+    fs.writeFileSync(path.join(tmp, 'popup.html'), html)
+    fs.writeFileSync(path.join(tmp, 'options.html'), html)
+
+    const compiler = makeCompiler(mode, tmp)
+
+    new SetupPageReload({manifestPath, devSession}).apply(compiler)
+    new HtmlPlugin({
+      manifestPath,
+      browser: 'chrome',
+      includeList: {
+        'action/index': path.join(tmp, 'popup.html'),
+        'options/index': path.join(tmp, 'options.html')
+      }
+    }).apply(compiler)
+
+    return Object.fromEntries(
+      Object.keys(compiler.options.entry).map((entry) => [
+        entry,
+        importsOf(compiler, entry).filter((file) => file.endsWith('.css'))
+      ])
+    )
+  }
+
+  it('stays in the entry of each page of a dev session, which updates it there', () => {
+    const entries = sheetEntries('development')
+
+    expect(Object.keys(entries)).toEqual(['action/index', 'options/index'])
+    expect(entries['action/index']).toHaveLength(1)
+    expect(entries['options/index']).toEqual(entries['action/index'])
+  })
+
+  it('is one entry of its own in a build that ships, whatever its mode', () => {
+    for (const entries of [
+      sheetEntries('production'),
+      sheetEntries('development', false)
+    ]) {
+      expect(Object.keys(entries)).toEqual([
+        'action/index',
+        'options/index',
+        'shared/styles/theme'
+      ])
+
+      expect(entries['action/index']).toEqual([])
+      expect(entries['shared/styles/theme']).toHaveLength(1)
+    }
+  })
+})
 
 describe('the page HMR rule', () => {
   it('adds the page HMR loader in a dev session and not in a production build', () => {

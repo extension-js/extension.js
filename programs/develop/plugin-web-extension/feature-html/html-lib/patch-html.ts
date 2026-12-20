@@ -19,6 +19,7 @@ import {bakeBaseHref} from './base-href'
 import {findCompiledRootRefSource} from './compiled-root-ref'
 import {createScriptTag, injectJsScript, scriptTagAttrs} from './inject'
 import {injectCssLink} from './inject-css-link'
+import {linkedSheetsOf} from './linked-sheets'
 import * as messages from './messages'
 import {injectOptionsDialogFloor} from './options-dialog-floor'
 import {parseHtml} from './parse-html'
@@ -130,6 +131,13 @@ export function patchHtml(
   const hasCssEntry = cssAsset.found
   const cssHrefOverride = cssAsset.href
 
+  // The sheets this page links as their own files, in the place of each tag.
+  const linkedSheets = linkedSheetsOf(compilation.compiler, feature)
+  let firstLinkedNode: parse5utilities.ParsedNode | undefined
+  // Removed last: the first of them may be where the page's own link goes.
+  const deadLinkedNodes: parse5utilities.ParsedNode[] = []
+  let headNode: Parameters<typeof parse5utilities.append>[0] | undefined
+
   const entryScript = options.entryScript || getFilePath(feature, '.js', true)
 
   let hasJsEntry = false
@@ -198,6 +206,30 @@ export function patchHtml(
                     'href',
                     cleanPath + (search || '') + (hash || '')
                   )
+                } else if (
+                  linkedSheets &&
+                  (firstLinkedNode || absolutePath === linkedSheets.first)
+                ) {
+                  const entry = linkedSheets.entries.get(absolutePath)
+                  const sheet = entry
+                    ? resolveCssAsset(compilation, entry)
+                    : undefined
+
+                  firstLinkedNode ||= thisChildNode
+
+                  if (sheet?.found) {
+                    thisChildNode = parse5utilities.setAttribute(
+                      parse5utilities.setAttribute(
+                        thisChildNode,
+                        'rel',
+                        'stylesheet'
+                      ),
+                      'href',
+                      sheet.href || `/${entry}.css`
+                    )
+                  } else {
+                    deadLinkedNodes.push(thisChildNode)
+                  }
                 } else {
                   if (!firstLinkAttrs) {
                     firstLinkAttrs = Array.isArray(
@@ -252,7 +284,9 @@ export function patchHtml(
       }
 
       if (htmlChildNode.nodeName === 'head') {
-        if (hasCssEntry) {
+        headNode = htmlChildNode as Parameters<typeof parse5utilities.append>[0]
+
+        if (hasCssEntry && !linkedSheets) {
           injectCssLink(htmlChildNode, feature, firstLinkAttrs, cssHrefOverride)
         }
 
@@ -266,6 +300,23 @@ export function patchHtml(
       if (htmlChildNode.nodeName === 'body') {
         bodyNode = htmlChildNode as Parameters<typeof parse5utilities.append>[0]
       }
+    }
+
+    // The page's own sheets come before the first one it links as a file.
+    if (hasCssEntry && linkedSheets && headNode) {
+      injectCssLink(
+        headNode,
+        feature,
+        firstLinkAttrs,
+        cssHrefOverride,
+        firstLinkedNode
+      )
+    }
+
+    for (const dead of deadLinkedNodes) {
+      parse5utilities.remove(
+        dead as Parameters<typeof parse5utilities.remove>[0]
+      )
     }
 
     // One script tag for the page's bundle. An entry may import a script

@@ -120,6 +120,10 @@ describe('categorizeAsset', () => {
     expect(categorizeAsset('shared/commons.js')).toBe('shared')
   })
 
+  it('keeps a stylesheet the pages share on the page budget', () => {
+    expect(categorizeAsset('shared/styles/theme.css')).toBe('page')
+  })
+
   it('ignores binaries, source maps, hot updates, and unknown locations', () => {
     expect(categorizeAsset('assets/icon.png')).toBe('ignored')
     expect(categorizeAsset('assets/font.woff2')).toBe('ignored')

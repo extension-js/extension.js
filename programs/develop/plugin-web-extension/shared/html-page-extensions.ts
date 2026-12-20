@@ -20,6 +20,9 @@ export interface HtmlPage {
 interface HtmlPagesExtension {
   // Called once, as soon as every page has its entry in the config.
   pagesDeclared(compiler: Compiler, pages: readonly HtmlPage[]): void
+  // True when each page must compile every sheet it links into its own
+  // entry, where a sheet two pages link would otherwise be compiled once.
+  keepsSheetsInPages?(compiler: Compiler): boolean
 }
 
 const extensionsByCompiler = new WeakMap<Compiler, HtmlPagesExtension[]>()

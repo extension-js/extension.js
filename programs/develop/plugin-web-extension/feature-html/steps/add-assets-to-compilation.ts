@@ -20,6 +20,7 @@ import {findCompiledRootRefSource} from '../html-lib/compiled-root-ref'
 import * as messages from '../html-lib/messages'
 import {patchHtmlNested} from '../html-lib/patch-html'
 import {readHtmlText} from '../html-lib/read-html'
+import {remoteRefsFromHtml} from '../html-lib/remote-refs'
 import {sourceMayShip} from '../html-lib/source-may-ship'
 import {
   importTarget,
@@ -44,61 +45,6 @@ export function missingRefName(missingFilePath: string) {
   return /\.(?:[jt]sx?|css|scss|sass|less)$/.test(missingFilePath)
     ? 'HtmlEntrypointMissing'
     : 'HtmlAssetMissing'
-}
-
-function warnRemoteResourceReferences(params: {
-  compilation: Compilation
-  compiler: Compiler
-  manifestDir: string
-  resource: string
-  js?: string[]
-  css?: string[]
-  staticAssets?: string[]
-}) {
-  const {compilation, compiler, manifestDir, resource, js, css, staticAssets} =
-    params
-  const displayFile = path.relative(manifestDir, resource)
-
-  for (const jsUrl of js || []) {
-    if (isHttpLike(jsUrl) && !isSpecialScheme(jsUrl)) {
-      reportToCompilation(
-        compilation,
-        compiler,
-        messages.remoteResourceWarning(resource, jsUrl, 'script'),
-        'warning',
-        displayFile,
-        'RemoteResourceBlocked'
-      )
-    }
-  }
-
-  for (const cssUrl of css || []) {
-    if (isHttpLike(cssUrl) && !isSpecialScheme(cssUrl)) {
-      reportToCompilation(
-        compilation,
-        compiler,
-        messages.remoteResourceWarning(resource, cssUrl, 'style'),
-        'warning',
-        displayFile,
-        'RemoteResourceBlocked'
-      )
-    }
-  }
-
-  for (const anyUrl of staticAssets || []) {
-    if (isHttpLike(anyUrl) && !isSpecialScheme(anyUrl)) {
-      if (/\.css(\?|#|$)/i.test(anyUrl)) {
-        reportToCompilation(
-          compilation,
-          compiler,
-          messages.remoteResourceWarning(resource, anyUrl, 'style'),
-          'warning',
-          displayFile,
-          'RemoteResourceBlocked'
-        )
-      }
-    }
-  }
 }
 
 function warnMissingPublicRootResources(params: {
@@ -519,43 +465,15 @@ export class AddAssetsToCompilation {
             )
             const outputRoot = compilation.options?.output?.path || ''
 
-            warnRemoteResourceReferences({
-              compilation,
-              compiler,
-              manifestDir,
-              resource: resource as string,
-              js: parsedAssets?.js,
-              css: parsedAssets?.css,
-              staticAssets: parsedAssets?.static
-            })
-
-            try {
-              const remoteRefRe =
-                /<(script|link)[^>]+?(src|href)=["']((https?:)?\/\/[^"']+)["'][^>]*>/gi
-              let m: RegExpExecArray | null
-
-              while ((m = remoteRefRe.exec(htmlSource))) {
-                const tag = String(m[1]).toLowerCase()
-                const url = String(m[3])
-                const kind = tag === 'script' ? 'script' : 'style'
-
-                if (isHttpLike(url) && !isSpecialScheme(url)) {
-                  reportToCompilation(
-                    compilation,
-                    compiler,
-                    messages.remoteResourceWarning(
-                      resource as string,
-                      url,
-                      kind
-                    ),
-                    'warning',
-                    path.relative(manifestDir, resource as string),
-                    'RemoteResourceBlocked'
-                  )
-                }
-              }
-            } catch {
-              // Ignore
+            for (const {url, kind} of remoteRefsFromHtml(htmlSource)) {
+              reportToCompilation(
+                compilation,
+                compiler,
+                messages.remoteResourceWarning(resource as string, url, kind),
+                'warning',
+                path.relative(manifestDir, resource as string),
+                'RemoteResourceBlocked'
+              )
             }
 
             warnMissingPublicRootResources({

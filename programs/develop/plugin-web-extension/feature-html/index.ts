@@ -50,11 +50,16 @@ export class HtmlPlugin {
       browser: this.browser
     }).apply(compiler)
 
-    const declared = new AddScriptsAndStylesToCompilation({
-      manifestPath: this.manifestPath,
-      includeList,
-      browser: this.browser
-    })
+    const declared = new AddScriptsAndStylesToCompilation(
+      {
+        manifestPath: this.manifestPath,
+        includeList,
+        browser: this.browser
+      },
+      htmlPagesExtensionsFor(compiler).some((extension) =>
+        extension.keepsSheetsInPages?.(compiler)
+      )
+    )
 
     declared.apply(compiler)
 

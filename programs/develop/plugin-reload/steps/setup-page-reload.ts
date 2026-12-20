@@ -50,6 +50,9 @@ export class SetupPageReload {
   // pages plugin sits in the plugin order and every later rule follows them.
   public apply(compiler: Compiler): void {
     extendHtmlPages(compiler, {
+      // A page takes a hot update only for a sheet its own entry compiled.
+      keepsSheetsInPages: (declaring) =>
+        isReloadSession(declaring.options.mode, this.devSession),
       pagesDeclared: (declaring, pages) => {
         // A build that ships carries no reload client, whatever its mode.
         if (!isReloadSession(declaring.options.mode, this.devSession)) return

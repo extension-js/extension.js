@@ -68,8 +68,8 @@ export function pageInitialChunks(chunk: ChunkNameLike): boolean {
 const FRAMEWORK_PACKAGE_PATTERN =
   /[\\/]node_modules[\\/](react|react-dom|scheduler|preact|vue|@vue|svelte|solid-js|lit|lit-html|lit-element|@lit)[\\/]/
 
-// Only script modules move: a stylesheet shared by two pages stays in each
-// page's own css file because the HTML links exactly one sheet per page.
+// Only script modules move: a sheet two pages import from a script stays
+// in each page's css file. One they both link is an entry of its own.
 const SCRIPT_MODULE_TYPE = /^javascript\//
 
 export type SplitChunksConfig = NonNullable<
