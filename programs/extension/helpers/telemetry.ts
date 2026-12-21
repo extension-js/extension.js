@@ -156,6 +156,7 @@ function sanitizeTag(value: string): string {
 export type TelemetrySource =
   | 'env'
   | 'flag'
+  | 'project'
   | 'config'
   | 'ci'
   | 'storage'
@@ -218,6 +219,7 @@ export interface TelemetryDeps {
   random: () => number
   isCI: () => boolean
   stdoutIsTTY: () => boolean
+  cwd: () => string
   // Storage bases in the order they are tried.
   storageFolders: () => string[]
   fs: TelemetryFs
@@ -617,11 +619,59 @@ function readConsentFile(
   return null
 }
 
-// `variable` names the environment variable that decided, when one did.
+// `variable` names the environment variable that decided, when one did,
+// and `file` the package.json that did.
 export type TelemetryConsent = {
   enabled: boolean
   source: TelemetrySource
   variable?: TelemetryVariable
+  file?: string
+}
+
+const PROJECT_SWITCH_DEPTH = 12
+
+// A project turns telemetry off for everyone who runs it with
+// `"extension": {"telemetry": false}`. It can only refuse, never opt in.
+function projectRefusal(deps: TelemetryDeps, argv: string[]): string | null {
+  const starts = [deps.cwd()]
+
+  // `extension build ./app` runs a project the working folder is not in.
+  for (const arg of argv.slice(2)) {
+    if (arg.startsWith('-')) continue
+
+    const folder = path.resolve(deps.cwd(), arg)
+
+    try {
+      if (deps.fs.statSync(folder).isDirectory()) starts.push(folder)
+    } catch {
+      // Not a folder
+    }
+  }
+
+  for (const start of starts) {
+    let dir = start
+
+    for (let depth = 0; depth < PROJECT_SWITCH_DEPTH; depth += 1) {
+      const file = path.join(dir, 'package.json')
+
+      try {
+        const pkg = JSON.parse(deps.fs.readFileSync(file, 'utf8')) as {
+          extension?: {telemetry?: unknown}
+        }
+
+        if (pkg?.extension?.telemetry === false) return file
+      } catch {
+        // No package.json here, or one that does not parse
+      }
+
+      const parent = path.dirname(dir)
+      if (parent === dir) break
+
+      dir = parent
+    }
+  }
+
+  return null
 }
 
 export type TelemetryVariable =
@@ -716,6 +766,9 @@ function resolveConsentWith(
   const refusedBy = disablingVariable(deps.env)
   if (refusedBy) return {enabled: false, source: 'env', variable: refusedBy}
   if (argv.includes('--no-telemetry')) return {enabled: false, source: 'flag'}
+
+  const refusedIn = projectRefusal(deps, argv)
+  if (refusedIn) return {enabled: false, source: 'project', file: refusedIn}
 
   if (envExplicitlyEnables(deps.env)) {
     return {enabled: true, source: 'env', variable: 'EXTENSION_TELEMETRY'}
@@ -858,6 +911,7 @@ export function createTelemetryKit(
     random: overrides.random ?? (() => Math.random()),
     isCI: overrides.isCI ?? (() => envMarksCI(env)),
     stdoutIsTTY: overrides.stdoutIsTTY ?? (() => Boolean(process.stdout.isTTY)),
+    cwd: overrides.cwd ?? (() => process.cwd()),
     storageFolders:
       overrides.storageFolders ?? (() => telemetryCandidates(place)),
     fs: overrides.fs ?? fs,

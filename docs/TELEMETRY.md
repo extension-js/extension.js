@@ -165,7 +165,7 @@ All three together mean a normal day of CLI usage sits comfortably under the Pos
 
 ## Opting out
 
-Three ways, in precedence order:
+Three ways for a person, in precedence order, and one for a whole project (below):
 
 ```bash
 # 1. Environment variable (wins over everything else)
@@ -183,6 +183,25 @@ extension telemetry             # no arg = show status
 extension telemetry status
 extension telemetry reset       # delete the anonymous ID, the consent and the audit log
 ```
+
+### For a whole project
+
+A maintainer can turn telemetry off for everyone who runs the project, contributors and pipelines
+included, with one line in the project's `package.json`:
+
+```json
+{
+  "extension": {
+    "telemetry": false
+  }
+}
+```
+
+The CLI reads it from the folder it runs in and from every folder above it, so one line at the root of
+a workspace covers each package. `extension build ./app` reads the `package.json` of `./app` too. It
+sits right below the flag in precedence, above `EXTENSION_TELEMETRY=1` and a stored `enabled`. The
+switch can only turn telemetry off: `true`, or any value other than `false`, is ignored.
+`extension telemetry status` answers `source: project` and names the file.
 
 `DO_NOT_TRACK` follows the [Console Do Not Track](https://consoledonottrack.com) convention. Any value other than empty, `0` or `false` turns telemetry off, and it wins over `EXTENSION_TELEMETRY=1`. When more than one of the three variables is set, `extension telemetry status` names the first one in the order above.
 
