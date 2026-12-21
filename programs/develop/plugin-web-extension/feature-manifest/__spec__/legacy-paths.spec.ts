@@ -84,6 +84,23 @@ describe('findLegacyManifestPathHits', () => {
     expect(findLegacyManifestPathHits(manifest)).toEqual([])
   })
 
+  it.each(
+    LEGACY_MANIFEST_PATH_RULES.map(
+      (rule) => [rule.field, rule.legacyPath, rule.modernPath] as const
+    )
+  )('flags %s when the old path carries a query or a fragment', (field, legacyPath, modernPath) => {
+    const withFragment = setField({}, field, `${legacyPath}#home`)
+    const withQuery = setField({}, field, `./${legacyPath}?tab=a#x`)
+
+    expect(findLegacyManifestPathHits(withFragment)).toEqual([
+      {field, legacyPath, modernPath}
+    ])
+
+    expect(findLegacyManifestPathHits(withQuery)).toEqual([
+      {field, legacyPath, modernPath}
+    ])
+  })
+
   it('returns every old-layout field that is still in use', () => {
     const manifest: Record<string, unknown> = {
       devtools_page: 'devtools_page/devtools_page.html',

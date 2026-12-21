@@ -8,6 +8,7 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import {withoutPageUrlSuffix} from '../../../develop/lib/manifest/page-url-suffix'
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -52,7 +53,7 @@ function readStableFileSignature(filePath: string): string | undefined {
 // it reads the file, so the file on disk is the part in front of them.
 function normalizeManifestPage(pagePath: unknown): string | undefined {
   return typeof pagePath === 'string'
-    ? normalizeManifestFile(pagePath.replace(/[?#].*$/, ''))
+    ? normalizeManifestFile(withoutPageUrlSuffix(pagePath))
     : undefined
 }
 

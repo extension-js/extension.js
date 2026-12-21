@@ -8,6 +8,7 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import {withoutPageUrlSuffix} from '../../../develop/lib/manifest/page-url-suffix'
 import {humanLine, humanWarn, isDebug} from '../../helpers/messaging'
 import type {BootRegistrationsWait} from '../browsers-types'
 import {
@@ -106,7 +107,7 @@ function backgroundEntries(root: string): string[] {
   }
 
   if (typeof background.page === 'string') {
-    const page = background.page
+    const page = withoutPageUrlSuffix(background.page)
     const html = readText(path.join(root, page)) || ''
 
     for (const match of html.matchAll(SCRIPT_SRC)) {

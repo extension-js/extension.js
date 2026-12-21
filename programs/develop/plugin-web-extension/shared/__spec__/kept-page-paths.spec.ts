@@ -132,6 +132,31 @@ describe('applyKeptPagePaths', () => {
     ])
   })
 
+  it('keeps the query and the fragment a key carries', () => {
+    const manifest = {
+      manifest_version: 3,
+      action: {default_popup: 'action/index.html#/route/a?x=1'},
+      options_ui: {page: 'options/index.html?tab=a#x'},
+      sandbox: {pages: ['sandbox/page-0.html#s']}
+    } as unknown as Manifest
+
+    const {manifest: next} = applyKeptPagePaths(
+      manifest,
+      kept([
+        ['action/index.html', 'ui/popup/index.html'],
+        ['options/index.html', 'options.html'],
+        ['sandbox/page-0.html', 'sandbox/frame.html']
+      ])
+    )
+
+    expect(next).toEqual({
+      manifest_version: 3,
+      action: {default_popup: 'ui/popup/index.html#/route/a?x=1'},
+      options_ui: {page: 'options.html?tab=a#x'},
+      sandbox: {pages: ['sandbox/frame.html#s']}
+    })
+  })
+
   it('reads the Manifest V2 keys the same way', () => {
     const {manifest: next} = applyKeptPagePaths(
       {

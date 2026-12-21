@@ -9,6 +9,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import rspack, {type Compilation, type Compiler} from '@rspack/core'
+import {stripPageUrlSuffixes} from '../../../lib/manifest/page-url-suffix'
 import {renameSyncWithRetry} from '../../../lib/rename-with-retry'
 import {isSessionRestarting} from '../../../lib/session-restart-signal'
 import {turnedOffPublicFolders} from '../../../lib/special-folders/resolve-public-folder'
@@ -264,7 +265,8 @@ export class PersistManifestToDisk {
 
         if (hadErrors || !outputPath || !manifestSource) return
 
-        const manifest = readJsonSafe(manifestSource)
+        // The files are looked up on disk, where a page has no query or fragment.
+        const manifest = stripPageUrlSuffixes(readJsonSafe(manifestSource))
         if (!manifest) return
 
         // With `public: false` every feature still finds a file in public/

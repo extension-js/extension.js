@@ -37,6 +37,20 @@ describe('discoverDevtoolsPanelPages', () => {
     ).toEqual({panel: path.join(root, 'panel.html')})
   })
 
+  it('reads the devtools page in front of a query or a fragment', () => {
+    const root = makeProject({
+      'manifest.json': JSON.stringify({devtools_page: 'devtools.html?d=1#dt'}),
+      'devtools.html': '<script src="devtools.js"></script>',
+      'devtools.js':
+        'chrome.devtools.panels.create("P", "", "panel.html", function() {})',
+      'panel.html': '<html></html>'
+    })
+
+    expect(
+      discoverDevtoolsPanelPages(path.join(root, 'manifest.json'))
+    ).toEqual({panel: path.join(root, 'panel.html')})
+  })
+
   it('resolves nested panel paths against the extension root', () => {
     const root = makeProject({
       'manifest.json': JSON.stringify({

@@ -28,6 +28,7 @@ import {templateCopiedAsset} from '../../../lib/copied-asset-env'
 import {resolveDevelopDistFile} from '../../../lib/develop-context'
 import {TRACED_COPY_SOURCE} from '../../../lib/duplicate-output-files'
 import {importMetaUrlForEmitPath} from '../../../lib/import-meta-url'
+import {withoutPageUrlSuffix} from '../../../lib/manifest/page-url-suffix'
 import {readManifest as readSourceManifest} from '../../../lib/manifest/source-manifest'
 import {filterKeysForThisBrowser} from '../../../lib/manifest-utils'
 import {sourceFileMayShip} from '../../../lib/public-private-files'
@@ -4109,7 +4110,9 @@ function manifestDeclaredSourcePaths(
 
   const add = (value: unknown) => {
     if (typeof value === 'string' && value.trim()) {
-      declared.add(unixify(value.trim()).replace(/^\/+/, '').split(/[?#]/)[0])
+      declared.add(
+        withoutPageUrlSuffix(unixify(value.trim()).replace(/^\/+/, ''))
+      )
     }
   }
 

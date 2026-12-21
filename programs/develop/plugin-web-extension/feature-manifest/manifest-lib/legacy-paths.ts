@@ -6,6 +6,8 @@
 // ╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝╚═╝     ╚══════╝╚══════╝   ╚═╝
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
+import {withoutPageUrlSuffix} from '../../../lib/manifest/page-url-suffix'
+
 interface LegacyManifestPathRule {
   field: string
   legacyPath: string
@@ -94,7 +96,12 @@ export function findLegacyManifestPathHits(
   for (const rule of LEGACY_MANIFEST_PATH_RULES) {
     const value = readField(manifest, rule.field)
     if (typeof value !== 'string' || !value.trim()) continue
-    if (normalizeLegacyPathRef(value) !== rule.legacyPath) continue
+
+    if (
+      normalizeLegacyPathRef(withoutPageUrlSuffix(value)) !== rule.legacyPath
+    ) {
+      continue
+    }
 
     hits.push({
       field: rule.field,

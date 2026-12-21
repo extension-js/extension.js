@@ -127,6 +127,27 @@ describe('settingsOverridesStartupPages', () => {
   })
 })
 
+describe('a startup page that carries a query or a fragment', () => {
+  it('feeds the file in front of the suffix and leaves an address whole', () => {
+    const {dir, manifestPath} = manifestWith(
+      {
+        chrome_settings_overrides: {
+          startup_pages: ['https://example.com/?s#p', 'pages/start.html?a=1#x']
+        }
+      },
+      ['pages/start.html']
+    )
+
+    expect(settingsOverridesStartupPages(manifestPath)).toEqual({
+      'chrome_settings_overrides/startup-1': path.join(
+        dir,
+        'pages',
+        'start.html'
+      )
+    })
+  })
+})
+
 describe('settings overrides on a safari build', () => {
   it('promises no favicon and no startup page for the key safari drops', () => {
     const {manifestPath} = manifestWith(

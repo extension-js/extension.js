@@ -9,6 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type {Command} from 'commander'
+import {withoutPageUrlSuffix} from '../../develop/lib/manifest/page-url-suffix'
 import {browserArtifactsDir} from '../../develop/lib/session-contract'
 import {
   isChromiumBrowser,
@@ -679,8 +680,12 @@ function clickedPageKind(
   return panels.some(([, value]) => {
     const panel = (value as {default_path?: unknown} | null)?.default_path
 
+    // The clicked page and the key may each carry a query or a fragment.
     return (
-      typeof panel === 'string' && url.endsWith(`/${panel.replace(/^\//, '')}`)
+      typeof panel === 'string' &&
+      url
+        .split(/[?#]/)[0]
+        .endsWith(`/${withoutPageUrlSuffix(panel).replace(/^\//, '')}`)
     )
   })
     ? 'sidebar'
