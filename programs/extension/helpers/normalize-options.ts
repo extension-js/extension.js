@@ -144,3 +144,11 @@ export function parseExtensionsList(raw: string | undefined) {
 
   return values.length > 0 ? values : undefined
 }
+
+// --extensions on a command that loads companions. An absent flag falls
+// through to the config, and a typed empty one loads none, as extensions: [].
+export function parseCompanionExtensionsList(raw: string | undefined) {
+  if (raw === undefined || raw === null) return undefined
+
+  return parseExtensionsList(raw) ?? []
+}

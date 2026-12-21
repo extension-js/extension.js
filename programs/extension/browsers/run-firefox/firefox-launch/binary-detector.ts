@@ -27,6 +27,23 @@ export function isFirefoxHeadlessRequested(
   )
 }
 
+// Firefox reads -headless alone. The Chromium spelling, with or without a
+// value, asks for the same thing and is never handed over as written.
+const HEADLESS_FLAG = /^--?headless(=.*)?$/i
+
+function isHeadlessFlag(flag: unknown): boolean {
+  return HEADLESS_FLAG.test(String(flag || '').trim())
+}
+
+// The one answer to "is this Firefox session headless", for dev, start and
+// preview: the environment guards, browserFlags and EXTENSION_BROWSER_FLAGS.
+export function isFirefoxSessionHeadless(
+  binaryArgs: readonly string[] = [],
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  return isFirefoxHeadlessRequested(env) || binaryArgs.some(isHeadlessFlag)
+}
+
 export const FirefoxBinaryDetector = {
   // The argv a launch hands the binary, with or without a managed profile.
   // The dry run prints this; the spawn runs it.
@@ -37,24 +54,29 @@ export const FirefoxBinaryDetector = {
     binaryArgs: string[]
     headless: boolean
   }): {binary: string; args: string[]} {
+    // A headless flag among the arguments decides the mode like the boolean
+    // does, and the plan writes the one spelling Firefox reads, once.
+    const headless = input.headless || input.binaryArgs.some(isHeadlessFlag)
+    const binaryArgs = input.binaryArgs.filter((arg) => !isHeadlessFlag(arg))
+
     if (input.profilePath) {
       return FirefoxBinaryDetector.generateFirefoxArgs(
         input.binaryPath,
         input.profilePath,
         input.debugPort,
-        input.binaryArgs,
-        input.headless
+        binaryArgs,
+        headless
       )
     }
 
     const args: string[] = [
-      ...(input.headless ? ['-headless'] : []),
+      ...(headless ? ['-headless'] : []),
       ...(input.debugPort > 0
         ? ['-start-debugger-server', String(input.debugPort)]
         : []),
       ...(process.platform === 'win32' ? ['-wait-for-browser'] : []),
-      ...(input.headless ? [] : ['--foreground']),
-      ...input.binaryArgs
+      ...(headless ? [] : ['--foreground']),
+      ...binaryArgs
     ]
 
     return {binary: input.binaryPath, args}

@@ -67,6 +67,20 @@ vi.mock('../../browsers-lib/banner', () => ({
   printProdBannerOnce
 }))
 
+// The launchers' own stop, the one a signal reaches through their listeners.
+const {stopChromiumInstances, stopFirefoxInstances} = vi.hoisted(() => ({
+  stopChromiumInstances: vi.fn(),
+  stopFirefoxInstances: vi.fn()
+}))
+
+vi.mock('../../run-chromium/chromium-launch/process-handlers', () => ({
+  stopChromiumInstances
+}))
+
+vi.mock('../../run-firefox/firefox-launch/process-handlers', () => ({
+  stopFirefoxInstances
+}))
+
 // The real claim, with options a case may narrow.
 const {claimOptions} = vi.hoisted(() => ({
   claimOptions: {current: {} as {maxAttempts?: number; dir?: string}}
@@ -889,6 +903,46 @@ describe('the signal listeners of a run-only session', () => {
       expect(exit).not.toHaveBeenCalled()
 
       vi.advanceTimersByTime(1000)
+      expect(exit).toHaveBeenCalledExactlyOnceWith(0)
+    })
+
+    // EXTENSION_AUTO_EXIT_MS ends a session through this, with no signal.
+    it.each([
+      'chromium',
+      'firefox'
+    ] as const)('closes the %s browser on its own stop and exits 0 once it has', async (browser) => {
+      stopChromiumInstances.mockClear()
+      stopFirefoxInstances.mockClear()
+
+      const started = await session(browser)
+      vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']})
+
+      started?.stop?.()
+      expect(stopChromiumInstances).toHaveBeenCalledTimes(1)
+      expect(stopFirefoxInstances).toHaveBeenCalledTimes(1)
+
+      vi.advanceTimersByTime(2000)
+      expect(exit).not.toHaveBeenCalled()
+
+      launched.closed = true
+      vi.advanceTimersByTime(100)
+      expect(exit).toHaveBeenCalledExactlyOnceWith(0)
+    })
+
+    it('leaves the exit a signal scheduled alone when its own stop follows', async () => {
+      const started = await session('chromium')
+      vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']})
+
+      signal('SIGINT')
+      vi.advanceTimersByTime(100)
+      stopChromiumInstances.mockClear()
+
+      started?.stop?.()
+      expect(stopChromiumInstances).not.toHaveBeenCalled()
+      expect(exit).not.toHaveBeenCalled()
+
+      launched.closed = true
+      vi.advanceTimersByTime(100)
       expect(exit).toHaveBeenCalledExactlyOnceWith(0)
     })
 

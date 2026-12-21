@@ -264,6 +264,7 @@ declare function extensionDev(pathOrRemoteUrl: string | undefined, devOptions: B
 interface PreviewBrowserSession {
     wakeBackground?(): Promise<boolean>;
     ended?: Promise<void>;
+    stop?(): void;
 }
 
 ## develop/command-preview#PreviewLauncherFn
@@ -2617,6 +2618,7 @@ extensionPreview = develop/preview-entry#extensionPreview
 interface PreviewBrowserSession {
     wakeBackground?(): Promise<boolean>;
     ended?: Promise<void>;
+    stop?(): void;
 }
 
 ## develop/command-preview#PreviewLauncherFn

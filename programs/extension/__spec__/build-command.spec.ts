@@ -214,6 +214,8 @@ const FORWARDING: ForwardingRow[] = [
   {argv: ['--install'], options: {install: true}},
   {argv: ['--install', 'false'], options: {install: false}},
   {argv: ['--extensions', 'a, ,b'], options: {extensions: ['a', 'b']}},
+  // A build loads nothing, so an empty list stays the same as no flag.
+  {argv: ['--extensions', ''], options: {extensions: undefined}},
   {argv: ['--mode', 'development'], options: {mode: 'development'}},
   {argv: ['--mode', ' NONE '], options: {mode: 'none'}},
   // Whether the app opens is the packager's to carry, not the engine's.

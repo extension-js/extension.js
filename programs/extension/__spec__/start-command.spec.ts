@@ -288,6 +288,17 @@ const FORWARDING: ForwardingRow[] = [
     build: {extensions: ['a', 'b']},
     launch: {extensions: ['a', 'b']}
   },
+  // An empty list is a list: it loads no companion, as extensions: [] does.
+  {
+    argv: ['--extensions', ''],
+    build: {extensions: []},
+    launch: {extensions: []}
+  },
+  {
+    argv: ['--extensions', ' , '],
+    build: {extensions: []},
+    launch: {extensions: []}
+  },
   {argv: ['--allow-control'], launch: {allowControl: true}},
   {argv: ['--allow-eval'], launch: {allowControl: true, allowEval: true}},
   {argv: ['--install'], build: {install: true}},

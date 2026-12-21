@@ -91,6 +91,21 @@ describe('Chromium setupProcessSignalHandlers', () => {
     expect(cleanupInstance).toHaveBeenCalledTimes(1)
   })
 
+  it('asks the child to stop the same way with no signal, through its own stop', async () => {
+    const {setupProcessSignalHandlers, stopChromiumInstances} = await import(
+      '../../run-chromium/chromium-launch/process-handlers'
+    )
+
+    const child = fakeChild(false)
+    const cleanupInstance = vi.fn()
+
+    setupProcessSignalHandlers('chrome', child, cleanupInstance)
+    stopChromiumInstances()
+
+    expectAskedToStop(child)
+    expect(cleanupInstance).toHaveBeenCalledTimes(1)
+  })
+
   it('skips kill when child is already killed', async () => {
     const {setupProcessSignalHandlers} = await import(
       '../../run-chromium/chromium-launch/process-handlers'

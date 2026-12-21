@@ -437,6 +437,7 @@ declare function launchBrowser(opts: BrowserLaunchOptions): Promise<BrowserContr
 interface PreviewBrowserSession {
     wakeBackground?(): Promise<boolean>;
     ended?: Promise<void>;
+    stop?(): void;
 }
 
 ## extension/browsers/run-only#PreviewRunOptions
