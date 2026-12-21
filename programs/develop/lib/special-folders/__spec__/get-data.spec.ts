@@ -103,6 +103,35 @@ describe('getSpecialFoldersDataForCompiler on a real project', () => {
     ])
   })
 
+  it.each([
+    [
+      'reads stdin and exits',
+      "process.stdin.on('end', () => process.exit(0))\n"
+    ],
+    ['reads its arguments', 'const [, , name] = process.argv\n'],
+    ['runs only as the main module', 'if (require.main === module) run()\n']
+  ])('drops a scripts/ file with no import that %s', (_label, source) => {
+    const root = project({
+      'scripts/hook.js': source,
+      'scripts/content.js': "document.body.dataset.ok = '1'\n"
+    })
+
+    expect(Object.keys(scanOf(root).scripts || {})).toEqual(['scripts/content'])
+  })
+
+  it('keeps a scripts/ file that checks for process before it uses it', () => {
+    const root = project({
+      'scripts/universal.js':
+        "var args = typeof process === 'object' ? process.argv : []\n",
+      'scripts/env.js': 'document.title = process.env.EXTENSION_PUBLIC_NAME\n'
+    })
+
+    expect(Object.keys(scanOf(root).scripts || {}).sort()).toEqual([
+      'scripts/env',
+      'scripts/universal'
+    ])
+  })
+
   it('drops a scripts/ file that reaches a Node builtin through a sibling', () => {
     const root = project({
       'scripts/lib/helper.js': "export {default as proc} from 'node:process'\n",
