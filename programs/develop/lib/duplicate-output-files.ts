@@ -84,6 +84,47 @@ interface AssetSourceReader {
 // An asset the bundler emitted from an import carries the file it came from,
 // which is the one half of a pair the warning can name a cause for. A copy a
 // config plugin or public/ added carries nothing, and is named as the copy.
+// The asset info key a traced copy carries, holding the file it was read from.
+export const TRACED_COPY_SOURCE = 'extensionTracedCopySource'
+
+// Groups the author can act on. Copies the build made of one source file, at
+// each address a script may read it from, count as the one file they are.
+export function withoutBuildMadeCopies(
+  compilation: AssetSourceReader | undefined,
+  groups: DuplicateOutputGroup[]
+): DuplicateOutputGroup[] {
+  const kept: DuplicateOutputGroup[] = []
+
+  for (const group of groups) {
+    const origins = new Set<string>()
+    const names = group.names.filter((name) => {
+      let origin: unknown
+
+      try {
+        const asset = compilation?.getAsset?.(name) as
+          | {info?: Record<string, unknown>}
+          | null
+          | undefined
+
+        origin = asset?.info?.[TRACED_COPY_SOURCE]
+      } catch {
+        origin = undefined
+      }
+
+      if (typeof origin !== 'string') return true
+      if (origins.has(origin)) return false
+
+      origins.add(origin)
+
+      return true
+    })
+
+    if (names.length > 1) kept.push({...group, names})
+  }
+
+  return kept
+}
+
 export function importedAssetSources(
   compilation: AssetSourceReader | undefined,
   groups: DuplicateOutputGroup[]

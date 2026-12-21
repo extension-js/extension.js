@@ -469,6 +469,13 @@ describe('where a named file ships when the build moved its script', () => {
       )
     ).toEqual(['data/a.json', 'data/b.json', 'data/c.json', 'data/d.json'])
 
+    // A whole string set as an element address is read against the page.
+    expect(
+      extractOwnAddressLiterals(
+        'a.src="img/a.png";b.href=\'img/b.css\',c.src="img/"+n;if(d.src=="img/d.png"){}e.src="img/e.png"+q'
+      )
+    ).toEqual(['img/a.png', 'img/b.css'])
+
     // A fetch the script declares itself proves nothing.
     expect(
       extractOwnAddressLiterals(

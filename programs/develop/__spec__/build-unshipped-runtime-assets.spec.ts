@@ -163,6 +163,81 @@ describe('runtime paths whose files are not in the build', () => {
     }
   }, 120_000)
 
+  it('ships one copy of a file set as an element address, beside the page', async () => {
+    const root = project(
+      [
+        "const img = document.createElement('img')",
+        "img.src = './assets/code.png'",
+        'document.body.append(img)'
+      ].join('\n'),
+      {'assets/code.png': PNG}
+    )
+
+    await build(root)
+
+    const dist = path.join(root, 'dist', 'chrome')
+
+    expect(fs.existsSync(path.join(dist, 'action/assets/code.png'))).toBe(true)
+    expect(fs.existsSync(path.join(dist, 'assets/code.png'))).toBe(false)
+  }, 120_000)
+
+  it('ships one copy of each file a prefix set as an element address names', async () => {
+    const root = project(
+      [
+        "const name = location.hash.slice(1) || 'kimi'",
+        "const img = document.createElement('img')",
+        "img.src = 'apps/' + name + '.png'",
+        'document.body.append(img)'
+      ].join('\n'),
+      {'apps/kimi.png': PNG, 'apps/moon.png': PNG}
+    )
+
+    expect(unshipped(await build(root))).toEqual([])
+
+    const dist = path.join(root, 'dist', 'chrome')
+
+    expect(fs.readdirSync(path.join(dist, 'action/apps')).sort()).toEqual([
+      'kimi.png',
+      'moon.png'
+    ])
+
+    expect(fs.existsSync(path.join(dist, 'apps'))).toBe(false)
+  }, 120_000)
+
+  it('says nothing of two copies it made of one large file', async () => {
+    const big = Buffer.alloc(300 * 1024, 7)
+    const script = (names: string[]) =>
+      [
+        `const files = ${JSON.stringify(names)}`,
+        'for (const file of files) show(file)',
+        'function show(file) {',
+        "  const img = document.createElement('img')",
+        '  img.src = file',
+        '  document.body.append(img)',
+        '}'
+      ].join('\n')
+    const same = (summary: {warnings?: string[]}) =>
+      (summary.warnings || []).filter((text) => text.includes('byte for byte'))
+
+    // One file the author keeps, read from either of two addresses.
+    const one = project(script(['./assets/code.png']), {'assets/code.png': big})
+
+    expect(same(await build(one))).toEqual([])
+    expect(
+      fs.existsSync(path.join(one, 'dist/chrome/action/assets/code.png'))
+    ).toBe(true)
+
+    // Two files of the author's with one content are still theirs to drop.
+    const two = project(script(['./assets/code.png', './assets/copy.png']), {
+      'assets/code.png': big,
+      'assets/copy.png': big
+    })
+    const warnings = same(await build(two))
+
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('carries that file twice')
+  }, 240_000)
+
   it('stays quiet when the folder is in public/', async () => {
     const root = project(
       [

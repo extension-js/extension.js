@@ -10,7 +10,9 @@ import {trackTempFolders} from '../../__spec__/helpers/temp-folders'
 import type {BuildSummary} from '../build-summary'
 import {
   findDuplicateOutputFiles,
-  importedAssetSources
+  importedAssetSources,
+  TRACED_COPY_SOURCE,
+  withoutBuildMadeCopies
 } from '../duplicate-output-files'
 import * as messages from '../messages'
 import {listOutputFiles} from '../output-files'
@@ -31,6 +33,59 @@ function folder(files: Record<string, Buffer | string>) {
 
   return root
 }
+
+describe('withoutBuildMadeCopies', () => {
+  const reader = (origins: Record<string, string>) => ({
+    getAsset: (name: string) =>
+      origins[name] ? {info: {[TRACED_COPY_SOURCE]: origins[name]}} : {info: {}}
+  })
+
+  it('drops a group that is one source file the build copied twice', () => {
+    expect(
+      withoutBuildMadeCopies(
+        reader({
+          'img/a.png': '/p/img/a.png',
+          'options/img/a.png': '/p/img/a.png'
+        }),
+        [{names: ['img/a.png', 'options/img/a.png'], size: BIG}]
+      )
+    ).toEqual([])
+  })
+
+  it('keeps two source files with one content, counting each once', () => {
+    expect(
+      withoutBuildMadeCopies(
+        reader({
+          'img/a.png': '/p/img/a.png',
+          'options/img/a.png': '/p/img/a.png',
+          'img/b.png': '/p/img/b.png',
+          'options/img/b.png': '/p/img/b.png'
+        }),
+        [
+          {
+            names: [
+              'img/a.png',
+              'img/b.png',
+              'options/img/a.png',
+              'options/img/b.png'
+            ],
+            size: BIG
+          }
+        ]
+      )
+    ).toEqual([{names: ['img/a.png', 'img/b.png'], size: BIG}])
+  })
+
+  it('keeps a copy the build made beside a file it did not', () => {
+    const group = {names: ['img/a.png', 'public-copy.png'], size: BIG}
+
+    expect(
+      withoutBuildMadeCopies(reader({'img/a.png': '/p/img/a.png'}), [group])
+    ).toEqual([group])
+
+    expect(withoutBuildMadeCopies(undefined, [group])).toEqual([group])
+  })
+})
 
 describe('findDuplicateOutputFiles', () => {
   it('pairs byte-identical files above the threshold and nothing else', () => {

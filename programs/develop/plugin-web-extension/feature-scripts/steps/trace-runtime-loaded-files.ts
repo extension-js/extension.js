@@ -26,6 +26,7 @@ import {
 } from '../../../lib/constants'
 import {templateCopiedAsset} from '../../../lib/copied-asset-env'
 import {resolveDevelopDistFile} from '../../../lib/develop-context'
+import {TRACED_COPY_SOURCE} from '../../../lib/duplicate-output-files'
 import {importMetaUrlForEmitPath} from '../../../lib/import-meta-url'
 import {readManifest as readSourceManifest} from '../../../lib/manifest/source-manifest'
 import {filterKeysForThisBrowser} from '../../../lib/manifest-utils'
@@ -2159,6 +2160,19 @@ export class TraceRuntimeLoadedFiles {
         literals.filter((literal) => everyMentionOpensGetURL(text, literal))
       )
 
+      // Set as an element's address in a page whose own address is known,
+      // a prefix is read from that page alone.
+      const fromPage = run.scan(asset, 'pagePrefixes', (text) =>
+        literals.filter((literal) =>
+          everyMentionOpensElementAddress(text, literal)
+        )
+      )
+      const loaders = pages.get(asset.name)
+      const pageAddressKnown =
+        !inWebPage &&
+        Boolean(loaders?.length) &&
+        !loaders?.some((page) => run.hasBaseElement(page))
+
       const ship = (abs: string, distRel: string, literal: string) => {
         if (seen.has(distRel) || run.hasAsset(distRel)) return
         if (isFile(path.join(manifestDir, 'public', distRel))) return
@@ -2180,7 +2194,12 @@ export class TraceRuntimeLoadedFiles {
         // A prefix that takes in this many files is left to the warning.
         if (names.length > MAX_PREFIX_NAMED_FILES) continue
 
-        for (const name of names) {
+        const pageAlone =
+          pageAddressKnown &&
+          fromPage.includes(literal) &&
+          !literal.startsWith('/')
+
+        for (const name of pageAlone ? [] : names) {
           const rootRel = `${reference.folder}/${name}`
 
           ship(path.join(manifestDir, rootRel), rootRel, literal)
@@ -2966,8 +2985,8 @@ class TraceRun {
       : this.scripts
   }
 
-  emit(name: string, source: sources.Source) {
-    this.compilation.emitAsset(name, source)
+  emit(name: string, source: sources.Source, info?: Record<string, unknown>) {
+    this.compilation.emitAsset(name, source, info)
     this.written.add(name)
 
     if (/\.js$/i.test(name)) this.scripts = undefined
@@ -3062,7 +3081,10 @@ class TraceRun {
       distRel,
       new sources.RawSource(
         templateCopiedAsset(this.compilation, distRel, buffer)
-      )
+      ),
+      // Read by the duplicate check, so two copies of one file the build
+      // made are never blamed on the author.
+      {[TRACED_COPY_SOURCE]: abs}
     )
 
     this.watch(abs)
@@ -4974,6 +4996,22 @@ function extractFetchedFileLiterals(source: string): string[] {
   return literals
 }
 
+// True when a script spells the start of a path only as what opens a value
+// set as an element's src or href, which the browser reads against the page.
+function everyMentionOpensElementAddress(
+  text: string,
+  literal: string
+): boolean {
+  const spelled = literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const mentions = text.match(new RegExp(`["'\`]${spelled}`, 'g')) ?? []
+  const set =
+    text.match(
+      new RegExp(`\\.(?:src|href)\\s*=(?!=)\\s*["'\`]${spelled}`, 'g')
+    ) ?? []
+
+  return set.length > 0 && set.length === mentions.length
+}
+
 // True when a script spells the start of a path only as what opens a
 // getURL argument, which the browser reads from the root of the extension.
 function everyMentionOpensGetURL(text: string, literal: string): boolean {
@@ -4992,6 +5030,11 @@ function everyMentionOpensGetURL(text: string, literal: string): boolean {
 function ownAddressOf(assetName: string): string {
   return assetName === EMITTED_BACKGROUND_SCRIPTS_PATH ? '' : assetName
 }
+
+// A whole string set as an element's src or href, which the browser reads
+// against the page and never against the root of the extension.
+const ELEMENT_ADDRESS_ASSIGNMENT =
+  /\.(?:src|href)\s*=(?!=)\s*(["'])((?:(?!\1)[^\\\n])+)\1\s*(?=[;,)}\n]|$)/g
 
 const OWN_FETCH_CALL =
   /(?<![\w$.])(?:(?:self|window|globalThis)\s*\.\s*)?fetch\s*\(/g
@@ -5030,6 +5073,12 @@ export function extractOwnAddressLiterals(source: string): string[] {
 
     const literal = pureStringLiteral(parts[0])
     if (literal != null) literals.push(literal)
+  }
+
+  ELEMENT_ADDRESS_ASSIGNMENT.lastIndex = 0
+
+  while ((match = ELEMENT_ADDRESS_ASSIGNMENT.exec(code))) {
+    literals.push(match[2])
   }
 
   return literals
