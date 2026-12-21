@@ -95,6 +95,7 @@ import {
 import {
   assetFilesNamedBy,
   extractPathLiterals,
+  isShippableNamedFile,
   spelledPath,
   toRuntimePathReference
 } from './warn-unshipped-runtime-assets'
@@ -2096,13 +2097,20 @@ export class TraceRuntimeLoadedFiles {
       const bases = inWebPage ? [] : (loaders ?? [ownAddressOf(asset.name)])
       // The build hash is a string of every dev entry, so the whole list is
       // new on each build. The paths in it and what they prove are not.
-      const literals = run.scan(asset, 'namedPaths', () =>
-        run
-          .scan(asset, 'paths', pathLiteralsOf)
-          .filter((literal) =>
-            toRuntimePathReference(literal)?.file?.includes('/')
-          )
-      )
+      const literals = run.scan(asset, 'namedPaths', (text) => {
+        const placedByCall = new Set(
+          extractRuntimeSurfaceReferences(text).map((ref) => ref.literal)
+        )
+
+        return run.scan(asset, 'paths', pathLiteralsOf).filter((literal) => {
+          const file = toRuntimePathReference(literal)?.file
+          if (file === undefined || !isShippableNamedFile(file)) return false
+
+          // A bare name handed to a call the tracer reads is placed by
+          // that call, which knows where the browser asks for it.
+          return file.includes('/') || !placedByCall.has(literal)
+        })
+      })
       const forms = run.scan(asset, 'forms', (text) =>
         provenReferenceForms(
           text,

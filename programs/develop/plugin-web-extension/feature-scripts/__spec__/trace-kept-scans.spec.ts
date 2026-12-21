@@ -177,16 +177,16 @@ describe('scans kept from one build to the next', () => {
   })
 
   it('reads again a script the build hash moved in', async () => {
-    const dir = createTempProject({'background/a.json': '{}'})
+    const dir = createTempProject({'background/a.dat': '{}'})
     const {build} = session(dir)
 
     // The hash glued to the call makes another word of it, so no file is
-    // fetched. Both texts are the same once the hash is taken out.
-    const first = await build(HASH_1, {[WORKER]: `${HASH_1}fetch("a.json")`})
-    const second = await build(HASH_2, {[WORKER]: `fetch("a.json")${HASH_2}`})
+    // fetched, and a bare name of this kind ships only through a call. Both texts are the same once the hash is taken out.
+    const first = await build(HASH_1, {[WORKER]: `${HASH_1}fetch("a.dat")`})
+    const second = await build(HASH_2, {[WORKER]: `fetch("a.dat")${HASH_2}`})
 
     expect(first.shipped).toEqual([])
-    expect(second.shipped).toEqual(['background/a.json'])
+    expect(second.shipped).toEqual(['background/a.dat'])
   })
 
   it('takes a hash that is not hex digits as part of the text', async () => {

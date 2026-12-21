@@ -98,7 +98,7 @@ describe('runtime paths whose files are not in the build', () => {
     }
   }, 120_000)
 
-  it('names a root file held as a string constant', async () => {
+  it('ships a root file held as a string constant', async () => {
     const root = project(
       [
         "const table = {remote: 'https://example.com/logo.png', local: 'logo.png'}",
@@ -109,14 +109,69 @@ describe('runtime paths whose files are not in the build', () => {
       {'logo.png': PNG}
     )
 
-    const warnings = unshipped(await build(root))
+    const summary = await build(root)
+    const dist = path.join(root, 'dist', 'chrome')
 
-    expect(warnings).toHaveLength(1)
-    expect(warnings[0]).toContain('logo.png')
-    expect(warnings[0]).toContain('public/')
-    // A name at the root is a file, so the advice does not call it a folder.
-    expect(warnings[0]).toContain('Move the file to')
-    expect(warnings[0]).not.toContain('Move the folder')
+    expect(unshipped(summary)).toEqual([])
+    // The moved popup asks from its own folder, so the file is there too.
+    expect(fs.existsSync(path.join(dist, 'logo.png'))).toBe(true)
+    expect(fs.existsSync(path.join(dist, 'action', 'logo.png'))).toBe(true)
+  }, 120_000)
+
+  it('ships the root files a service worker names through a helper', async () => {
+    const root = project('console.log("popup")\n', {
+      'background.js': [
+        "const DICT_FILE = 'bundled-dictionary.json'",
+        "const META_FILE = 'dict-version.json'",
+        'const read = (file) => fetch(chrome.runtime.getURL(file)).then((r) => r.json())',
+        'Promise.all([read(DICT_FILE), read(META_FILE)]).then(console.log)'
+      ].join('\n'),
+      'bundled-dictionary.json': '{"a":"b"}',
+      'dict-version.json': '{"version":"1"}'
+    })
+
+    write(
+      root,
+      'manifest.json',
+      JSON.stringify({
+        manifest_version: 3,
+        name: 'runtime-assets',
+        version: '1.0.0',
+        action: {default_popup: 'popup.html'},
+        background: {service_worker: 'background.js'}
+      })
+    )
+
+    const summary = await build(root)
+    const dist = path.join(root, 'dist', 'chrome')
+
+    expect(unshipped(summary)).toEqual([])
+
+    for (const file of ['bundled-dictionary.json', 'dict-version.json']) {
+      expect(fs.readFileSync(path.join(dist, file), 'utf-8'), file).toBe(
+        fs.readFileSync(path.join(root, file), 'utf-8')
+      )
+    }
+  }, 120_000)
+
+  it('leaves a project tool file at the root out of the build', async () => {
+    const root = project(
+      [
+        "const names = ['package.json', 'tsconfig.json', 'vite.config.json']",
+        'console.log(names)'
+      ].join('\n'),
+      {'tsconfig.json': '{}', 'vite.config.json': '{}'}
+    )
+
+    const summary = await build(root)
+    const dist = path.join(root, 'dist', 'chrome')
+
+    expect(unshipped(summary)).toEqual([])
+
+    for (const file of ['package.json', 'tsconfig.json', 'vite.config.json']) {
+      expect(fs.existsSync(path.join(dist, file)), file).toBe(false)
+      expect(fs.existsSync(path.join(dist, 'action', file)), file).toBe(false)
+    }
   }, 120_000)
 
   it('ships at the root the files of a folder a getURL prefix names', async () => {
