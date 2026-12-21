@@ -9,40 +9,6 @@
 export const OUTLINE_DEFAULT_MAX_CHARS = 20000
 export const OUTLINE_MOST_MAX_CHARS = 100000
 
-export interface OutlineFieldInfo {
-  type: string
-  autocomplete: string
-  labels: string[]
-  masked: boolean
-  maxLength: number
-  toggles: string[]
-}
-
-export interface OutlineLine {
-  text: string
-  prio: number
-  area: number
-  interactive?: boolean
-  reading?: boolean
-  heading?: boolean
-  important?: boolean
-  areaRoot?: boolean
-}
-
-export interface OutlineArea {
-  ref: string
-  role: string
-  line?: number
-  parent?: number
-}
-
-export interface OutlineFit {
-  text: string
-  truncated: boolean
-  omitted: number
-  omittedInteractive: number
-}
-
 // Whether an outline may print a field's value. A field it cannot describe
 // reads as secret, so a failed probe hides the value.
 export const OUTLINE_READABLE_FIELD_FUNCTION = String.raw`function (f, name) {
@@ -449,7 +415,7 @@ export const PAGE_OUTLINE_FUNCTION = String.raw`function (opts) {
   };
 }`
 
-export interface PageOutlineOptions {
+interface PageOutlineOptions {
   maxChars?: number
   root?: string
 }

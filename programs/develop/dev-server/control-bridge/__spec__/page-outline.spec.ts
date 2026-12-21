@@ -5,10 +5,6 @@ import {
   OUTLINE_FIT_FUNCTION,
   OUTLINE_MOST_MAX_CHARS,
   OUTLINE_READABLE_FIELD_FUNCTION,
-  type OutlineArea,
-  type OutlineFieldInfo,
-  type OutlineFit,
-  type OutlineLine,
   outlineOptions,
   PAGE_OUTLINE_FUNCTION,
   pageOutlineExpression
@@ -17,6 +13,40 @@ import {
   buildBridgeProducerSource,
   buildBridgeRelaySource
 } from '../producer-runtime'
+
+interface OutlineFieldInfo {
+  type: string
+  autocomplete: string
+  labels: string[]
+  masked: boolean
+  maxLength: number
+  toggles: string[]
+}
+
+interface OutlineLine {
+  text: string
+  prio: number
+  area: number
+  interactive?: boolean
+  reading?: boolean
+  heading?: boolean
+  important?: boolean
+  areaRoot?: boolean
+}
+
+interface OutlineArea {
+  ref: string
+  role: string
+  line?: number
+  parent?: number
+}
+
+interface OutlineFit {
+  text: string
+  truncated: boolean
+  omitted: number
+  omittedInteractive: number
+}
 
 const readable = vm.runInNewContext(`(${OUTLINE_READABLE_FIELD_FUNCTION})`) as (
   field: OutlineFieldInfo | null,

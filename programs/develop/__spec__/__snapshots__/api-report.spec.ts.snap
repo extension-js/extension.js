@@ -117,6 +117,7 @@ logLevelRank
 logQueryProblem
 logsPath
 matchesLogQuery
+pageOutlineExpression
 parseLogLevelFilter
 parseLogSince
 readControlToken
@@ -1539,6 +1540,7 @@ logLevelRank = develop/dev-server/control-bridge/log-rule#logLevelRank
 logQueryProblem = develop/dev-server/control-bridge/log-rule#logQueryProblem
 logsPath = develop/lib/session-paths#logsPath
 matchesLogQuery = develop/dev-server/control-bridge/log-rule#matchesLogQuery
+pageOutlineExpression = develop/dev-server/control-bridge/page-outline#pageOutlineExpression
 parseLogLevelFilter = develop/dev-server/control-bridge/log-rule#parseLogLevelFilter
 parseLogSince = develop/dev-server/control-bridge/log-rule#parseLogSince
 readControlToken = develop/dev-server/control-bridge/session-token#readControlToken
@@ -2017,6 +2019,15 @@ declare function unknownLogContexts(context: LogQuery['context']): string[];
 
 ## develop/dev-server/control-bridge/logs-query#readLogEvents
 declare function readLogEvents(projectPath: string, browser?: string, query?: LogQuery): LogEventLike[];
+
+## develop/dev-server/control-bridge/page-outline#PageOutlineOptions
+interface PageOutlineOptions {
+    maxChars?: number;
+    root?: string;
+}
+
+## develop/dev-server/control-bridge/page-outline#pageOutlineExpression
+declare function pageOutlineExpression(opts?: PageOutlineOptions): string;
 
 ## develop/dev-server/control-bridge/session-token#readControlToken
 declare function readControlToken(projectPath: string, browser: string): string | null;

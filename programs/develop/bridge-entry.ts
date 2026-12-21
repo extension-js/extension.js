@@ -46,11 +46,7 @@ export {
   readLogEvents,
   unknownLogContexts
 } from './dev-server/control-bridge/logs-query'
-export {
-  OUTLINE_DEFAULT_MAX_CHARS,
-  OUTLINE_MOST_MAX_CHARS,
-  pageOutlineExpression
-} from './dev-server/control-bridge/page-outline'
+export {pageOutlineExpression} from './dev-server/control-bridge/page-outline'
 export {
   controlTokenPath,
   readControlToken
