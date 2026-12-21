@@ -251,6 +251,47 @@ describe('verifyGuestLoadAfterLaunch (run-only load evidence)', () => {
     warn.mockRestore()
   })
 
+  // The browser's own sentence is about that one folder, not about the build.
+  it('says why a companion was refused, under the folder of the companion', async () => {
+    const {root, outPath} = makeStartSession()
+    const companion = path.join(root, 'extensions', 'organize')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    verifyGuestLoadedSpy.mockResolvedValue({status: 'loaded', extensionId: 'x'})
+    loadCompanionsSpy.mockResolvedValue([
+      {
+        path: companion,
+        outcome: {status: 'refused', reason: 'Manifest file is invalid'}
+      }
+    ])
+
+    const status = await verifyGuestLoadAfterLaunch(
+      {options: {mode: 'production', context: root, output: {path: outPath}}},
+      {browser: 'yandex'} as ChromiumPluginRuntime,
+      [`--load-extension=${[companion, outPath].join(',')}`],
+      undefined
+    )
+
+    const warned = warn.mock.calls
+      .flat()
+      .map((part) => String(part).replace(/\u001b\[[0-9;]*m/g, ''))
+      .join('\n')
+
+    expect(status).toBe('loaded')
+    expect(warned.split('\n')).toEqual([
+      expect.stringMatching(
+        /refused to load a companion extension from the extensions\/ folder, so this session runs without it\.$/
+      ),
+      'PATH extensions/organize',
+      'REASON Manifest file is invalid',
+      'Fix the companion, or set extensions: [] in extension.config.js to load none.'
+    ])
+
+    expect(warned).not.toContain(outPath)
+    expect(errorSpy).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
   it('leaves the companions to a browser that reads the launch flag', async () => {
     const {outPath} = makeStartSession()
     verifyGuestLoadedSpy.mockResolvedValue({status: 'loaded', extensionId: 'x'})

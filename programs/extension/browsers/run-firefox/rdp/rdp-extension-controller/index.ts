@@ -79,6 +79,10 @@ export class FirefoxRDPController {
     return this.remote.getAddonInstallRefusalReason()
   }
 
+  getCompanionsRefused(): Array<{path: string; reason: string}> {
+    return this.remote.getCompanionsRefused()
+  }
+
   async openNewTab(): Promise<boolean> {
     return await this.remote.openNewTab()
   }

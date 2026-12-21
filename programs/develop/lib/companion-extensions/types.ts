@@ -11,6 +11,7 @@
  * should be loaded alongside the user extension in dev/preview/start.
  *
  * Each directory MUST be an unpacked extension root containing a manifest.json.
+ * With no value, "./extensions" is scanned. An empty list loads none.
  */
 export type CompanionExtensionsConfig =
   | string[]

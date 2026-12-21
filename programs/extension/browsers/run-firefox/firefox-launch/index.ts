@@ -53,6 +53,7 @@ import {
   stampReadyBrowserExited,
   stampReadyBrowserLaunch,
   stampReadyBrowserLaunchFailed,
+  stampReadyCompanionsNotLoaded,
   stampReadyExtensionBaseUrl,
   stampReadyExtensionId,
   stampReadyExtensionLoadRefused,
@@ -988,6 +989,7 @@ export class FirefoxLaunchPlugin {
       this.host.rdpController = ctrl
       this.ctx.setController(ctrl)
       stampReadyRdpPort(this.extensionOutputPath, debugPort, this.launchRunId)
+      this.stampCompanionsRefused(ctrl)
       stampReadyExtensionId(
         this.extensionOutputPath,
         ctrl.getExtensionId(),
@@ -1401,6 +1403,7 @@ export class FirefoxLaunchPlugin {
       this.host.rdpController = ctrl
       this.ctx.setController(ctrl)
       this.host.extensionLoadRefused = undefined
+      this.stampCompanionsRefused(ctrl)
       stampReadyExtensionId(
         this.extensionOutputPath,
         ctrl.getExtensionId(),
@@ -1420,6 +1423,29 @@ export class FirefoxLaunchPlugin {
 
       return reason ? {status: 'refused', reason} : {status: 'unknown'}
     }
+  }
+
+  // A companion Gecko refused is not in the browser, so it comes off the
+  // contract's list of what the session loaded. The install already said it.
+  private stampCompanionsRefused(ctrl: {
+    getCompanionsRefused?: () => Array<{path: string; reason: string}>
+  }) {
+    const refused = ctrl.getCompanionsRefused?.() ?? []
+    if (refused.length === 0) return
+
+    for (const companion of refused) {
+      this.host.logSink?.({
+        level: 'warn',
+        text: `companion_load_refused: ${companion.path} - ${companion.reason}`,
+        source: 'browser'
+      })
+    }
+
+    stampReadyCompanionsNotLoaded(
+      this.extensionOutputPath,
+      refused.map((companion) => companion.path),
+      this.launchRunId
+    )
   }
 
   // Report a Gecko refusal on every surface Chromium already reports one on:

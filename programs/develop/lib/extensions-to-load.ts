@@ -9,7 +9,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {codedError} from './coded-error'
-import {STOCK_COMPANION_DIR} from './constants'
+import {isWebkitBasedBrowser, STOCK_COMPANION_DIR} from './constants'
 import {readManifest} from './manifest/source-manifest'
 import * as messages from './messages'
 import {CODES, stripChannelPrefix} from './messaging'
@@ -509,6 +509,73 @@ export function isFirstCompanionWarning(manifestPath: string): boolean {
   return true
 }
 
+// The companions a session loads besides the built-in ones: a path that
+// shadows a reserved built-in, or names the user extension itself, is none.
+function projectCompanionsToLoad(
+  extraExtensionDirs: string[],
+  userExtensionOutputPath: string
+): string[] {
+  const resolvedUserOutputPath = path.resolve(userExtensionOutputPath)
+
+  return extraExtensionDirs.filter(
+    (dir) =>
+      !isReservedBuiltInPath(dir) &&
+      path.resolve(dir) !== resolvedUserOutputPath
+  )
+}
+
+// A folder inside the project reads as the author typed it, any other in full.
+function companionLabel(projectRoot: string, dir: string): string {
+  const fromRoot = path.relative(projectRoot, dir)
+  const outside =
+    fromRoot === '' || fromRoot.startsWith('..') || path.isAbsolute(fromRoot)
+
+  return outside ? dir : fromRoot.split(path.sep).join('/')
+}
+
+// Nothing in the manifest names a companion, so a session that loads one
+// says which folders, in one line, with the setting that loads none.
+export function companionsLoadedNotice(input: {
+  projectRoot: string
+  browser: string
+  companionDirs: string[]
+  userExtensionOutputPath: string
+  // The companions setting the session runs on, to tell a named entry
+  // from one the folder scan found.
+  config?: unknown
+}): string | undefined {
+  // A Safari session packages the project alone and loads no companion.
+  if (isWebkitBasedBrowser(input.browser)) return undefined
+
+  const loaded = projectCompanionsToLoad(
+    input.companionDirs,
+    input.userExtensionOutputPath
+  )
+
+  if (loaded.length === 0) return undefined
+
+  return messages.companionsLoadedBesideProject(
+    loaded.map((dir) => companionLabel(input.projectRoot, dir)),
+    explicitCompanionEntries(input.config).length > 0
+  )
+}
+
+// The compiler config is built again on every restart of a session, and the
+// line names the same folders each time. Two projects may read the same.
+const companionNoticesSaid = new Set<string>()
+
+export function isFirstCompanionsNotice(
+  projectRoot: string,
+  notice: string
+): boolean {
+  const said = `${path.resolve(projectRoot)}\n${notice}`
+  if (companionNoticesSaid.has(said)) return false
+
+  companionNoticesSaid.add(said)
+
+  return true
+}
+
 function dedupeByResolvedPath(paths: string[]): string[] {
   const seen = new Set<string>()
   const result: string[] = []
@@ -573,16 +640,11 @@ export function computeExtensionsToLoad(
 
   // Add companions (load-only) before the user extension; skip paths that
   // shadow a reserved built-in to avoid a second devtools/theme load.
-  const resolvedUserOutputPath = path.resolve(userExtensionOutputPath)
-
-  for (const p of extraExtensionDirs) {
-    if (isReservedBuiltInPath(p)) continue
-    // The final dedupe keeps the FIRST hit, so a companion naming the user
-    // extension would freeze it in this earlier slot: drop it to keep it last.
-    if (path.resolve(p) === resolvedUserOutputPath) continue
-
-    list.push(p)
-  }
+  // The final dedupe keeps the FIRST hit, so a companion naming the user
+  // extension would freeze it in this earlier slot: it is left out to stay last.
+  list.push(
+    ...projectCompanionsToLoad(extraExtensionDirs, userExtensionOutputPath)
+  )
 
   // Always load the user extension last to give it precedence on conflicts
   list.push(userExtensionOutputPath)

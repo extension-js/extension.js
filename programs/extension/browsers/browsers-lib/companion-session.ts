@@ -61,6 +61,28 @@ function readManifest(extensionPath: string): Record<string, unknown> | null {
   }
 }
 
+// How a warning names a companion: a folder of the project reads from the
+// project root, with forward slashes, and any other folder in full.
+export function companionFolderLabel(
+  projectPath: string | undefined,
+  companionPath: string
+): {label: string; fromExtensionsFolder: boolean} {
+  const fromRoot = projectPath
+    ? path.relative(path.resolve(projectPath), path.resolve(companionPath))
+    : ''
+  const outside =
+    fromRoot === '' || fromRoot.startsWith('..') || path.isAbsolute(fromRoot)
+
+  if (outside) return {label: companionPath, fromExtensionsFolder: false}
+
+  const segments = fromRoot.split(path.sep)
+
+  return {
+    label: segments.join('/'),
+    fromExtensionsFolder: segments.length > 1 && segments[0] === 'extensions'
+  }
+}
+
 // The companions a browser that drops --load-extension still needs over CDP:
 // everything but the user dist, and a theme where the browser refuses one.
 export function companionPathsForCdpLoad(

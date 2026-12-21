@@ -15,6 +15,7 @@ import {
   isDebug
 } from '../../../../helpers/messaging'
 import type {BackgroundSession} from '../../../browsers-lib/built-boot-registrations'
+import {companionFolderLabel} from '../../../browsers-lib/companion-session'
 import {
   RDP_MAX_RETRIES,
   RDP_RETRY_INTERVAL_MS
@@ -59,6 +60,9 @@ const RETRY_LOG_EVERY_N_ATTEMPTS = 10
 const BACKGROUND_DOCUMENT_WAIT_MS = 2000
 const BACKGROUND_RESULT_POLL_MS = 10
 
+// Per process, which is one session: every install attempt reads it.
+const companionRefusalsSaid = new Set<string>()
+
 export class RemoteFirefox {
   private readonly options: PluginInterface & {
     browserVersionLine?: string
@@ -78,12 +82,19 @@ export class RemoteFirefox {
   private derivedExtensionId: string | undefined
   private extensionBaseUrl: string | undefined
   private addonInstallRefusalReason: string | undefined
+  private companionsRefused: Array<{path: string; reason: string}> = []
   private lastPrintedConnectError: string | undefined
 
   // Gecko's own words for why it threw the add-on out, or null when the
   // install never got an answer. Read by the launcher after a failed install.
   public getAddonInstallRefusalReason(): string | null {
     return this.addonInstallRefusalReason || null
+  }
+
+  // The companions Gecko threw out on the last install. The session went on
+  // without them, so the launcher takes them off the list of what is loaded.
+  public getCompanionsRefused(): Array<{path: string; reason: string}> {
+    return [...this.companionsRefused]
   }
 
   // The id Firefox reported for the installed user add-on, the same one the
@@ -333,6 +344,7 @@ export class RemoteFirefox {
     }
 
     let primaryUserAddonId: string | undefined
+    this.companionsRefused = []
 
     for (const [index, addonPath] of candidateAddonPaths.entries()) {
       const isManager = /extensions\/[a-z-]+-manager/.test(String(addonPath))
@@ -367,6 +379,18 @@ export class RemoteFirefox {
         // Keep Gecko's own verdict before it is flattened into a string: the
         // launcher reports it and stamps the contract, as Chromium does.
         const outcome = classifyAddonInstallFailure(err)
+
+        // A companion Gecko refuses is left out and said, under its own
+        // folder: the verdict is not about the project's build.
+        if (
+          outcome.status === 'refused' &&
+          String(addonPath) !== String(primaryAddonPath)
+        ) {
+          this.companionsRefused.push({path: addonPath, reason: outcome.reason})
+          this.warnCompanionRefused(compilation, addonPath, outcome.reason)
+
+          continue
+        }
 
         if (outcome.status === 'refused') {
           this.addonInstallRefusalReason = outcome.reason
@@ -409,8 +433,15 @@ export class RemoteFirefox {
 
     this.lastInstalledAddonPath = primaryAddonPath
 
+    // The card names the first add-on it can, and a companion comes earlier
+    // in the load order, so the project's own add-on is handed over first.
     const bannerPrinted = await printRunningInDevelopmentSummary(
-      candidateAddonPaths,
+      primaryAddonPath
+        ? [
+            primaryAddonPath,
+            ...candidateAddonPaths.filter((each) => each !== primaryAddonPath)
+          ]
+        : candidateAddonPaths,
       this.options.browser,
       this.derivedExtensionId,
       this.options.browserVersionLine,
@@ -430,6 +461,26 @@ export class RemoteFirefox {
         )
       )
     }
+  }
+
+  // A recompile after a refused build installs everything again, and the
+  // companion's verdict is the same each time, so it is said once.
+  private warnCompanionRefused(
+    compilation: CompilationLike,
+    addonPath: string,
+    reason: string
+  ) {
+    const said = `${addonPath}\n${reason}`
+    if (companionRefusalsSaid.has(said)) return
+
+    companionRefusalsSaid.add(said)
+    humanWarn(
+      messages.companionRefused(
+        this.options.browser,
+        companionFolderLabel(compilation?.options?.context, addonPath),
+        reason
+      )
+    )
   }
 
   // Installs the project's add-on over the copy the browser holds, on the
