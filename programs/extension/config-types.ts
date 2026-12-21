@@ -37,7 +37,8 @@ export type BrowserType =
  * Companion extensions are "load-only" unpacked extension directories loaded
  * alongside the user extension in `dev`/`preview`/`start` (and `build` for
  * packaging scenarios). Each directory must be an unpacked extension root
- * containing a `manifest.json`.
+ * containing a `manifest.json`. With no value, `./extensions` is scanned.
+ * An empty list (`[]`) loads none and leaves that folder alone.
  */
 export type CompanionExtensionsConfig =
   | string[]

@@ -1972,6 +1972,25 @@ export function companionExtensionNotResolved(
   )
 }
 
+// One line on purpose: it is said on every session that loads a companion.
+export function companionsLoadedBesideProject(
+  folders: string[],
+  named: boolean
+) {
+  const count =
+    folders.length === 1
+      ? '1 companion extension'
+      : `${folders.length} companion extensions`
+  const off = named
+    ? `Remove an entry from the ${colors.blue('extensions')} option to stop loading it.`
+    : `Set ${colors.blue('extensions: []')} in ${colors.blue('extension.config.js')} to load none.`
+
+  return (
+    `${getLoggingPrefix('info')} Loading ${count} beside yours: ` +
+    `${folders.map((folder) => colors.underline(folder)).join(', ')}. ${off}`
+  )
+}
+
 export function scannedCompanionOutsideProject(entry: string, leadsTo: string) {
   return (
     `${getLoggingPrefix('warn')} A companion extension entry leads outside the project, so it is not loaded.\n` +

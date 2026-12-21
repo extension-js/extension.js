@@ -23,6 +23,7 @@ import {
 import {loadsExtensionsOverCdpOnly} from '../../browsers-lib/browser-family'
 import {holdFirstPage} from '../../browsers-lib/built-boot-registrations'
 import {
+  companionFolderLabel,
   companionPathsForCdpLoad,
   isDevtoolsCompanionPath
 } from '../../browsers-lib/companion-session'
@@ -262,7 +263,8 @@ async function loadCompanionsOverCdp(
   plugin: ChromiumPluginRuntime,
   controller: CDPExtensionController,
   extensionPaths: string[],
-  extensionOutputPath: string
+  extensionOutputPath: string,
+  projectPath?: string
 ): Promise<void> {
   if (!dropsCommandLineExtensions(plugin)) return
 
@@ -293,8 +295,27 @@ async function loadCompanionsOverCdp(
         notLoaded,
         plugin.launchRunId
       )
+    }
 
-      humanWarn(messages.companionsNotLoaded(plugin.browser, notLoaded))
+    // The browser's own sentence names what is wrong with that one folder.
+    for (const {path: refusedPath, outcome} of results) {
+      if (outcome.status !== 'refused') continue
+
+      humanWarn(
+        messages.companionRefused(
+          plugin.browser,
+          companionFolderLabel(projectPath, refusedPath),
+          outcome.reason
+        )
+      )
+    }
+
+    const unanswered = results
+      .filter(({outcome}) => outcome.status === 'unknown')
+      .map((result) => result.path)
+
+    if (unanswered.length > 0) {
+      humanWarn(messages.companionsNotLoaded(plugin.browser, unanswered))
     }
   } catch {
     // best-effort only, the guest is loaded and the session still works
@@ -380,7 +401,8 @@ export async function verifyGuestLoadAfterLaunch(
     plugin,
     cdpExtensionController,
     extensionPaths,
-    extensionOutputPath
+    extensionOutputPath,
+    compilation?.options?.context
   )
 
   await openStartingUrlAfterLoad(plugin, cdpExtensionController)
@@ -718,7 +740,8 @@ export async function setupCdpAfterLaunch(
     plugin,
     cdpExtensionController,
     extensionPaths,
-    extensionOutputPath
+    extensionOutputPath,
+    compilation?.options?.context
   )
 
   await openStartingUrlAfterLoad(plugin, cdpExtensionController)

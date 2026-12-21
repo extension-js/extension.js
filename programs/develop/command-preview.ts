@@ -38,7 +38,9 @@ import {withDarkMode} from './lib/dark-mode'
 import {
   companionScanDirInsideProject,
   companionsDeclaredIn,
+  companionsLoadedNotice,
   computeExtensionsToLoad,
+  isFirstCompanionsNotice,
   namedCompanionFoldersInsideProject,
   scannedCompanionsOutsideProject,
   unresolvedNamedCompanions
@@ -801,6 +803,21 @@ async function runPreview(
 
     if (debug) {
       humanLine(messages.debugExtensionsToLoad(unpackedExtensionDirsToLoad))
+    }
+
+    // A dry run opens nothing, so it loads no companion to speak of.
+    if (!merged.dryRun) {
+      const notice = companionsLoadedNotice({
+        projectRoot: packageJsonDir,
+        browser,
+        companionDirs: companionUnpackedExtensionDirs,
+        userExtensionOutputPath: launchPath,
+        config: merged.extensions
+      })
+
+      if (notice && isFirstCompanionsNotice(packageJsonDir, notice)) {
+        humanLine(notice)
+      }
     }
 
     metadata.setManagedExtensionDirs(

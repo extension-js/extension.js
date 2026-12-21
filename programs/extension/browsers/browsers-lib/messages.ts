@@ -727,6 +727,45 @@ export function companionsNotLoaded(browser: Browser, paths: string[]) {
   )
 }
 
+// A companion is not the project's build, so its refusal names its own
+// folder and stays a warning: the project's extension loads all the same.
+export function companionRefused(
+  browser: Browser,
+  companion: {label: string; fromExtensionsFolder: boolean},
+  reason: string
+) {
+  const from = companion.fromExtensionsFolder
+    ? ` from the ${colors.blue('extensions/')} folder`
+    : ''
+
+  return (
+    `${getLoggingPrefix('warn')} ${capitalizedBrowserName(browser)} refused to load a companion extension${from}, so this session runs without it.\n` +
+    `${colors.gray('PATH')} ${colors.underline(companion.label)}\n` +
+    `${colors.gray('REASON')} ${reason}` +
+    (companion.fromExtensionsFolder
+      ? `\nFix the companion, or set ${colors.blue('extensions: []')} in ${colors.blue('extension.config.js')} to load none.`
+      : '')
+  )
+}
+
+// The run-only twin of the refusal above, read off the folder before the
+// launch: a browser refuses a whole extension over one file that is not there.
+export function companionMissingFiles(
+  browser: string,
+  companion: {label: string; fromExtensionsFolder: boolean},
+  missingFiles: string[]
+) {
+  const from = companion.fromExtensionsFolder
+    ? ` from the ${colors.blue('extensions/')} folder`
+    : ''
+
+  return (
+    `${getLoggingPrefix('warn')} A companion extension${from} is missing files its manifest declares, so ${browserDisplayName(browser)} does not load it and this session runs without it.\n` +
+    `${colors.gray('PATH')} ${colors.underline(companion.label)}\n` +
+    `${colors.gray('MISSING')} ${missingFiles.join(', ')}`
+  )
+}
+
 export function themesNotSupported(browser: Browser, leftOut: string[]) {
   return `${getLoggingPrefix('warn')} ${capitalizedBrowserName(browser)} does not load themes, so this session runs without ${leftOut
     .map((extensionPath) => colors.underline(extensionPath))

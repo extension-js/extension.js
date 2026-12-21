@@ -21,7 +21,9 @@ import {resolveCompanionExtensionDirs} from './lib/companion-extensions/resolve-
 import {cssMinimizerOptions} from './lib/css-minimizer-options'
 import {resolveDevelopInstallRoot} from './lib/develop-context'
 import {
+  companionsLoadedNotice,
   computeExtensionsToLoad,
+  isFirstCompanionsNotice,
   isFirstCompanionWarning,
   unresolvedNamedCompanions
 } from './lib/extensions-to-load'
@@ -32,6 +34,7 @@ import * as messages from './lib/messages'
 import {
   CODES,
   debugLine,
+  humanLine,
   humanWarn,
   isDebug,
   prints,
@@ -178,6 +181,22 @@ export default function webpackConfig(
     companionUnpackedExtensionDirs,
     manifestPath
   )
+
+  // Only a session that opens a browser loads a companion into anything.
+  if (devOptions.browsersPlugin) {
+    const notice = companionsLoadedNotice({
+      projectRoot: packageJsonDir,
+      browser: devOptions.browser,
+      companionDirs: companionUnpackedExtensionDirs,
+      userExtensionOutputPath: primaryExtensionOutputDir,
+      config: devOptions.extensions
+    })
+
+    if (notice && isFirstCompanionsNotice(packageJsonDir, notice)) {
+      humanLine(notice)
+    }
+  }
+
   const debug = isDebug()
   const transpilePackageDirs = resolveTranspilePackageDirs(
     packageJsonDir,

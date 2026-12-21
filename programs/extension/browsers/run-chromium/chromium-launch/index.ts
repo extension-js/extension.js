@@ -27,6 +27,7 @@ import {
 } from '../../browsers-lib/banner'
 import {binaryOverrideNaming} from '../../browsers-lib/binary-env-override'
 import {isSystemLocatedChromiumFork} from '../../browsers-lib/browser-family'
+import {companionFolderLabel} from '../../browsers-lib/companion-session'
 import type {ConfigPreferencesRecord} from '../../browsers-lib/config-preferences'
 import type {DebugPortClaim} from '../../browsers-lib/debug-port-claim'
 import type {InstallableTarget} from '../../browsers-lib/first-run-install'
@@ -1119,6 +1120,15 @@ export class ChromiumLaunchPlugin {
     const heldPredictions = holdRefusalPredictions((message) =>
       humanWarn(message)
     )
+    // Everything loaded beside the session's own extension is a companion,
+    // and a companion the browser refuses never ends or fails the session.
+    const guestPath =
+      extensionsToLoad.find(
+        (extPath) =>
+          path.resolve(String(extPath)) === path.resolve(sessionOutputPath)
+      ) ?? extensionsToLoad[extensionsToLoad.length - 1]
+    const isCompanion = (extPath: unknown) =>
+      String(extPath) !== String(guestPath)
 
     for (const extPath of extensionsToLoad) {
       try {
@@ -1147,7 +1157,7 @@ export class ChromiumLaunchPlugin {
           }
 
           refused = plan.refused
-          if (refused) manifestV2RefusalSaid = true
+          if (refused && !isCompanion(extPath)) manifestV2RefusalSaid = true
         } else if (refusal === 'unsupported-manifest-version') {
           heldPredictions.hold(
             messages.unsupportedManifestVersionOnChromium(
@@ -1160,7 +1170,9 @@ export class ChromiumLaunchPlugin {
           )
         }
 
-        if (refused) refusedExtensionPaths.push(String(extPath))
+        if (refused && !isCompanion(extPath)) {
+          refusedExtensionPaths.push(String(extPath))
+        }
 
         // The browser loads these, so they are said and the launch goes on.
         for (const caveat of findChromiumManifestCaveats(m)) {
@@ -1236,12 +1248,27 @@ export class ChromiumLaunchPlugin {
     let predictedRefusal: {extensionPath: string} | undefined
 
     if (opts?.enableCdpPostLaunch === false) {
-      const incomplete = extensionsToLoad
+      const incompleteOnes = extensionsToLoad
         .map((extPath) => ({
           extPath: String(extPath),
           missing: findMissingManifestFiles(String(extPath))
         }))
-        .find((entry) => entry.missing.length > 0)
+        .filter((entry) => entry.missing.length > 0)
+      const incomplete = incompleteOnes.find(
+        (entry) => !isCompanion(entry.extPath)
+      )
+
+      for (const entry of incompleteOnes) {
+        if (!isCompanion(entry.extPath)) continue
+
+        humanWarn(
+          messages.companionMissingFiles(
+            String(this.options.browser),
+            companionFolderLabel(compilation?.options?.context, entry.extPath),
+            entry.missing
+          )
+        )
+      }
 
       if (refusedExtensionPaths.length) {
         predictedRefusal = {extensionPath: refusedExtensionPaths[0]}
