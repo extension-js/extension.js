@@ -88,6 +88,7 @@ import {
   unescapeStringBody
 } from './source-literals'
 import {
+  assetFilesNamedBy,
   extractPathLiterals,
   toRuntimePathReference
 } from './warn-unshipped-runtime-assets'
@@ -217,6 +218,9 @@ const STANDARD_BACKGROUND_KEYS = new Set([
 // importScripts chains resolve against the worker URL, so depth only grows
 // through files importing further files, 8 hops is far beyond real usage.
 const MAX_TRACE_DEPTH = 8
+// One folder of a few hundred icons is a real project, so the limit only
+// stops a prefix that would take in a whole tree of files.
+const MAX_PREFIX_NAMED_FILES = 1000
 // The copies the getURL trace reads on: scripts, pages and sheets.
 const SCANNED_COPY = /\.(?:js|mjs|html?|css)$/i
 const FONT_FILE = /\.(?:woff2?|ttf|otf|eot)$/i
@@ -467,6 +471,7 @@ export class TraceRuntimeLoadedFiles {
                 this.traceKeptPageFetches(run, only)
                 this.tracePageWorkers(run, only)
                 this.traceNamedFiles(run, only)
+                this.tracePrefixNamedFiles(run, only)
                 this.traceWebpackChunkSiblings(run, only)
                 const emitted = await run.flushCompiles()
                 if (emitted.length === 0) break
@@ -2123,6 +2128,107 @@ export class TraceRuntimeLoadedFiles {
             distRel,
             run.sayNotShipped(asset.name, literal, distRel)
           )
+        }
+      }
+    }
+  }
+
+  // A path a script finishes at runtime, as 'img/notif_' + kind + '.png',
+  // names every asset that starts that way, so each ships where it is read.
+  private tracePrefixNamedFiles(run: TraceRun, only?: Set<string>) {
+    const {manifestDir} = run
+    const seen = run.seen.named
+    const pages = run.pagesLoadingScripts()
+
+    for (const asset of run.jsAssets(only)) {
+      const inWebPage =
+        asset.name.startsWith('content_scripts/') ||
+        asset.name.startsWith('scripts/')
+      const bases = inWebPage
+        ? []
+        : (pages.get(asset.name) ?? [ownAddressOf(asset.name)])
+      const literals = run.scan(asset, 'namedPrefixes', () =>
+        run.scan(asset, 'paths', pathLiteralsOf).filter((literal) => {
+          const reference = toRuntimePathReference(literal)
+
+          return Boolean(reference && !reference.file && reference.folder)
+        })
+      )
+      // A prefix only ever handed to getURL is read from the root alone.
+      const fromRoot = run.scan(asset, 'rootPrefixes', (text) =>
+        literals.filter((literal) => everyMentionOpensGetURL(text, literal))
+      )
+
+      const ship = (abs: string, distRel: string, literal: string) => {
+        if (seen.has(distRel) || run.hasAsset(distRel)) return
+        if (isFile(path.join(manifestDir, 'public', distRel))) return
+        if (!isFile(abs) || run.isNamedModule(abs)) return
+
+        seen.add(distRel)
+        run.shipCopy(
+          abs,
+          distRel,
+          run.sayNotShipped(asset.name, literal, distRel)
+        )
+      }
+
+      for (const literal of literals) {
+        const reference = toRuntimePathReference(literal)
+        if (!reference || reference.file) continue
+
+        const names = assetFilesNamedBy(manifestDir, reference)
+        // A prefix that takes in this many files is left to the warning.
+        if (names.length > MAX_PREFIX_NAMED_FILES) continue
+
+        for (const name of names) {
+          const rootRel = `${reference.folder}/${name}`
+
+          ship(path.join(manifestDir, rootRel), rootRel, literal)
+        }
+
+        if (fromRoot.includes(literal) || literal.startsWith('/')) continue
+
+        // A page or worker the build moved asks from its new folder, for
+        // files kept at the root or beside where its source sits.
+        for (const base of bases) {
+          const besideBase = resolveExtensionPath(`${reference.folder}/-`, base)
+          if (!besideBase) continue
+
+          const folderRel = path.posix.dirname(besideBase)
+          const entryDir = run.entrySourceDirs.get(
+            base.replace(/\.(?:js|html)$/i, '')
+          )
+          const besideSource = entryDir
+            ? path.relative(
+                manifestDir,
+                path.resolve(entryDir, reference.folder)
+              )
+            : ''
+          const nearby =
+            besideSource && !besideSource.startsWith('..')
+              ? assetFilesNamedBy(manifestDir, {
+                  folder: unixify(besideSource),
+                  namePrefix: reference.namePrefix
+                })
+              : []
+
+          if (nearby.length > MAX_PREFIX_NAMED_FILES) continue
+
+          for (const name of nearby) {
+            ship(
+              path.join(manifestDir, besideSource, name),
+              `${folderRel}/${name}`,
+              literal
+            )
+          }
+
+          for (const name of names) {
+            ship(
+              path.join(manifestDir, reference.folder, name),
+              `${folderRel}/${name}`,
+              literal
+            )
+          }
         }
       }
     }
@@ -4866,6 +4972,19 @@ function extractFetchedFileLiterals(source: string): string[] {
   }
 
   return literals
+}
+
+// True when a script spells the start of a path only as what opens a
+// getURL argument, which the browser reads from the root of the extension.
+function everyMentionOpensGetURL(text: string, literal: string): boolean {
+  const spelled = literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const mentions = text.match(new RegExp(`["'\`]${spelled}`, 'g')) ?? []
+  const handed =
+    text.match(
+      new RegExp(`\\bruntime\\s*\\.\\s*getURL\\(\\s*["'\`]${spelled}`, 'g')
+    ) ?? []
+
+  return handed.length > 0 && handed.length === mentions.length
 }
 
 // The scripts of background.scripts run in a page the browser generates at

@@ -200,6 +200,108 @@ describe('files a script names as a plain string', () => {
   })
 })
 
+describe('files a script names by the start of a path', () => {
+  it('ships every asset the prefix names, at the root and beside the moved worker', async () => {
+    const dir = createTempProject({
+      'img/notif_error.png': 'e',
+      'img/notif_info.png': 'i',
+      'img/logo.png': 'l',
+      'img/notif_readme.md': 'not an asset'
+    })
+    const {emitted, compilation} = await runTrace(dir, {
+      [WORKER]:
+        'chrome.notifications.create({iconUrl:"img/notif_"+kind+".png"})'
+    })
+
+    expect([...emitted.keys()].sort()).toEqual([
+      'background/img/notif_error.png',
+      'background/img/notif_info.png',
+      WORKER,
+      'img/notif_error.png',
+      'img/notif_info.png'
+    ])
+
+    expect(compilation.warnings).toHaveLength(0)
+  })
+
+  it('ships at the root alone for a prefix only handed to getURL', async () => {
+    const dir = createTempProject({
+      'icons/providers/kimi.png': 'k',
+      'icons/providers/moon.png': 'm'
+    })
+    const {emitted} = await runTrace(dir, {
+      [WORKER]: 'const u=chrome.runtime.getURL("icons/providers/"+name+".png")'
+    })
+
+    expect([...emitted.keys()].sort()).toEqual([
+      WORKER,
+      'icons/providers/kimi.png',
+      'icons/providers/moon.png'
+    ])
+  })
+
+  it('ships the assets of a folder a template names before its variable', async () => {
+    const dir = createTempProject({
+      'flags/br.svg': 'b',
+      'flags/pt.svg': 'p',
+      'flags/deep/x.svg': 'x'
+    })
+    const {emitted} = await runTrace(dir, {
+      [WORKER]: 'const flag=code=>fetch(`flags/$' + '{code}.svg`)'
+    })
+
+    expect([...emitted.keys()].sort()).toEqual([
+      'background/flags/br.svg',
+      'background/flags/pt.svg',
+      WORKER,
+      'flags/br.svg',
+      'flags/pt.svg'
+    ])
+  })
+
+  it('leaves the root to a public copy, and a package folder alone', async () => {
+    const dir = createTempProject({
+      'img/a.png': 'a',
+      'public/img/a.png': 'public a',
+      'node_modules/pkg/b.png': 'b'
+    })
+    const {emitted} = await runTrace(dir, {
+      [WORKER]: 'x("img/"+n);y("node_modules/pkg/"+n)'
+    })
+
+    expect([...emitted.keys()].sort()).toEqual(['background/img/a.png', WORKER])
+  })
+
+  it('ships a folder of a few hundred icons a prefix names', async () => {
+    const files: Record<string, string> = {}
+
+    for (let index = 0; index < 214; index++) {
+      files[`apps/a${index}.png`] = 'a'
+    }
+
+    const {emitted} = await runTrace(createTempProject(files), {
+      [WORKER]: 'const u=chrome.runtime.getURL("apps/"+n+".png")'
+    })
+
+    expect(emitted.size).toBe(215)
+    expect(emitted.has('apps/a213.png')).toBe(true)
+  })
+
+  it('leaves a prefix that takes in more than a thousand files to the warning', async () => {
+    const files: Record<string, string> = {}
+
+    for (let index = 0; index <= 1000; index++) {
+      files[`tiles/t${index}.png`] = 't'
+    }
+
+    const {emitted} = await runTrace(createTempProject(files), {
+      [WORKER]: 'load("tiles/t"+n+".png")'
+    })
+
+    expect([...emitted.keys()]).toEqual([WORKER])
+  })
+})
+
 describe('scans of a script that holds a regular expression', () => {
   it('still reads an injection written after a pattern ending in two slashes', async () => {
     const dir = createTempProject({'inject/index.js': 'self.injected = 1'})

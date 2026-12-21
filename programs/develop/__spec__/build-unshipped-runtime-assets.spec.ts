@@ -119,7 +119,7 @@ describe('runtime paths whose files are not in the build', () => {
     expect(warnings[0]).not.toContain('Move the folder')
   }, 120_000)
 
-  it('names a folder used as a prefix in a built path', async () => {
+  it('ships at the root the files of a folder a getURL prefix names', async () => {
     const root = project(
       [
         "const name = location.hash.slice(1) || 'kimi'",
@@ -130,13 +130,18 @@ describe('runtime paths whose files are not in the build', () => {
       {'icons/providers/kimi.png': PNG}
     )
 
-    const warnings = unshipped(await build(root))
+    expect(unshipped(await build(root))).toEqual([])
 
-    expect(warnings).toHaveLength(1)
-    expect(warnings[0]).toContain('icons/providers/')
+    const dist = path.join(root, 'dist', 'chrome')
+
+    expect(fs.existsSync(path.join(dist, 'icons/providers/kimi.png'))).toBe(
+      true
+    )
+
+    expect(fs.existsSync(path.join(dist, 'action/icons'))).toBe(false)
   }, 120_000)
 
-  it('names a folder used as a template literal head', async () => {
+  it('ships the files a template head names where the moved page reads them', async () => {
     const root = project(
       [
         "const theme = location.hash.slice(1) || 'dark'",
@@ -147,10 +152,15 @@ describe('runtime paths whose files are not in the build', () => {
       {'assets/images/dark.png': PNG, 'assets/images/light.png': PNG}
     )
 
-    const warnings = unshipped(await build(root))
+    expect(unshipped(await build(root))).toEqual([])
 
-    expect(warnings).toHaveLength(1)
-    expect(warnings[0]).toContain('assets/images/')
+    const dist = path.join(root, 'dist', 'chrome')
+
+    for (const name of ['dark.png', 'light.png']) {
+      expect(fs.existsSync(path.join(dist, 'action/assets/images', name))).toBe(
+        true
+      )
+    }
   }, 120_000)
 
   it('stays quiet when the folder is in public/', async () => {
