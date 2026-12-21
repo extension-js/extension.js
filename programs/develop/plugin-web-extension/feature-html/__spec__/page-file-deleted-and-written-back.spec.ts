@@ -138,7 +138,14 @@ describe('a file a page names, deleted and written back in a watch session', () 
     // that has given up on the file.
     const beforeWrite = await watching.settle()
     fs.writeFileSync(path.join(root, target), contents(SECOND))
-    await waitUntil(() => shippedHolding(root, SECOND).length > 0, 30000)
+    // The same rebuild writes the page a moment after the file, so a read
+    // that only waits for the file can see the page of the build before.
+    await waitUntil(
+      () =>
+        shippedHolding(root, SECOND).length > 0 &&
+        shippedRefs(watching.distPath).refs.includes(`/${output}`),
+      30000
+    )
 
     expect(shippedHolding(root, SECOND)).toEqual([output])
     expect(shippedHolding(root, FIRST)).toEqual([])
