@@ -52,6 +52,39 @@ describe('writeReadmeFile', () => {
     )
   })
 
+  it('says where each build command writes and how to load that folder', async () => {
+    await withTempProject(
+      async (projectPath) => {
+        await fsp.writeFile(
+          path.join(projectPath, 'manifest.json'),
+          JSON.stringify({manifest_version: 3})
+        )
+      },
+      async (projectPath) => {
+        await writeReadmeFile(projectPath, 'my-ext', noopLogger, 'pnpm')
+        const contents = await fsp.readFile(
+          path.join(projectPath, 'README.md'),
+          'utf8'
+        )
+
+        // The plain build targets Chromium, so its folder is not dist/chrome.
+        expect(contents).toContain(
+          '| `pnpm run build` | `dist/chromium` | `chrome://extensions`, turn on Developer mode, Load unpacked |'
+        )
+
+        expect(contents).toContain(
+          '| `pnpm run build:firefox` | `dist/firefox` | `about:debugging#/runtime/this-firefox`, Load Temporary Add-on, pick `manifest.json` |'
+        )
+
+        expect(contents).toContain(
+          '| `pnpm run build:edge` | `dist/edge` | `edge://extensions`, turn on Developer mode, Load unpacked |'
+        )
+
+        expect(contents).not.toContain('extension.dev')
+      }
+    )
+  })
+
   it('writes no platform section by default, so a stranger keeps no dead link', async () => {
     await withTempProject(
       async (projectPath) => {

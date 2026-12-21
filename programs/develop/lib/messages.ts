@@ -12,10 +12,12 @@ import colors, {supportsColor} from 'pintor'
 import type {DevOptions, Manifest} from '../types'
 import {stripLoaderWrapper} from './build-summary'
 import type {BuildToolchain} from './build-toolchain'
+import {isChromiumBasedBrowser, isGeckoBasedBrowser} from './constants'
 import type {InstallFailure} from './install-registry-failure'
 import {isUsageLaunchCode} from './launch-codes'
 import {
   artifactNoun,
+  browserDisplayName,
   type Channel,
   fmt,
   hasChannelPrefix,
@@ -777,6 +779,35 @@ export function buildToolchain(toolchain: BuildToolchain) {
     `${getLoggingPrefix('info')} Built with Node ${toolchain.node}${packageManager} ` +
     `and Extension.js ${toolchain.extension_js}. Name these versions in the ` +
     `store's reviewer note so a reviewer can rebuild it and match these bytes.`
+  )
+}
+
+// A first build ends here, so its last line is how to see the result.
+// Safari loads through Xcode, which the Safari build says for itself.
+export function buildNextStep(
+  browser: DevOptions['browser'],
+  distDisplayPath: string
+): string | undefined {
+  const name = String(browser)
+  const preview = colors.blue(`extension preview --browser=${name}`)
+  const dist = colors.underline(distDisplayPath)
+
+  if (isGeckoBasedBrowser(name)) {
+    return (
+      `${getLoggingPrefix('info')} To try it in ${browserDisplayName(name)}, open ` +
+      `${colors.underline('about:debugging#/runtime/this-firefox')} and choose ` +
+      `Load Temporary Add-on on ${dist}/manifest.json. ${preview} opens it for you.`
+    )
+  }
+
+  if (!isChromiumBasedBrowser(name)) return undefined
+
+  const page = name === 'edge' ? 'edge://extensions' : 'chrome://extensions'
+
+  return (
+    `${getLoggingPrefix('info')} To try it in ${browserDisplayName(name)}, open ` +
+    `${colors.underline(page)}, turn on Developer mode and choose Load unpacked ` +
+    `on ${dist}. ${preview} opens it for you.`
   )
 }
 
