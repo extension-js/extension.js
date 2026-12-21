@@ -535,6 +535,63 @@ export function movedPageRelativeUrl(
   return lines.join('\n')
 }
 
+// A worker path without a leading slash resolves against the page that
+// starts it, or against the worker for importScripts, not the source folder.
+export function workerFileMissing(
+  assetName: string,
+  call: string,
+  literal: string,
+  requestedPath: string,
+  expectedPath: string,
+  page?: string
+) {
+  const lines: string[] = []
+  lines.push(
+    `${assetName} loads '${literal}' via ${call}, but the file isn't in the output.`
+  )
+
+  if (page) lines.push(`${colors.gray('PAGE')} ${colors.underline(page)}`)
+
+  lines.push(`${colors.gray('REQUESTED')} ${colors.underline(requestedPath)}`)
+  lines.push(`${colors.gray('NOT FOUND')} ${colors.underline(expectedPath)}`)
+  lines.push(`The worker fails to load it at runtime.`)
+  lines.push(
+    `Keep the file at ${colors.blue(expectedPath)} so the build ships it at the requested path.`
+  )
+
+  return lines.join('\n')
+}
+
+// The output holds the file where the source layout puts it, and the page
+// or worker that asks for it runs from another folder.
+export function workerFileNotBesideCaller(
+  assetName: string,
+  call: string,
+  literal: string,
+  requestedPath: string,
+  emittedPath: string,
+  page?: string
+) {
+  const lines: string[] = []
+  lines.push(
+    `${assetName} loads '${literal}' via ${call}, and the build ships that file at another path.`
+  )
+
+  if (page) lines.push(`${colors.gray('PAGE')} ${colors.underline(page)}`)
+
+  lines.push(`${colors.gray('REQUESTED')} ${colors.underline(requestedPath)}`)
+  lines.push(`${colors.gray('EMITTED')} ${colors.underline(emittedPath)}`)
+  lines.push(
+    `A path without a leading slash resolves against the caller, so the worker fails to load it at runtime.`
+  )
+
+  lines.push(
+    `Start the path at the extension root: ${colors.blue(`/${emittedPath}`)}.`
+  )
+
+  return lines.join('\n')
+}
+
 // A dev session picks the world of each scripts/ file once, as it starts.
 // registeredBy is the source that now registers it, absent once none does.
 export function mainWorldRegistrationChanged(

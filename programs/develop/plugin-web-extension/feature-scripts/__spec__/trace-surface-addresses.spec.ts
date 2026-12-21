@@ -6,6 +6,7 @@ import {writeProjectFiles} from '../../../__spec__/helpers/extension-project'
 import {asCompiler, type TapCallback} from '../../__spec__/helpers/rspack-fakes'
 import {
   extractRuntimeSurfaceReferences,
+  extractWorkerStarts,
   TraceRuntimeLoadedFiles
 } from '../steps/trace-runtime-loaded-files'
 
@@ -546,5 +547,258 @@ describe('a page a worker file opens, on firefox', () => {
 
     expect(compilation.warnings).toHaveLength(0)
     expect(copies(emitted, '.html')).toEqual(['ui/changelog.html'])
+  })
+})
+
+describe('a worker a page starts from a plain string', () => {
+  const manifest = {chrome_url_overrides: {newtab: 'tab/newtab.html'}}
+  const NEWTAB = {
+    'chrome_url_overrides/newtab.html':
+      '<html><body><script src="/chrome_url_overrides/newtab.js"></script></body></html>'
+  }
+  const SCRIPT = 'chrome_url_overrides/newtab.js'
+  const starting = (code: string) => ({...NEWTAB, [SCRIPT]: code})
+  const scripts = (emitted: Map<string, unknown>) =>
+    copies(emitted, '.js').filter((name) => name !== SCRIPT)
+
+  it('reads the literal, the constructor and how the file loads', () => {
+    const source = [
+      'new Worker("a.js")',
+      "new SharedWorker('b.js', 'name')",
+      'new Worker("c.js", {type: "module"})',
+      'new window.Worker("d.js", {name: "d"})',
+      'new Worker("e.js", options)',
+      '// new Worker("commented.js")',
+      'new Worker(new URL("./bundled.js", import.meta.url))',
+      'new Worker(chrome.runtime.getURL("rooted.js"))',
+      'new Worker(path)',
+      'new ServiceWorker("other.js")'
+    ].join('\n')
+
+    expect(
+      extractWorkerStarts(source).map(
+        (start) => `${start.call} ${start.literal} ${start.loadsAs}`
+      )
+    ).toEqual([
+      'new Worker() a.js classic',
+      'new SharedWorker() b.js classic',
+      'new Worker() c.js by-shape',
+      'new Worker() d.js classic',
+      'new Worker() e.js by-shape'
+    ])
+  })
+
+  it('ships the worker and what it imports where the moved page asks', async () => {
+    const dir = createTempProject(
+      {
+        'tab/newtab.html': '<script src="main.js"></script>',
+        'tab/image-worker.js': 'importScripts("helper.js", "lib/deep.js")',
+        'tab/helper.js': 'importScripts("chained.js")',
+        'tab/chained.js': 'self.chained = 1',
+        'tab/lib/deep.js': 'self.deep = 1'
+      },
+      manifest
+    )
+    const {emitted, textOf, compilation} = await runTrace(
+      dir,
+      starting('new Worker("image-worker.js")')
+    )
+
+    expect(scripts(emitted)).toEqual([
+      'chrome_url_overrides/chained.js',
+      'chrome_url_overrides/helper.js',
+      'chrome_url_overrides/image-worker.js',
+      'chrome_url_overrides/lib/deep.js'
+    ])
+
+    expect(textOf('chrome_url_overrides/image-worker.js')).toBe(
+      'importScripts("helper.js", "lib/deep.js")'
+    )
+
+    expect(textOf(SCRIPT)).toBe('new Worker("image-worker.js")')
+    expect(compilation.warnings).toHaveLength(0)
+  })
+
+  it('ships a shared worker and one a worker starts', async () => {
+    const dir = createTempProject(
+      {
+        'tab/newtab.html': '',
+        'tab/workers/shared.js': 'new Worker("nested.js")',
+        'tab/workers/nested.js': 'self.nested = 1'
+      },
+      manifest
+    )
+    const {emitted, compilation} = await runTrace(
+      dir,
+      starting('new SharedWorker("./workers/shared.js", "name")')
+    )
+
+    expect(scripts(emitted)).toEqual([
+      'chrome_url_overrides/workers/nested.js',
+      'chrome_url_overrides/workers/shared.js'
+    ])
+
+    expect(compilation.warnings).toHaveLength(0)
+  })
+
+  it('reads a path with a leading slash from the root', async () => {
+    const dir = createTempProject(
+      {
+        'tab/newtab.html': '',
+        'workers/rooted.js': 'importScripts("beside.js", "/vendor/lib.js")',
+        'workers/beside.js': 'self.beside = 1',
+        'vendor/lib.js': 'self.lib = 1'
+      },
+      manifest
+    )
+    const {emitted, compilation} = await runTrace(
+      dir,
+      starting('new Worker("/workers/rooted.js?v=1")')
+    )
+
+    expect(scripts(emitted)).toEqual([
+      'vendor/lib.js',
+      'workers/beside.js',
+      'workers/rooted.js'
+    ])
+
+    expect(compilation.warnings).toHaveLength(0)
+  })
+
+  it('names the requested path when the file is missing', async () => {
+    const dir = createTempProject(
+      {'tab/newtab.html': '', 'tab/has-import.js': 'importScripts("gone.js")'},
+      manifest
+    )
+    const {emitted, compilation} = await runTrace(
+      dir,
+      starting('new Worker("absent.js");new Worker("has-import.js")')
+    )
+
+    expect(scripts(emitted)).toEqual(['chrome_url_overrides/has-import.js'])
+    expect(compilation.warnings).toHaveLength(2)
+
+    const [absent, gone] = compilation.warnings.map((warning) =>
+      warning.message.split('\n')
+    )
+
+    expect(compilation.warnings[0].name).toBe('PageWorkerFileMissing')
+    expect(absent[0]).toContain("loads 'absent.js' via new Worker()")
+    expect(absent[1]).toContain('chrome_url_overrides/newtab.html')
+    expect(absent[2]).toMatch(/REQUESTED.*chrome_url_overrides\/absent\.js/)
+    expect(absent[3]).toMatch(/NOT FOUND.*tab\/absent\.js/)
+    expect(gone[0]).toContain("loads 'gone.js' via importScripts()")
+    expect(gone[1]).toMatch(/REQUESTED.*chrome_url_overrides\/gone\.js/)
+    expect(gone[2]).toMatch(/NOT FOUND.*tab\/gone\.js/)
+  })
+
+  it('names both paths when the output holds the file elsewhere', async () => {
+    const dir = createTempProject({'tab/newtab.html': ''}, manifest)
+    const {emitted, compilation} = await runTrace(dir, {
+      ...starting('new Worker("built.js")'),
+      'tab/built.js': 'self.built = 1'
+    })
+
+    expect(scripts(emitted)).toEqual(['tab/built.js'])
+    expect(compilation.warnings).toHaveLength(1)
+    expect(compilation.warnings[0].name).toBe('PageWorkerFileNotBesidePage')
+
+    const lines = compilation.warnings[0].message.split('\n')
+
+    expect(lines[2]).toMatch(/REQUESTED.*chrome_url_overrides\/built\.js/)
+    expect(lines[3]).toMatch(/EMITTED.*tab\/built\.js/)
+  })
+
+  it('names the emitted path when the literal spells a source', async () => {
+    const dir = createTempProject(
+      {'tab/newtab.html': '', 'tab/typed.ts': 'export {}'},
+      manifest
+    )
+    const {compilation} = await runTrace(dir, {
+      ...starting('new Worker("typed.ts")'),
+      'chrome_url_overrides/typed.js': 'self.typed = 1'
+    })
+
+    expect(compilation.warnings).toHaveLength(1)
+    expect(compilation.warnings[0].name).toBe('PageWorkerCompiledSource')
+    expect(compilation.warnings[0].message).toMatch(
+      /EMITTED.*chrome_url_overrides\/typed\.js/
+    )
+  })
+
+  it('leaves alone what is not a file of the extension', async () => {
+    const dir = createTempProject(
+      {
+        'tab/newtab.html': '',
+        'tab/w.js': 'self.w = 1',
+        'w.js': 'self.w = 1',
+        'content/w.js': 'self.w = 1'
+      },
+      {
+        ...manifest,
+        background: {service_worker: 'sw.js'},
+        content_scripts: [{matches: ['<all_urls>'], js: ['content/main.js']}]
+      }
+    )
+    const {emitted, compilation} = await runTrace(dir, {
+      ...starting(
+        [
+          'new Worker("https://example.com/w.js")',
+          'new Worker("//example.com/w.js")',
+          'new Worker("blob:chrome-extension://id/w.js")',
+          'new Worker("data:text/javascript,1")',
+          'new Worker(name)',
+          'new Worker(base + "w.js")'
+        ].join(';')
+      ),
+      'content_scripts/content-0.js': 'new Worker("w.js")',
+      'scripts/injected.js': 'new Worker("missing.js")',
+      [WORKER]: 'new Worker("missing.js")'
+    })
+
+    expect(scripts(emitted)).toEqual([
+      WORKER,
+      'content_scripts/content-0.js',
+      'scripts/injected.js'
+    ])
+
+    expect(compilation.warnings).toHaveLength(0)
+  })
+
+  it('ships beside the root page of background scripts on firefox', async () => {
+    const dir = createTempProject(
+      {'src/background.js': '', 'src/w.js': 'self.w = 1', 'w.js': 'self.w = 2'},
+      {background: {scripts: ['src/background.js']}}
+    )
+    const {emitted, textOf} = await runTrace(
+      dir,
+      {[SCRIPTS]: 'new Worker("w.js")'},
+      {},
+      'firefox'
+    )
+
+    expect(scripts(emitted)).toEqual([SCRIPTS, 'w.js'])
+    expect(textOf('w.js')).toBe('self.w = 2')
+  })
+
+  it('ships beside each page that loads the script', async () => {
+    const dir = createTempProject(
+      {
+        'ui/popup.html': '',
+        'ui/options.html': '',
+        'ui/w.js': 'self.w = 1'
+      },
+      {
+        action: {default_popup: 'ui/popup.html'},
+        options_page: 'ui/options.html'
+      }
+    )
+    const {emitted} = await runTrace(dir, {
+      'action/index.html': '<script src="/shared.js"></script>',
+      'options/index.html': '<script src="/shared.js"></script>',
+      'shared.js': 'new Worker("w.js")'
+    })
+
+    expect(copies(emitted, 'w.js')).toEqual(['action/w.js', 'options/w.js'])
   })
 })
