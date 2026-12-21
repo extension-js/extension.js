@@ -58,7 +58,10 @@ import {
   loadCommandConfig
 } from './lib/config-loader'
 import {holdConfigVerbosity} from './lib/config-verbosity'
-import {findDuplicateOutputFiles} from './lib/duplicate-output-files'
+import {
+  findDuplicateOutputFiles,
+  withoutBuildMadeCopies
+} from './lib/duplicate-output-files'
 import {
   ensureDevelopArtifacts,
   ensureUserProjectDependencies
@@ -494,9 +497,12 @@ async function runBuild(
 
         // The same bytes under two names ship twice, and nothing else in
         // the build says so: the tree lists both, the total adds both.
-        const duplicateGroups = findDuplicateOutputFiles(
-          useStagingSwap ? stagingDistPath : displayDistPath,
-          outputFiles
+        const duplicateGroups = withoutBuildMadeCopies(
+          stats?.compilation,
+          findDuplicateOutputFiles(
+            useStagingSwap ? stagingDistPath : displayDistPath,
+            outputFiles
+          )
         )
 
         // The identity card and asset tree are informational; a throw here
