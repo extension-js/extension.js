@@ -259,6 +259,74 @@ describe('runtime paths whose files are not in the build', () => {
     ).toBe(true)
   }, 120_000)
 
+  it('says nothing of a path left in a comment, and ships nothing for it', async () => {
+    const root = project(
+      [
+        "// const icon = '../images/popupicon.png'",
+        "/* fetch('images/popupicon.png') */",
+        "document.body.dataset.ready = '1'"
+      ].join('\n'),
+      {
+        'popup.html':
+          '<!doctype html><html><body>' +
+          '<!-- <img src="images/popupicon.png" alt="logo"> -->' +
+          '<script src="./popup.js"></script></body></html>',
+        'images/popupicon.png': PNG
+      }
+    )
+
+    const summary = await build(root)
+
+    expect(unshipped(summary)).toEqual([])
+    expect(fs.existsSync(path.join(root, 'dist/chrome/images'))).toBe(false)
+    expect(fs.existsSync(path.join(root, 'dist/chrome/action/images'))).toBe(
+      false
+    )
+  }, 120_000)
+
+  it('ships a file under a folder whose name holds a space', async () => {
+    const root = project(
+      [
+        'const tables = [',
+        "  './data/item price table/stats.min.json',",
+        "  './data/pct%20files/pct.json',",
+        "  './data/query.json'",
+        ']',
+        "const pack = './data/lang packs/' + (location.hash.slice(1) || 'en') + '_stats.json'",
+        'for (const table of [...tables, pack]) load(table)',
+        'function load(url) {',
+        '  return window.fetch(url).then((res) => res.json())',
+        '}',
+        'document.body.innerHTML = \'<img src="img/my icons/logo.png">\''
+      ].join('\n'),
+      {
+        'data/item price table/stats.min.json': '{}',
+        'data/pct files/pct.json': '{}',
+        'data/query.json': '{}',
+        'data/lang packs/en_stats.json': '{}',
+        'data/lang packs/ru_stats.json': '{}',
+        'img/my icons/logo.png': PNG
+      }
+    )
+
+    const summary = await build(root)
+    const dist = path.join(root, 'dist', 'chrome')
+
+    expect(unshipped(summary)).toEqual([])
+
+    // Each one sits where its plain sibling does, beside the moved page.
+    for (const file of [
+      'data/query.json',
+      'data/item price table/stats.min.json',
+      'data/pct files/pct.json',
+      'data/lang packs/en_stats.json',
+      'data/lang packs/ru_stats.json',
+      'img/my icons/logo.png'
+    ]) {
+      expect(fs.existsSync(path.join(dist, 'action', file)), file).toBe(true)
+    }
+  }, 120_000)
+
   it('stays quiet for an imported asset and a literal getURL', async () => {
     const root = project(
       [

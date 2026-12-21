@@ -713,3 +713,155 @@ describe('a page a compiled page links to', () => {
     expect(shipped).toEqual([])
   })
 })
+
+describe('a tag left in an HTML comment', () => {
+  it('is not read in the markup a string holds', () => {
+    expect(
+      extractMarkupAttributePaths(
+        'el.innerHTML = \'<!-- <img src="img/old.png"> --><img src="img/new.png">\''
+      )
+    ).toEqual(['img/new.png'])
+
+    // Two halves that form a comment once the one between them is gone.
+    expect(
+      extractMarkupAttributePaths(
+        'el.innerHTML = \'<!-<!-- x -->- <img src="img/old.png"> --><p>hi</p>\''
+      )
+    ).toEqual([])
+  })
+
+  it('ships nothing for it in a page the trace copies', async () => {
+    const dir = createTempProject({
+      'views/help.html':
+        '<html><body><!-- <img src="old.png"> --><img src="new.png"></body></html>',
+      'views/old.png': 'old',
+      'views/new.png': 'new'
+    })
+
+    const {shipped} = await runTrace(dir, {
+      [WORKER]: 'chrome.tabs.create({url: "views/help.html"})'
+    })
+
+    expect(shipped).toContain('views/new.png')
+    expect(shipped).not.toContain('views/old.png')
+  })
+
+  it('does not make a page the loader of a script it comments out', async () => {
+    const dir = createTempProject({
+      'options/data/held.json': '{}'
+    })
+
+    // Were the options page a loader, the file kept beside it would ship
+    // under options/, where nothing asks for it.
+    const {shipped} = await runTrace(dir, {
+      ...popup(),
+      'options/index.html':
+        '<html><body><!-- <script src="/action/index.js"></script> --></body></html>',
+      [POPUP_SCRIPT]: 'const held = "data/held.json"; load(held)'
+    })
+
+    expect(shipped).toEqual([])
+  })
+
+  it('is not read in a link of a compiled page', () => {
+    expect(
+      extractPageLinkLiterals(
+        '<!-- <a href="old/about.html">old</a> --><a href="new/about.html">new</a>'
+      )
+    ).toEqual(['new/about.html'])
+  })
+})
+
+describe('a path with a space in a folder or file name', () => {
+  it('is read in the markup a string holds, escaped or not', () => {
+    expect(
+      extractMarkupAttributePaths(
+        'el.innerHTML = \'<img src="../img/my icons/logo.png"><img src="img/my%20icons/b.png">\''
+      )
+    ).toEqual(['../img/my icons/logo.png', 'img/my%20icons/b.png'])
+
+    // A value that starts or ends on a space is no path.
+    expect(
+      extractMarkupAttributePaths('el.innerHTML = \'<img src=" img/a.png ">\'')
+    ).toEqual([])
+  })
+
+  it('is read in a page spelled as a path', () => {
+    expect(
+      extractPagePathLiterals('open("my panels/api panel.html?id=1")')
+    ).toEqual(['my panels/api panel.html'])
+
+    expect(extractPagePathLiterals('say("see docs/ page.html")')).toEqual([])
+  })
+
+  it('ships a file a constant names, where its sibling ships', async () => {
+    const dir = createTempProject({
+      'data/item price table/stats.min.json': '{}',
+      'data/query.json': '{}'
+    })
+
+    const {shipped, compilation} = await runTrace(dir, {
+      [WORKER]:
+        'const files = ["./data/item price table/stats.min.json", "./data/query.json"]; for (const file of files) load(file)'
+    })
+
+    expect(shipped).toEqual([
+      'data/item price table/stats.min.json',
+      'data/query.json'
+    ])
+
+    expect(compilation.warnings).toEqual([])
+  })
+
+  it('ships a file an escaped space names, under the name on disk', async () => {
+    const dir = createTempProject({'data/pct files/pct.json': '{}'})
+
+    const {shipped} = await runTrace(dir, {
+      [WORKER]: 'const held = "./data/pct%20files/pct.json"; load(held)'
+    })
+
+    expect(shipped).toEqual(['data/pct files/pct.json'])
+  })
+
+  it('ships the files of a spaced folder a prefix names', async () => {
+    const dir = createTempProject({
+      'data/lang packs/en_stats.json': '{}',
+      'data/lang packs/ru_stats.json': '{}',
+      'data/lang packs/notes.md': 'no asset'
+    })
+
+    const {shipped} = await runTrace(dir, {
+      [WORKER]: 'load("./data/lang packs/" + lang + "_stats.json")'
+    })
+
+    expect(shipped).toEqual([
+      'background/data/lang packs/en_stats.json',
+      'background/data/lang packs/ru_stats.json',
+      'data/lang packs/en_stats.json',
+      'data/lang packs/ru_stats.json'
+    ])
+  })
+
+  it('ships a file the markup in a string asks for', async () => {
+    const dir = createTempProject({'img/my icons/logo.png': 'png'})
+
+    const {shipped} = await runTrace(dir, {
+      ...popup(),
+      [POPUP_SCRIPT]:
+        'root.innerHTML = \'<img src="../img/my icons/logo.png">\''
+    })
+
+    expect(shipped).toEqual(['img/my icons/logo.png'])
+  })
+
+  it('ships nothing for prose that names no file of the project', async () => {
+    const dir = createTempProject({'data/query.json': '{}'})
+
+    const {shipped} = await runTrace(dir, {
+      [WORKER]:
+        'log("Loading data/query.json now"); log("and/or more"); log("read the data/query file")'
+    })
+
+    expect(shipped).toEqual([])
+  })
+})
