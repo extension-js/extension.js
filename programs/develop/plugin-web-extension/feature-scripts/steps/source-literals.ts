@@ -30,7 +30,8 @@ export function withoutHtmlComments(html: string): string {
   return text
 }
 
-const INLINE_SCRIPT = /(<script\b[^>]*>)([\s\S]*?)(<\/script\s*>)/gi
+// A browser ends a script at any end tag, also one with spaces or junk in it.
+const INLINE_SCRIPT = /(<script\b[^>]*>)([\s\S]*?)(<\/script\b[^>]*>)/gi
 
 // What a page loads: no HTML comment, and no comment of an inline script,
 // since a tag or a path left in either one is read by no browser.
