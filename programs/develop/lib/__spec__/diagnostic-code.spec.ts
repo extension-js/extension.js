@@ -64,6 +64,7 @@ describe('diagnosticCode', () => {
     ['PageWorkerFileMissing', 'E_SCRIPT_DEP_MISSING'],
     ['PageWorkerFileNotBesidePage', 'E_SCRIPT_DEP_MISSING'],
     ['PageWorkerCompiledSource', 'E_SCRIPT_DEP_MISSING'],
+    ['MarkupStringFileAddressGuessed', 'E_SCRIPT_DEP_MISSING'],
     ['WebkitDroppedPageOpened', 'E_SCRIPT_DEP_MISSING'],
     ['NodeBuiltinNotAvailable', 'E_MODULE_NOT_FOUND'],
     ['FrameworkMissing', 'E_MODULE_NOT_FOUND'],

@@ -260,6 +260,12 @@ const SCRIPT_EXTENSIONS = new Set([
   '.tsx',
   '.mtsx'
 ])
+// What a page shows or reads as it is. A script is the compiler's, and a
+// name the tooling owns is never a file of the extension.
+const WEB_ASSET_FILE =
+  /\.(?:html?|css|png|apng|jpe?g|gif|svg|webp|avif|ico|cur|bmp|woff2?|ttf|otf|eot|mp3|m4a|aac|flac|wav|ogg|oga|opus|mp4|m4v|mov|ogv|webm|vtt|json|txt|csv|xml|pdf|wasm)$/i
+const PROJECT_META_FILE =
+  /^(?:manifest|package|package-lock|npm-shrinkwrap|[jt]sconfig(?:\.[\w-]+)?|biome|deno|turbo|lerna|nx|composer|bower|vercel|renovate|firebase|wrangler|tslint|typedoc|nodemon)\.jsonc?$|\.config\.[a-z]+$/i
 
 // Where a traced literal was found, which fixes how the browser executes it.
 type LoadContext = 'importScripts' | 'injected' | 'getURL' | 'html' | 'worker'
@@ -1291,6 +1297,14 @@ export class TraceRuntimeLoadedFiles {
       distRel?: string | null
       sourceRels?: Array<string | null>
       quiet?: boolean
+      // The file sits at another path than the one asked for, so a page is
+      // told from a declared one by where its author wrote it.
+      moved?: boolean
+      // A plain string names the file: a miss says nothing, a served copy
+      // answers a link to a compiled page, and a guess says it guessed.
+      named?: boolean
+      serves?: boolean
+      guessed?: boolean
     }
     let loaders: Map<string, string[]> | undefined
 
@@ -1371,9 +1385,26 @@ export class TraceRuntimeLoadedFiles {
           assetName: string
           copied?: boolean
           asset?: ScannedAsset
+          // Where the copy was written, when it ships at another path, and
+          // the page that loads it.
+          sourceBase?: string
+          page?: WorkerScope
         }
-      | {kind: 'html'; content: string; baseRel: string}
-      | {kind: 'css'; content: string; baseRel: string; injected?: string}
+      | {
+          kind: 'html'
+          content: string
+          baseRel: string
+          sourceBase?: string
+          // A compiled page, read for the pages it links to and no more.
+          links?: boolean
+        }
+      | {
+          kind: 'css'
+          content: string
+          baseRel: string
+          sourceBase?: string
+          injected?: string
+        }
 
     const climbingSaid = new Set<string>()
     let pending: PendingScan[] = [
@@ -1389,8 +1420,25 @@ export class TraceRuntimeLoadedFiles {
         kind: 'css' as const,
         injected: sheet.baseRel,
         ...sheet
-      }))
+      })),
+      // A link in a compiled page is asked for beside that page, once.
+      ...(only ? [] : this.builtPageLinks(run, pageSources, folderPages))
     ]
+
+    // A copy written away from its source asks beside the copy for what its
+    // author kept beside the source.
+    const besideCopy = (
+      literal: string,
+      baseRel: string,
+      sourceBase?: string
+    ): Partial<Ref> =>
+      sourceBase && sourceBase !== baseRel
+        ? {
+            distRel: resolveExtensionPath(literal, baseRel),
+            sourceRels: [resolveExtensionPath(literal, sourceBase)],
+            moved: true
+          }
+        : {}
 
     // Copied files chain: a getURL'd classic script can call getURL again or
     // import() a module, and a copied HTML page has subresources. Compiled
@@ -1426,15 +1474,70 @@ export class TraceRuntimeLoadedFiles {
                       (literal) => ({
                         literal,
                         baseRel: item.assetName,
-                        isStaticImport: true
+                        isStaticImport: true,
+                        ...besideCopy(literal, item.assetName, item.sourceBase)
                       })
                     )
-                  : [])
+                  : []),
+                ...this.stringNamedRefs(run, item, {
+                  declared: (rel) =>
+                    declaredSurfaces.has(rel) || folderPages.has(rel),
+                  callers: (assetName) => {
+                    loaders ??= run.pagesLoadingScripts()
+
+                    return run.callerAddresses(
+                      assetName,
+                      loaders,
+                      pageSources,
+                      manifest?.background?.service_worker
+                    )
+                  }
+                })
               ]
-            : (item.kind === 'html'
-                ? extractHtmlSubresourceLiterals(item.content)
-                : extractCssSubresourceLiterals(item.content)
-              ).map((literal) => ({literal, baseRel: item.baseRel}))
+            : item.kind === 'html' && item.links
+              ? extractPageLinkLiterals(item.content).flatMap((literal) => {
+                  const sourceRel = resolveExtensionPath(
+                    literal,
+                    item.sourceBase ?? item.baseRel
+                  )
+
+                  // A page the build compiles is served, any other is copied.
+                  if (
+                    !sourceRel ||
+                    !(
+                      declaredSurfaces.has(sourceRel) ||
+                      folderPages.has(sourceRel) ||
+                      run.stringNamedSource(sourceRel, true)
+                    )
+                  ) {
+                    return []
+                  }
+
+                  return [
+                    {
+                      literal,
+                      baseRel: item.baseRel,
+                      distRel: resolveExtensionPath(literal, item.baseRel),
+                      sourceRels: [sourceRel],
+                      moved: true,
+                      named: true,
+                      serves: true
+                    }
+                  ]
+                })
+              : (item.kind === 'html'
+                  ? [
+                      ...new Set([
+                        ...extractHtmlSubresourceLiterals(item.content),
+                        ...extractPageLinkLiterals(item.content)
+                      ])
+                    ]
+                  : extractCssSubresourceLiterals(item.content)
+                ).map((literal) => ({
+                  literal,
+                  baseRel: item.baseRel,
+                  ...besideCopy(literal, item.baseRel, item.sourceBase)
+                }))
 
         const assetName = item.kind === 'js' ? item.assetName : item.baseRel
 
@@ -1445,7 +1548,11 @@ export class TraceRuntimeLoadedFiles {
           isRuntimeSurface,
           distRel: besideCaller,
           sourceRels,
-          quiet
+          quiet,
+          moved,
+          named,
+          serves,
+          guessed
         } of refs) {
           const distRel =
             besideCaller === undefined
@@ -1523,24 +1630,31 @@ export class TraceRuntimeLoadedFiles {
           // relocated by the main pipeline, copying their raw sources would
           // ship duplicates. A page is also served where the literal asks for
           // it: its compiled markup names its script and sheet from the root.
-          if (declaredSurfaces.has(distRel)) {
-            const output = surfacePages.get(distRel)
+          const pageRel = moved ? sourceRel : distRel
 
-            servePageAtAuthoredPath(
-              run,
-              distRel,
-              relocatedPages.get(distRel) ?? (output ? [output] : [])
-            )
+          if (declaredSurfaces.has(pageRel)) {
+            const output = surfacePages.get(pageRel)
+
+            // A bare string that spells the page is the kept-path step's.
+            if (!named || serves) {
+              servePageAtAuthoredPath(
+                run,
+                distRel,
+                relocatedPages.get(pageRel) ?? (output ? [output] : [])
+              )
+            }
 
             continue
           }
 
           // A pages/ folder page is compiled too. Its source copied as
           // written would ship a second page that loads uncompiled scripts.
-          const folderPage = folderPages.get(distRel)
+          const folderPage = folderPages.get(pageRel)
 
           if (folderPage && run.hasAsset(folderPage)) {
-            servePageAtAuthoredPath(run, distRel, [folderPage])
+            if (!named || serves) {
+              servePageAtAuthoredPath(run, distRel, [folderPage])
+            }
 
             continue
           }
@@ -1599,7 +1713,7 @@ export class TraceRuntimeLoadedFiles {
           const copied = run.apply(plan, {
             context: item.kind === 'js' ? 'getURL' : 'html',
             onMissing: () => {
-              if (quiet) return
+              if (quiet || named) return
 
               shippedByWar ??= this.webAccessibleOutputs(run)
               if (shippedByWar.has(distRel)) return
@@ -1611,7 +1725,7 @@ export class TraceRuntimeLoadedFiles {
             onWithheld: () => {
               if (quiet) return
 
-              if (missSpeaks) sayMissing()
+              if (missSpeaks && !named) sayMissing()
               else run.sayNotShipped(assetName, literal, distRel)()
             },
             onSourceSpelling: (emitPath) =>
@@ -1629,17 +1743,47 @@ export class TraceRuntimeLoadedFiles {
               )
           })
 
+          // No page that runs the markup is known, so the root is a guess.
+          if (guessed && plan.kind === 'copy' && run.hasAsset(distRel)) {
+            run.warn(
+              'MarkupStringFileAddressGuessed',
+              assetName,
+              messages.markupStringFileAddressGuessed(
+                assetName,
+                literal,
+                distRel
+              )
+            )
+          }
+
           if (copied == null) continue
+
+          const sourceBase = sourceRel === distRel ? undefined : sourceRel
 
           if (/\.(?:js|mjs)$/i.test(distRel)) {
             next.push({
               kind: 'js',
               content: copied,
               assetName: distRel,
-              copied: true
+              copied: true,
+              sourceBase,
+              page:
+                item.kind === 'html'
+                  ? {
+                      dist: item.baseRel,
+                      source: item.sourceBase ?? item.baseRel
+                    }
+                  : item.kind === 'js'
+                    ? item.page
+                    : undefined
             })
           } else if (/\.html?$/i.test(distRel)) {
-            next.push({kind: 'html', content: copied, baseRel: distRel})
+            next.push({
+              kind: 'html',
+              content: copied,
+              baseRel: distRel,
+              sourceBase
+            })
           } else if (/\.css$/i.test(distRel)) {
             // A sheet copied as written still asks for its fonts and images,
             // and one an injected sheet imports lands on the same page.
@@ -1647,6 +1791,7 @@ export class TraceRuntimeLoadedFiles {
               kind: 'css',
               content: copied,
               baseRel: distRel,
+              sourceBase,
               injected: item.kind === 'css' ? item.injected : undefined
             })
           }
@@ -1673,6 +1818,188 @@ export class TraceRuntimeLoadedFiles {
 
       run.forgetText(ref.assetName)
     }
+  }
+
+  // The pages a compiled page links to, read from its markup as shipped.
+  // The link is asked for beside the page, which the build may have moved.
+  private builtPageLinks(
+    run: TraceRun,
+    pageSources: Map<string, string>,
+    folderPages: Map<string, string>
+  ): BuiltPageLinks[] {
+    const pages: BuiltPageLinks[] = []
+    const folderSources = new Map(
+      [...folderPages].map(([authored, output]) => [output, authored])
+    )
+
+    for (const asset of run.compilation.getAssets()) {
+      if (!/\.html?$/i.test(asset.name)) continue
+
+      const page = unixify(asset.name)
+      const source =
+        pageSources.get(page) ??
+        folderSources.get(page) ??
+        (isFile(path.join(run.manifestDir, page)) ? page : undefined)
+      if (!source) continue
+
+      const content = asset.source.source().toString()
+
+      // A base element moves what every link of the page means.
+      if (!PAGE_LINK_GATE.test(content) || /<base\b/i.test(content)) continue
+
+      pages.push({
+        kind: 'html',
+        content,
+        baseRel: page,
+        sourceBase: source,
+        links: true
+      })
+    }
+
+    return pages
+  }
+
+  // The files a script names in a plain string: a page spelled as a path,
+  // and what a piece of markup in a string asks for through src or href.
+  private stringNamedRefs(
+    run: TraceRun,
+    item: {
+      assetName: string
+      content: string
+      copied?: boolean
+      asset?: ScannedAsset
+      page?: WorkerScope
+    },
+    ask: {
+      declared: (sourceRel: string) => boolean
+      callers: (assetName: string) => WorkerScope[] | undefined
+    }
+  ): StringNamedRef[] {
+    if (item.asset && isPackageFileShippedAsBytes(item.asset)) return []
+
+    const {asset} = item
+    const pagePaths = asset
+      ? run.scan(asset, 'pagePaths', extractPagePathLiterals)
+      : extractPagePathLiterals(item.content)
+    const markupPaths = asset
+      ? run.scan(asset, 'markupPaths', extractMarkupAttributePaths)
+      : extractMarkupAttributePaths(item.content)
+    if (pagePaths.length === 0 && markupPaths.length === 0) return []
+
+    const refs: StringNamedRef[] = []
+    // A script in a web page resolves a relative path against the site.
+    const inWebPage =
+      item.assetName.startsWith('content_scripts/') ||
+      item.assetName.startsWith('scripts/')
+    // The pages that run the script. A worker shows no markup itself.
+    const pages = inWebPage
+      ? []
+      : item.copied
+        ? item.page
+          ? [item.page]
+          : []
+        : (ask.callers(item.assetName) ?? []).filter(
+            (caller) => !/\.m?js$/i.test(caller.dist)
+          )
+
+    const add = (
+      literal: string,
+      baseRel: string,
+      distRel: string | null,
+      sourceRel: string | null,
+      more: {serves?: boolean; guessed?: boolean} = {}
+    ) => {
+      if (!distRel || !sourceRel) return false
+
+      // A page the build compiles is served to a link and never copied.
+      if (
+        ask.declared(sourceRel)
+          ? !more.serves
+          : !run.stringNamedSource(sourceRel)
+      ) {
+        return false
+      }
+
+      refs.push({
+        literal,
+        baseRel,
+        distRel,
+        sourceRels: [sourceRel],
+        moved: true,
+        named: true,
+        ...more
+      })
+
+      return true
+    }
+
+    if (pagePaths.length > 0) {
+      // A path a call already reads is shipped by the trace of that call.
+      const called = new Set(
+        [
+          ...(asset
+            ? run.scan(asset, 'getURL', extractGetURLLiterals)
+            : extractGetURLLiterals(item.content)),
+          ...(asset
+            ? run.scan(asset, 'surfaces', extractRuntimeSurfaceReferences)
+            : extractRuntimeSurfaceReferences(item.content)
+          ).map((ref) => ref.literal)
+        ].map((literal) => literal.split(/[?#]/)[0])
+      )
+
+      for (const literal of pagePaths) {
+        if (called.has(literal)) continue
+
+        const reference = toRuntimePathReference(literal)
+        if (!reference?.folder || reference.file) continue
+
+        const rootRel = `${reference.folder}/${reference.namePrefix}`
+
+        add(literal, '', rootRel, rootRel)
+
+        for (const page of literal.startsWith('/') ? [] : pages) {
+          const sourceRel = resolveExtensionPath(literal, page.source)
+
+          if (sourceRel !== rootRel) {
+            add(
+              literal,
+              page.dist,
+              resolveExtensionPath(literal, page.dist),
+              sourceRel
+            )
+          }
+        }
+      }
+    }
+
+    for (const literal of inWebPage ? [] : markupPaths) {
+      const rooted = literal.startsWith('/')
+
+      for (const page of rooted ? [{dist: '', source: ''}] : pages) {
+        const distRel = resolveExtensionPath(literal, page.dist)
+
+        // The file sits beside the page as written, or where it is asked for.
+        if (
+          !add(
+            literal,
+            page.dist,
+            distRel,
+            resolveExtensionPath(literal, page.source),
+            {serves: true}
+          )
+        ) {
+          add(literal, page.dist, distRel, distRel, {serves: true})
+        }
+      }
+
+      if (rooted || pages.length > 0) continue
+
+      const rootRel = resolveExtensionPath(literal, '')
+
+      add(literal, '', rootRel, rootRel, {guessed: true})
+    }
+
+    return refs
   }
 
   // A path kept as a plain string and handed on to fetch or setIcon proves
@@ -2134,6 +2461,40 @@ class TraceRun {
     }
 
     return plan
+  }
+
+  // The file a plain string may ship: a web asset the project holds outside
+  // the output, a dot folder, a package and pages/, which the compiler owns.
+  stringNamedSource(sourceRel: string, awaited = false): string | undefined {
+    const names = sourceRel.split('/')
+    const name = names[names.length - 1]
+
+    if (
+      !WEB_ASSET_FILE.test(name) ||
+      PROJECT_META_FILE.test(name) ||
+      names[0] === 'dist' ||
+      names[0] === 'public' ||
+      names[0] === 'pages' ||
+      names.some((part) => part.startsWith('.') || part === 'node_modules')
+    ) {
+      return undefined
+    }
+
+    const abs = path.join(this.manifestDir, sourceRel)
+    const output = this.compilation.options?.output?.path
+
+    if (output && !path.relative(output, abs).startsWith('..')) {
+      return undefined
+    }
+
+    if (isFile(abs)) return this.isNamedModule(abs) ? undefined : abs
+
+    // A link to a page not written yet builds again once the page is there.
+    if (awaited) {
+      watchForMissingFile(this.compilation, this.manifestDir, sourceRel)
+    }
+
+    return undefined
   }
 
   // A file that rides along with a traced one, which no code names.
@@ -3688,6 +4049,119 @@ function extractHtmlSubresourceLiterals(html: string): string[] {
   }
 
   return literals
+}
+
+// A compiled page whose links are read, with the path its author wrote.
+interface BuiltPageLinks {
+  kind: 'html'
+  content: string
+  baseRel: string
+  sourceBase: string
+  links: true
+}
+
+// A file a plain string names: where it is asked for and where it sits.
+interface StringNamedRef {
+  literal: string
+  baseRel: string
+  distRel: string
+  sourceRels: string[]
+  moved: true
+  named: true
+  serves?: boolean
+  guessed?: boolean
+}
+
+// Removing one comment can join the two halves of another, so the text is
+// read again until no comment is left in it.
+function withoutHtmlComments(html: string): string {
+  let text = html
+
+  for (let before = ''; before !== text; ) {
+    before = text
+    text = text.replace(/<!--[\s\S]*?-->/g, '')
+  }
+
+  return text
+}
+
+const PAGE_LINK_GATE = /<(?:a|area|form)\s/i
+const PAGE_LINK =
+  /<(?:(?:a|area)\s[^>]*?(?<![\w-])href|form\s[^>]*?(?<![\w-])action)\s*=\s*(["'])([^"']+)\1/gi
+
+// The local pages a page links to. A link to its own address, to another
+// site or to a file that is no page is left to the browser.
+export function extractPageLinkLiterals(html: string): string[] {
+  const literals = new Set<string>()
+
+  for (const match of withoutHtmlComments(html).matchAll(PAGE_LINK)) {
+    const literal = match[2].trim()
+
+    if (
+      /^[^?#]+\.html?(?:[?#]|$)/i.test(literal) &&
+      !/^(?:[a-z][\w+.-]*:|\/\/)/i.test(literal)
+    ) {
+      literals.add(literal)
+    }
+  }
+
+  return [...literals]
+}
+
+const PAGE_PATH =
+  /["'`}]((?:\.{0,2}\/)*(?:[\w@-][\w@.-]*\/)+[\w@.-]+\.html?)(?=["'`?#]|\$\{)/gi
+
+// A page spelled as a path with a folder in it, as a whole string or as
+// the run of a template a query follows. A bare file name is not read.
+export function extractPagePathLiterals(source: string): string[] {
+  if (!/\.html?["'`?#$]/i.test(source)) return []
+
+  const literals = new Set<string>()
+
+  for (const match of blankComments(source).matchAll(PAGE_PATH)) {
+    // Two leading slashes name a host.
+    if (!match[1].startsWith('//')) literals.add(match[1])
+  }
+
+  return [...literals]
+}
+
+const MARKUP_ATTRIBUTE_GATE = /\s(?:src|href|poster)\s*=\s*\\?["']/
+const MARKUP_TAG = /<[a-zA-Z][\w:-]*\s/g
+// One src, href or poster of the tag a match of MARKUP_TAG opened, with any
+// interpolation of a template stepped over on the way.
+const MARKUP_ATTRIBUTE =
+  /(?:[^<>(){}$]|\$\{[^{}]*\})*?\s(?:src|href|poster)\s*=\s*\\?(["'])([\w@./-]+(?:[?#][^"'\\\s<>`${}]*)?)\\?\1/y
+
+// The paths a piece of markup kept in a string asks for. A script is the
+// compiler's to ship, and a value an expression builds is not a path.
+export function extractMarkupAttributePaths(source: string): string[] {
+  if (!MARKUP_ATTRIBUTE_GATE.test(source)) return []
+
+  const code = blankComments(source)
+  const literals = new Set<string>()
+
+  for (const tag of code.matchAll(MARKUP_TAG)) {
+    // The space that ends the tag name is the one the first attribute needs.
+    MARKUP_ATTRIBUTE.lastIndex = tag.index + tag[0].length - 1
+
+    for (
+      let match = MARKUP_ATTRIBUTE.exec(code);
+      match;
+      match = MARKUP_ATTRIBUTE.exec(code)
+    ) {
+      const literal = match[2]
+
+      if (
+        !literal.startsWith('//') &&
+        WEB_ASSET_FILE.test(literal.split(/[?#]/)[0])
+      ) {
+        literals.add(literal)
+      }
+    }
+  }
+
+  return [...literals]
 }
 
 // Extract module specifiers a raw (unbundled) ES module resolves against its

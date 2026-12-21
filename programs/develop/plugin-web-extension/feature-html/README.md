@@ -15,6 +15,7 @@ This module is part of the [Extension.js](https://extension.js.org) project. It 
 - Injects a CSS bundle per page when applicable. A stylesheet whose `href` starts with `/` is not bundled and keeps its URL as written. In a build that ships, a stylesheet that two or more pages link is compiled once as `shared/styles/<name>.css` and each page links that file where its own tag was. A sheet the page links after it ships as `<page entry>.<name>.css`, so every page keeps the order its markup gives.
 - Rewrites relative static assets to stable public paths and emits them.
 - Preserves `?query`/`#hash` fragments in URLs.
+- Leaves a link to another page (`<a href>`, `<area href>`, `<form action>`) as written. `feature-scripts` ships a local page such a link names beside the compiled page, with the files it loads.
 
 - Emits HTML for pages declared in the manifest and via `includeList`.
 - Consolidates local JS/CSS referenced by the HTML into page-level bundles.

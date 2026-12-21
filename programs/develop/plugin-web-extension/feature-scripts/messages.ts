@@ -592,6 +592,21 @@ export function workerFileNotBesideCaller(
   return lines.join('\n')
 }
 
+// Markup kept in a string asks for its files beside the page that shows it,
+// and no page of the build loads the script that holds this one.
+export function markupStringFileAddressGuessed(
+  assetName: string,
+  literal: string,
+  shippedPath: string
+) {
+  return [
+    `${assetName} keeps markup that names '${literal}', and the build could not tell which page shows it.`,
+    `${colors.gray('SHIPPED')} ${colors.underline(shippedPath)}`,
+    `A path without a leading slash resolves against the page that shows the markup, so the file loads only from a page that reads it at that path.`,
+    `Start the path at the extension root: ${colors.blue(`/${shippedPath}`)}, or keep the file in ${colors.blue('public/')} to ship it as it is.`
+  ].join('\n')
+}
+
 // A dev session picks the world of each scripts/ file once, as it starts.
 // registeredBy is the source that now registers it, absent once none does.
 export function mainWorldRegistrationChanged(
