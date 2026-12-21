@@ -601,7 +601,7 @@ describe('LocalesPlugin (unit)', () => {
     expect(emitted.some((p) => p.startsWith('src/_locales/'))).toBe(false)
   })
 
-  it('warns when _locales/ is found next to the manifest instead of the project root', () => {
+  it('stays quiet when _locales/ sits beside a manifest in src/, where the browser reads it', () => {
     const pkgRoot = path.join(tmpRoot, 'legacy-layout-warn')
     const innerSrc = path.join(pkgRoot, 'src')
     const innerLocales = path.join(innerSrc, '_locales', 'en')
@@ -648,16 +648,7 @@ describe('LocalesPlugin (unit)', () => {
     )
     expect(error).toBeUndefined()
 
-    const warning = compilation.warnings.find(
-      (w) => w.name === 'LocalesLayoutWarning'
-    )
-    expect(warning).toBeDefined()
-    expect(String(warning?.message)).toContain('canonically placed')
-
-    const rows = String(warning?.message).split('\n')
-    expect(rows[1]).toBe(`GOT ${path.join('src', '_locales')}`)
-    expect(rows[2]).toBe('EXPECTED _locales')
-    expect(String(warning?.message)).not.toContain(pkgRoot)
+    expect(compilation.warnings).toEqual([])
   })
 
   it('stays quiet when the manifest folder is its own extension root', () => {
@@ -701,10 +692,7 @@ describe('LocalesPlugin (unit)', () => {
     new LocalesPlugin({manifestPath: nestedManifestPath}).apply(compiler)
     processAssetsHook._runAll()
 
-    expect(
-      compilation.warnings.find((w) => w.name === 'LocalesLayoutWarning')
-    ).toBeUndefined()
-
+    expect(compilation.warnings).toEqual([])
     expect(compilation.errors).toEqual([])
   })
 
@@ -717,15 +705,7 @@ describe('LocalesPlugin (unit)', () => {
     const plugin = new LocalesPlugin({manifestPath})
     const compilation = applyAndProcess(plugin)
 
-    const layoutWarning = compilation.warnings.find(
-      (w) => w.name === 'LocalesLayoutWarning'
-    )
-    expect(layoutWarning).toBeUndefined()
-    const migrationError = compilation.errors.find(
-      (e) =>
-        e.name === 'LocalesValidationError' &&
-        String(e.message).includes('canonically placed')
-    )
-    expect(migrationError).toBeUndefined()
+    expect(compilation.warnings).toEqual([])
+    expect(compilation.errors).toEqual([])
   })
 })

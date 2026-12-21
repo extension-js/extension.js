@@ -36,7 +36,6 @@ export const NAMED_CODES: Record<string, ErrorCode> = {
   WARPatternLeavesRoot: CODES.W_WAR_INVALID,
   WARStylesheetTargetNotShipped: CODES.W_WAR_INVALID,
   ThemeArrayInvalid: CODES.E_THEME_INVALID,
-  LocalesLayoutWarning: CODES.E_LOCALES_LAYOUT,
   LocalesFolderWithoutMessages: CODES.E_LOCALES_LAYOUT,
   LocalesValidationError: CODES.E_LOCALES_LAYOUT,
   PerfBudgetWarning: CODES.W_PERF_BUDGET,

@@ -442,8 +442,8 @@ const WARNS_UNDER_THE_E_NAME: Record<string, [string, string, string]> = {
     ': compilation.warnings).push('
   ],
   W_LOCALES_LAYOUT: [
-    'develop/plugin-web-extension/feature-locales/validation.ts',
-    "'LocalesLayoutWarning'",
+    'develop/plugin-web-extension/feature-locales/process-assets.ts',
+    "'LocalesFolderWithoutMessages'",
     'compilation.warnings.push('
   ],
   W_CDP_NOT_CONNECTED: CDP_FAULT_STAMP,

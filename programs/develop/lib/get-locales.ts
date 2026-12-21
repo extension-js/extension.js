@@ -22,8 +22,8 @@ export function resolveLocalesFolder(
   manifestPath: string,
   projectRoot?: string
 ): string | undefined {
-  // Prefer <projectRoot>/_locales but accept <manifestDir>/_locales so legacy
-  // templates keep building; validation.ts warns on the fallback.
+  // Both places are read quietly: the project root first, then beside the
+  // manifest, which is where a browser loading that folder unpacked reads it.
   if (projectRoot) {
     const fromRoot = path.join(projectRoot, '_locales')
     if (isUsableDir(fromRoot)) return fromRoot
