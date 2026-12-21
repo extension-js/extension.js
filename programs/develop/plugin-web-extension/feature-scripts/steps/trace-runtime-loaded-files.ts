@@ -30,6 +30,7 @@ import {importMetaUrlForEmitPath} from '../../../lib/import-meta-url'
 import {readManifest as readSourceManifest} from '../../../lib/manifest/source-manifest'
 import {filterKeysForThisBrowser} from '../../../lib/manifest-utils'
 import {sourceFileMayShip} from '../../../lib/public-private-files'
+import {removeOutputFile} from '../../../lib/remove-output-file'
 import {
   excludedFiles,
   isExcludedEntry
@@ -322,6 +323,30 @@ interface HeldReport {
   source: string
 }
 
+// What the trace put in each output folder on its last good compile. It
+// outlives a compiler, so a session restart still knows what to remove.
+const writtenByOutputPath = new Map<string, Set<string>>()
+const writtenByCompilation = new WeakMap<object, Set<string>>()
+
+// A watch session never cleans its output, so a copy whose source or
+// reference is gone would stay there and still load in the browser.
+function pruneGoneCopies(compiler: Compiler, compilation: Compilation) {
+  if (!compiler.watchMode) return
+
+  const outputPath = compiler.options.output?.path
+  const written = writtenByCompilation.get(compilation)
+
+  if (!outputPath || !written || compilation.errors.length > 0) return
+
+  const emitted = assetNamesOf(compilation)
+
+  for (const name of writtenByOutputPath.get(outputPath) || []) {
+    if (!emitted.has(name)) removeOutputFile(outputPath, name)
+  }
+
+  writtenByOutputPath.set(outputPath, written)
+}
+
 function withoutQuery(file: string): string {
   return file.replace(/[?#].*$/, '')
 }
@@ -459,6 +484,7 @@ export class TraceRuntimeLoadedFiles {
                 )
               }
             } finally {
+              writtenByCompilation.set(compilation, run.written)
               forgetBlankedSources()
               kept?.sweep()
             }
@@ -473,6 +499,8 @@ export class TraceRuntimeLoadedFiles {
           },
           async () => {
             for (const run of held.splice(0)) run.sayHeldReports()
+
+            pruneGoneCopies(compiler, compilation)
           }
         )
       }
@@ -2375,6 +2403,8 @@ class TraceRun {
   readonly hasAsset: (name: string) => boolean
   // The compiled page each authored page path serves a copy of.
   readonly servedPages = new Map<string, string>()
+  // Every name this run put in the output, for the prune after a rebuild.
+  readonly written = new Set<string>()
   private readonly queue = new Map<string, CompileRequest>()
   private readonly texts = new Map<string, string>()
   private readonly digests = new Map<string, string>()
@@ -2832,6 +2862,7 @@ class TraceRun {
 
   emit(name: string, source: sources.Source) {
     this.compilation.emitAsset(name, source)
+    this.written.add(name)
 
     if (/\.js$/i.test(name)) this.scripts = undefined
   }
@@ -3059,6 +3090,7 @@ class TraceRun {
     )
 
     this.scripts = undefined
+    for (const name of emitted) this.written.add(name)
 
     // The visited page fetches the assets a compiled injected sheet names,
     // as it does for a copied one, so the manifest step hears of them too.
