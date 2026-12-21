@@ -66,6 +66,10 @@ vi.mock('../steps/legacy-warnings', () => ({
   ManifestLegacyWarnings: recorder('ManifestLegacyWarnings')
 }))
 
+vi.mock('../steps/warn-unbuildable-page-refs', () => ({
+  WarnUnbuildablePageRefs: recorder('WarnUnbuildablePageRefs')
+}))
+
 vi.mock('../steps/warn-webassembly', () => ({
   WarnWebAssembly: recorder('WarnWebAssembly')
 }))
@@ -99,7 +103,8 @@ describe('ManifestPlugin', () => {
       'WarnContentScriptHostAccess',
       'WarnWebAssembly',
       'AddDependencies',
-      'ManifestLegacyWarnings'
+      'ManifestLegacyWarnings',
+      'WarnUnbuildablePageRefs'
     ])
   })
 
@@ -133,6 +138,7 @@ describe('ManifestPlugin', () => {
     expect(optionsOf('PersistManifestToDisk')).toEqual({manifestPath})
     expect(optionsOf('WarnDescriptionLength')).toEqual({browser: 'firefox'})
     expect(optionsOf('WarnWebAssembly')).toEqual({browser: 'firefox'})
+    expect(optionsOf('WarnUnbuildablePageRefs')).toEqual({browser: 'firefox'})
     expect(optionsOf('WarnPrefixedPermissionItems')).toEqual({
       browser: 'firefox'
     })

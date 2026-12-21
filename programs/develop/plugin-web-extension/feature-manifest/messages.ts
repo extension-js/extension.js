@@ -152,6 +152,34 @@ export function undeclaredPermissionInBuild(use: {
   )
 }
 
+export function pageKeyHoldsAddress(field: string, value: string) {
+  const lines: string[] = []
+  lines.push(
+    `The ${colors.blue(field)} field holds an address, not a file of this project.`
+  )
+
+  lines.push(`${colors.gray('VALUE')} ${colors.underline(value)}`)
+  lines.push(
+    `The build leaves it as written and cannot check it. The browser decides whether to load it.`
+  )
+
+  return lines.join('\n')
+}
+
+export function pageKeyHoldsNoFile(field: string, value: string) {
+  const lines: string[] = []
+  lines.push(
+    `The ${colors.blue(field)} field names no file, only a query or a fragment.`
+  )
+
+  lines.push(`${colors.gray('VALUE')} ${colors.underline(value)}`)
+  lines.push(
+    `Write the HTML file before it, as in ${colors.underline(`popup.html${value.trim()}`)}.`
+  )
+
+  return lines.join('\n')
+}
+
 export function legacyManifestPathWarning(
   field: string,
   legacyPath: string,
