@@ -284,3 +284,82 @@ describe('the CI detector', () => {
     expect(box.kit().resolveConsent([])).toEqual(DEFAULT)
   })
 })
+
+describe('a project that turns telemetry off in package.json', () => {
+  const refuse = (folder: string, extension: unknown = {telemetry: false}) => {
+    fs.mkdirSync(folder, {recursive: true})
+    fs.writeFileSync(
+      path.join(folder, 'package.json'),
+      JSON.stringify({name: 'app', extension})
+    )
+
+    return path.join(folder, 'package.json')
+  }
+
+  it('is off for a run inside the project, and names the file', () => {
+    const box = sandbox()
+    const file = refuse(box.places.project)
+
+    expect(box.kit().resolveConsent(['node', 'extension', 'dev'])).toEqual({
+      enabled: false,
+      source: 'project',
+      file
+    })
+  })
+
+  it('is off from a folder below it, as in a workspace', () => {
+    const box = sandbox()
+    const file = refuse(box.root)
+
+    expect(box.kit().resolveConsent([])).toEqual({
+      enabled: false,
+      source: 'project',
+      file
+    })
+  })
+
+  it('is off for a project named on the command line', () => {
+    const box = sandbox()
+    const app = path.join(box.root, 'elsewhere', 'app')
+    const file = refuse(app)
+
+    expect(
+      box.kit().resolveConsent(['node', 'extension', 'build', app])
+    ).toEqual({enabled: false, source: 'project', file})
+  })
+
+  it('wins over an explicit enable and a stored enabled', () => {
+    const box = sandbox({env: {EXTENSION_TELEMETRY: '1'}})
+    const file = refuse(box.places.project)
+
+    fs.mkdirSync(box.configDir, {recursive: true})
+    fs.writeFileSync(path.join(box.configDir, 'consent'), 'enabled')
+
+    expect(box.kit().resolveConsent([])).toEqual({
+      enabled: false,
+      source: 'project',
+      file
+    })
+  })
+
+  it.each([
+    ['true', {telemetry: true}],
+    ['the string "false"', {telemetry: 'false'}],
+    ['no telemetry key', {}],
+    ['zero', {telemetry: 0}]
+  ])('can only refuse: %s is no answer, even in a pipeline', (_label, value) => {
+    const box = sandbox({env: {CI: '1'}})
+
+    refuse(box.places.project, value)
+
+    expect(box.kit().resolveConsent([])).toEqual(BY_CI)
+  })
+
+  it('reads a package.json that does not parse as no answer', () => {
+    const box = sandbox()
+
+    fs.writeFileSync(path.join(box.places.project, 'package.json'), '{')
+
+    expect(box.kit().resolveConsent([])).toEqual(DEFAULT)
+  })
+})

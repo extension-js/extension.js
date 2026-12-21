@@ -126,9 +126,8 @@ export function registerTelemetryCommand(
           const label = status.enabled
             ? colors.green('enabled')
             : colors.red('disabled')
-          const decidedBy = status.variable
-            ? `${status.source}, ${status.variable}`
-            : status.source
+          const named = status.variable ?? status.file
+          const decidedBy = named ? `${status.source}, ${named}` : status.source
           // eslint-disable-next-line no-console
           console.log(
             [

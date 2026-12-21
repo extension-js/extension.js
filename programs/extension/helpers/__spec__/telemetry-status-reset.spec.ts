@@ -80,6 +80,23 @@ describe('reading the telemetry status', () => {
     expect(filesIn(box.places.tmp)).toEqual([])
   })
 
+  it('names the package.json that turned it off and creates nothing', () => {
+    const box = sandbox()
+    const file = path.join(box.places.project, 'package.json')
+
+    fs.writeFileSync(file, JSON.stringify({extension: {telemetry: false}}))
+
+    expect(cliRun(box).cli.getStatus()).toEqual({
+      enabled: false,
+      source: 'project',
+      file,
+      ...NOTHING_STORED
+    })
+
+    expect(fs.existsSync(box.places.config)).toBe(false)
+    expect(fs.existsSync(box.places.cache)).toBe(false)
+  })
+
   it('still names what is stored while a variable keeps it off', () => {
     const box = sandbox()
 

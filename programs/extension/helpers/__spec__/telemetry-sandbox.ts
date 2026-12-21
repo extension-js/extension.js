@@ -95,6 +95,7 @@ export function useTelemetrySandbox() {
       now: () => clock.now,
       random: () => 0,
       stdoutIsTTY: () => false,
+      cwd: () => places.project,
       send: async (url, init) => {
         const body = JSON.parse(init.body) as {
           api_key: string
