@@ -101,6 +101,16 @@ export async function writeReadmeFile(
     `${runPrefix} preview\n` +
     `\`\`\`\n` +
     `\n` +
+    `## Load the build by hand\n` +
+    `\n` +
+    `Each build command writes its own folder, and that is the folder to load:\n` +
+    `\n` +
+    `| Command | Folder | Where to load it |\n` +
+    `| --- | --- | --- |\n` +
+    `| \`${runPrefix} build\` | \`dist/chromium\` | \`chrome://extensions\`, turn on Developer mode, Load unpacked |\n` +
+    `| \`${runPrefix} build:firefox\` | \`dist/firefox\` | \`about:debugging#/runtime/this-firefox\`, Load Temporary Add-on, pick \`manifest.json\` |\n` +
+    `| \`${runPrefix} build:edge\` | \`dist/edge\` | \`edge://extensions\`, turn on Developer mode, Load unpacked |\n` +
+    `\n` +
     `## Learn more\n` +
     `\n` +
     `[Extension.js docs](https://extension.js.org).\n`

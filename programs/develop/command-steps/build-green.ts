@@ -59,12 +59,15 @@ import type {createBuildReceipt} from './build-receipt'
 
 // Projects whose toolchain sentence this process already printed.
 const toolchainLinePrinted = new Set<string>()
+// Projects that were already told how to load a build.
+const nextStepLinePrinted = new Set<string>()
 
 const SOURCE_FILE_LIST_LIMIT = 20
 
 // Specs build the same project more than once in one process.
 export function resetBuildToolchainLine(): void {
   toolchainLinePrinted.clear()
+  nextStepLinePrinted.clear()
 }
 
 // Reads the promoted manifest, so the warning names exactly what ships.
@@ -501,6 +504,22 @@ export async function finishGreenBuild(input: {
       humanLine(messages.zipSourceFileList(artifact.files))
     } else {
       humanLine(messages.zipSourceFileListHint(artifact.files.length))
+    }
+  }
+
+  // Said to a person at a terminal, once per project, and never after a
+  // package was made: that build is on its way to a store, not a browser.
+  if (
+    process.stdout.isTTY &&
+    zipArtifacts.length === 0 &&
+    !packagingFollows &&
+    !nextStepLinePrinted.has(packageJsonDir)
+  ) {
+    const nextStep = messages.buildNextStep(browser, distDisplay)
+
+    if (nextStep) {
+      nextStepLinePrinted.add(packageJsonDir)
+      humanLine(nextStep)
     }
   }
 
