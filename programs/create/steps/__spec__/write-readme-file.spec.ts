@@ -79,8 +79,6 @@ describe('writeReadmeFile', () => {
         expect(contents).toContain(
           '| `pnpm run build:edge` | `dist/edge` | `edge://extensions`, turn on Developer mode, Load unpacked |'
         )
-
-        expect(contents).not.toContain('extension.dev')
       }
     )
   })

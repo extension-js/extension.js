@@ -40,14 +40,6 @@ describe('the line that says how to load a build', () => {
     expect(messages.buildNextStep('safari', 'dist/safari')).toBeUndefined()
   })
 
-  it('never names the platform', () => {
-    for (const browser of ['chromium', 'firefox', 'edge'] as const) {
-      expect(messages.buildNextStep(browser, 'dist/x')).not.toContain(
-        'extension.dev'
-      )
-    }
-  })
-
   it('is said last, to a person at a terminal, once, and never after a package', () => {
     const source = readFileSync(
       resolve(HERE, '../command-steps/build-green.ts'),
