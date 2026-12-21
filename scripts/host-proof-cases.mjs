@@ -258,9 +258,10 @@ export function browserRows(rows, dir) {
  * @param {string} out
  */
 export function adoptedPid(out) {
-  const match = /handed the session to pid (\d+) \(launcher pid (\d+)\)/.exec(
-    out
-  )
+  // A session can hand over more than once, and the last one is who it serves.
+  const match = [
+    ...out.matchAll(/handed the session to pid (\d+) \(launcher pid (\d+)\)/g)
+  ].at(-1)
 
   return match ? {pid: Number(match[1]), launcher: Number(match[2])} : undefined
 }
@@ -697,15 +698,28 @@ async function handoffCases(cli, work, firefox, runs) {
       // The adoption line follows the ready line by a few seconds at most.
       await sleep(5000)
 
-      const adopted = adoptedPid(session.out)
-      const rows = processes()
-      const row = adopted && rows.find((each) => each.pid === adopted.pid)
+      const rowOf = (/** @type {number | undefined} */ pid) =>
+        pid === undefined
+          ? undefined
+          : processes().find((each) => each.pid === pid)
+      let adopted = adoptedPid(session.out)
+      let row = rowOf(adopted?.pid)
+
+      // One late read can land on a pid the session has already moved on
+      // from, so a miss is read again while the session is still running.
+      for (let again = 0; adopted && !row && again < 6; again++) {
+        if (session.code !== undefined) break
+
+        await sleep(1000)
+        adopted = adoptedPid(session.out)
+        row = rowOf(adopted?.pid)
+      }
 
       check(
         `handoff run ${turn}: the adopted process is the main browser`,
         !adopted || (row && !row.command.includes('-contentproc')),
         adopted
-          ? `pid ${adopted.pid} (launcher ${adopted.launcher}): ${row?.command.slice(0, 240) ?? 'not in the process table'}`
+          ? `pid ${adopted.pid} (launcher ${adopted.launcher}): ${row?.command.slice(0, 240) ?? `not in the process table, session ${session.code === undefined ? 'running' : `ended with ${session.code}`}\n${tail(session.out, 1500)}`}`
           : 'no handoff, the launcher is the browser'
       )
     }

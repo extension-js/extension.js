@@ -74,6 +74,16 @@ test('the adopted pid is read from the handoff line, and its absence is not one'
   assert.equal(adoptedPid('Add-on ready for development.'), undefined)
 })
 
+test('a session that hands over twice is read at its last handoff', () => {
+  assert.deepEqual(
+    adoptedPid(
+      '[browser] firefox handed the session to pid 812 (launcher pid 640).\n' +
+        '[browser] firefox handed the session to pid 990 (launcher pid 640).'
+    ),
+    {pid: 990, launcher: 640}
+  )
+})
+
 test('each text of a torn down session is named, a clean one names none', () => {
   assert.deepEqual(
     tornDown('Add-on ready for development. Auto-exit triggered.'),
