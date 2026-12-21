@@ -40,7 +40,11 @@ const bridge = {
 // What each failure would send, read here in place of the telemetry sink.
 const marks = {failures: [] as Array<Record<string, unknown>>}
 
-import {inspectOutlineWarnings, registerActCommands} from '../commands/act'
+import {
+  inspectOutlineWarnings,
+  plainValueLines,
+  registerActCommands
+} from '../commands/act'
 import {
   makeProgram,
   runCli,
@@ -1706,5 +1710,24 @@ describe('what an inspect says about its outline', () => {
 
     expect(warning).toContain('no outline came back')
     expect(warning).toContain('extension-develop')
+  })
+})
+
+describe('how a value prints outside json', () => {
+  it('prints an outline as its own lines after the rest of the snapshot', () => {
+    const lines = plainValueLines({
+      title: 'Site',
+      outline: '@e1 [main]\n  @e2 [button] "Save"',
+      outlineLines: 2
+    })
+
+    expect(JSON.parse(lines[0])).toEqual({title: 'Site', outlineLines: 2})
+    expect(lines[1]).toBe('@e1 [main]\n  @e2 [button] "Save"')
+  })
+
+  it('prints any other value as before', () => {
+    expect(plainValueLines('v')).toEqual(['v'])
+    expect(plainValueLines({a: 1})).toEqual([JSON.stringify({a: 1}, null, 2)])
+    expect(plainValueLines(null)).toEqual(['null'])
   })
 })

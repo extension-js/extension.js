@@ -1041,6 +1041,20 @@ function openResultLines(value: unknown): string[] | undefined {
   return lines
 }
 
+// An outline is text made to be read, so it prints as its own lines after
+// the rest of the snapshot and not as one escaped JSON string.
+export function plainValueLines(value: unknown): string[] {
+  if (typeof value === 'string') return [value]
+
+  const outline = (value as {outline?: unknown} | null)?.outline
+
+  if (typeof outline !== 'string') return [JSON.stringify(value, null, 2)]
+
+  const {outline: _outline, ...rest} = value as Record<string, unknown>
+
+  return [JSON.stringify(rest, null, 2), outline]
+}
+
 function printResult(
   result: ActResultLike,
   output: 'pretty' | 'json' | undefined,
@@ -1056,9 +1070,7 @@ function printResult(
 
   if (result.ok) {
     const value = result.value
-    const lines = pretty?.value(value) ?? [
-      typeof value === 'string' ? value : JSON.stringify(value, null, 2)
-    ]
+    const lines = pretty?.value(value) ?? plainValueLines(value)
 
     for (const line of lines) {
       // eslint-disable-next-line no-console
