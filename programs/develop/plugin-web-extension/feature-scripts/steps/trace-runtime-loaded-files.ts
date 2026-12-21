@@ -262,7 +262,7 @@ const SCRIPT_EXTENSIONS = new Set([
 ])
 
 // Where a traced literal was found, which fixes how the browser executes it.
-type LoadContext = 'importScripts' | 'injected' | 'getURL' | 'html'
+type LoadContext = 'importScripts' | 'injected' | 'getURL' | 'html' | 'worker'
 // importScripts and injection payloads always run as classic scripts. A getURL
 // or HTML target is loaded the way its author wrote it, so the file decides.
 type TracedLoad = 'classic' | 'by-shape'
@@ -434,6 +434,7 @@ export class TraceRuntimeLoadedFiles {
                 this.traceGetURLFiles(run, only)
                 this.keepAuthoredPagePaths(run, only)
                 this.traceKeptPageFetches(run, only)
+                this.tracePageWorkers(run, only)
                 this.traceNamedFiles(run, only)
                 this.traceWebpackChunkSiblings(run, only)
                 const emitted = await run.flushCompiles()
@@ -627,6 +628,196 @@ export class TraceRuntimeLoadedFiles {
               distRel.replace(/\.js$/, '_bg.wasm')
             )
           }
+        }
+      }
+
+      pending = next
+    }
+  }
+
+  // A worker started from a plain string is asked for beside the page, and
+  // the build moved the page, so the file ships where the page now asks.
+  private tracePageWorkers(run: TraceRun, only?: Set<string>) {
+    const seen = run.seen.workers
+    const missed = new Set<string>()
+    let pages:
+      | {loaders: Map<string, string[]>; sources: Map<string, string>}
+      | undefined
+
+    // Where a page script runs: each page that loads it, and the path an
+    // author kept for a page the build serves there too.
+    const addressesOf = (assetName: string): WorkerScope[] => {
+      pages ??= {
+        loaders: run.pagesLoadingScripts(),
+        sources: new Map(
+          [
+            ...run.once('surfacePages', () =>
+              this.surfacePageOutputs(run.manifestDir)
+            )
+          ].map(([sourceRel, output]) => [output, sourceRel])
+        )
+      }
+
+      const callers =
+        run.callerAddresses(assetName, pages.loaders, pages.sources, null) ?? []
+
+      return callers.flatMap((caller) => [
+        caller,
+        ...[...run.servedPages]
+          .filter(([, output]) => output === caller.dist)
+          .map(([authored]) => ({dist: authored, source: authored}))
+      ])
+    }
+
+    const read = (
+      assetName: string,
+      content: string,
+      scope: WorkerScope
+    ): PendingWorkerScan => ({
+      assetName,
+      starts: extractWorkerStarts(content),
+      imports: workerImportPathsOf(content),
+      callers: [scope],
+      scope
+    })
+
+    // Ships one file a worker start or an importScripts call names. `scope`
+    // is the worker the file runs in, left out when the file is the worker.
+    const ship = (
+      assetName: string,
+      call: string,
+      literal: string,
+      base: WorkerScope,
+      loadsAs: TracedLoad,
+      scope?: WorkerScope
+    ): PendingWorkerScan | undefined => {
+      const distRel = resolveExtensionPath(literal, base.dist)
+      const beside = resolveExtensionPath(literal, base.source)
+      if (!distRel || !beside || seen.has(distRel)) return undefined
+
+      seen.add(distRel)
+
+      const sourceRel =
+        [beside, `public/${beside}`].find((rel) =>
+          isFile(path.join(run.manifestDir, rel))
+        ) ?? beside
+      const plan = run.plan({sourceRel, distRel, loadsAs})
+      const runsIn = scope ?? {dist: plan.emitPath, source: sourceRel}
+      const page = /\.html?$/i.test(base.dist) ? base.dist : undefined
+
+      const copied = run.apply(plan, {
+        context: 'worker',
+        onMissing: () => {
+          // One absent file is one warning, however many pages ask for it.
+          if (missed.has(sourceRel) || !/\.[a-zA-Z0-9]{1,8}$/.test(distRel)) {
+            return
+          }
+
+          missed.add(sourceRel)
+
+          // The output holds the file at the path the source layout gives.
+          if (beside !== distRel && run.hasAsset(beside)) {
+            run.warn(
+              'PageWorkerFileNotBesidePage',
+              assetName,
+              messages.workerFileNotBesideCaller(
+                assetName,
+                call,
+                literal,
+                distRel,
+                beside,
+                page
+              )
+            )
+
+            return
+          }
+
+          run.warn(
+            'PageWorkerFileMissing',
+            assetName,
+            messages.workerFileMissing(
+              assetName,
+              call,
+              literal,
+              distRel,
+              this.missingFileHint(run, sourceRel).expectedPath,
+              page
+            )
+          )
+        },
+        onWithheld: run.sayNotShipped(assetName, literal, distRel),
+        onSourceSpelling: (emitPath) =>
+          run.warn(
+            'PageWorkerCompiledSource',
+            assetName,
+            messages.compiledSourceSpelling(assetName, call, literal, emitPath)
+          )
+      })
+
+      // A compiled file is read in the next round, once its output exists.
+      if (plan.kind === 'compile') {
+        run.pageWorkerScopes.set(plan.emitPath, runsIn)
+      }
+
+      return copied == null ? undefined : read(distRel, copied, runsIn)
+    }
+
+    let pending: PendingWorkerScan[] = []
+
+    for (const asset of run.jsAssets(only)) {
+      // A script in a web page starts a worker against the site, and a
+      // service worker has no constructor to start one with.
+      if (
+        asset.name === EMITTED_WORKER_PATH ||
+        asset.name.startsWith('content_scripts/') ||
+        asset.name.startsWith('scripts/') ||
+        isPackageFileShippedAsBytes(asset)
+      ) {
+        continue
+      }
+
+      const scope = run.pageWorkerScopes.get(asset.name)
+      const starts = run.scan(asset, 'workers', extractWorkerStarts)
+      const imports = scope
+        ? run.scan(asset, 'workerImports', workerImportPathsOf)
+        : []
+      if (starts.length === 0 && imports.length === 0) continue
+
+      pending.push({
+        assetName: asset.name,
+        starts,
+        imports,
+        callers: scope ? [scope] : addressesOf(asset.name),
+        scope
+      })
+    }
+
+    for (let depth = 0; depth < MAX_TRACE_DEPTH && pending.length; depth++) {
+      const next: PendingWorkerScan[] = []
+
+      for (const {assetName, starts, imports, callers, scope} of pending) {
+        for (const {literal, call, loadsAs} of starts) {
+          for (const caller of callers) {
+            const found = ship(assetName, call, literal, caller, loadsAs)
+
+            if (found) next.push(found)
+          }
+        }
+
+        // An imported file chains further calls, and those still resolve
+        // against the worker URL, not the file's own.
+        for (const literal of scope ? imports : []) {
+          const found = ship(
+            assetName,
+            'importScripts()',
+            literal,
+            scope as WorkerScope,
+            'classic',
+            scope
+          )
+
+          if (found) next.push(found)
         }
       }
 
@@ -1841,11 +2032,15 @@ class TraceRun {
     injected: new Set<string>(),
     fetched: new Set<string>(),
     getURL: new Set<string>(),
-    named: new Set<string>()
+    named: new Set<string>(),
+    workers: new Set<string>()
   }
   // Assets that execute in the worker's scope, so importScripts literals in
   // them resolve against the worker URL.
   readonly workerScope = new Set<string>([EMITTED_WORKER_PATH])
+  // Files that run in a worker a page started, each with that worker's
+  // address, which is what an importScripts path in them resolves against.
+  readonly pageWorkerScopes = new Map<string, WorkerScope>()
   // Each importScripts file with the script that names it, in the order
   // found, which is what the order the worker would load them in is read from.
   readonly workerImports: Array<{importer: string; file: string}> = []
@@ -2317,6 +2512,7 @@ class TraceRun {
           () => {},
           ctx.context === 'importScripts' ||
             ctx.context === 'injected' ||
+            ctx.context === 'worker' ||
             SCANNED_COPY.test(plan.emitPath)
         )
 
@@ -2790,7 +2986,7 @@ async function compileTracedFile(
 
   const chunkLoading = isModule
     ? 'import'
-    : request.context === 'importScripts'
+    : request.context === 'importScripts' || request.context === 'worker'
       ? 'import-scripts'
       : 'jsonp'
 
@@ -3532,6 +3728,68 @@ function extractStaticImportLiterals(
 
   return literals
 }
+
+// Where a file runs in the output and where its author wrote it.
+interface WorkerScope {
+  dist: string
+  source: string
+}
+
+interface WorkerStart {
+  literal: string
+  // The constructor as the author reads it, for a build line.
+  call: string
+  loadsAs: TracedLoad
+}
+
+interface PendingWorkerScan {
+  assetName: string
+  starts: WorkerStart[]
+  imports: string[]
+  // The addresses a start resolves against, and the worker a file runs in.
+  callers: WorkerScope[]
+  scope?: WorkerScope
+}
+
+const WORKER_START =
+  /\bnew\s+(?:(?:window|self|globalThis)\s*\.\s*)?((?:Shared)?Worker)\s*\(/g
+
+// A worker started from a plain string. One started from new URL() or from
+// getURL() is the bundler's or the getURL trace's, so it is not read here.
+export function extractWorkerStarts(source: string): WorkerStart[] {
+  const code = blankComments(source)
+  const starts: WorkerStart[] = []
+
+  for (const match of code.matchAll(WORKER_START)) {
+    const args = readBalancedArgs(code, match.index + match[0].length - 1)
+    if (args == null) continue
+
+    const [first, options] = splitTopLevelArgs(args)
+    const literal = first == null ? null : pureStringLiteral(first)
+    if (!literal?.trim()) continue
+
+    const said = options?.trim() ?? ''
+    // A name or options with no module in them start a classic script.
+    // Options a variable holds cannot be read, so the file decides.
+    const classic =
+      !said ||
+      pureStringLiteral(said) != null ||
+      (said.startsWith('{') && !/\bmodule\b/.test(said))
+
+    starts.push({
+      literal,
+      call: `new ${match[1]}()`,
+      loadsAs: classic ? 'classic' : 'by-shape'
+    })
+  }
+
+  return starts
+}
+
+const workerImportPathsOf = (text: string) => [
+  ...extractImportScriptsLiterals(text),
+  ...importScriptsVariablePaths(text).named
+]
 
 function extractImportScriptsLiterals(source: string): string[] {
   const code = blankComments(source)
