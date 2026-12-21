@@ -51,6 +51,12 @@ import {
   MAIN_WORLD_COPY_SUFFIX
 } from '../../contracts'
 import * as messages from '../../messages'
+import {
+  asClassicScript,
+  isClassicEntryRequest,
+  readClassicShape,
+  shareTopLevelNames
+} from '../../scripts-lib/classic-shared-names'
 import {keepCompletionValue} from '../../scripts-lib/completion-value'
 import {
   MOUNT_NAME,
@@ -358,19 +364,9 @@ export default function contentScriptWrapper(
     }
   }
 
-  // A vendored pre-minified library in scripts/ must pass through untouched;
+  // A vendored pre-minified library in scripts/ skips the wrapper below;
   // only heuristic-caught files skip, declared content_scripts stay wrapped.
   const isVendoredMinifiedScript = /\.min\.[cm]?js$/i.test(resourceAbsPath)
-
-  if (isVendoredMinifiedScript && !declaredEntry) {
-    if (inputSourceMap) {
-      this.callback(null, rewrittenSource, inputSourceMap)
-
-      return
-    }
-
-    return rewrittenSource
-  }
 
   const isContentScriptLike = Boolean(declaredEntry || isScriptsFolderScript)
 
@@ -403,6 +399,37 @@ export default function contentScriptWrapper(
     declaredEntry?.world === 'MAIN' ||
     isRuntimeMainWorld ||
     options.mainWorldBundle === true
+
+  // The browser runs the files of one injection as classic scripts in one
+  // scope, so a scripts/ file leaves its top-level names for the next one.
+  const asInjectedClassic = (body: string): string => {
+    if (!isScriptsFolderScript || declaredEntry || isMainWorld) return body
+
+    const shape = readClassicShape(rewrittenSource, this.resourcePath)
+    if (!shape) return body
+
+    const shared = `${body}${shareTopLevelNames(shape.names)}`
+
+    // Only the entry is answered as a browser would: an import of the same
+    // file is another module, which still finds module and exports.
+    return shape.asksForModuleSystem &&
+      isClassicEntryRequest(this.resourceQuery)
+      ? asClassicScript(shared)
+      : shared
+  }
+
+  if (isVendoredMinifiedScript && !declaredEntry) {
+    const shared = asInjectedClassic(rewrittenSource)
+
+    if (inputSourceMap) {
+      this.callback(null, shared, inputSourceMap)
+
+      return
+    }
+
+    return shared
+  }
+
   // Another plugin adds its own text at named points of the wrapper, and a
   // build with none registered emits the wrapper alone.
   const extensions = options.extensions || []
@@ -892,7 +919,7 @@ export default function contentScriptWrapper(
           )
         })
       : rewrittenSource
-    const wrapped = `${prefix}${body}\n${suffix}`
+    const wrapped = `${prefix}${asInjectedClassic(body)}\n${suffix}`
 
     return returnWithMap(
       this,

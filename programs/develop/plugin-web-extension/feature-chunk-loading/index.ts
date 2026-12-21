@@ -20,6 +20,7 @@ import type {
   PluginInterface
 } from '../../types'
 import {filterKeysForThisBrowser} from '../feature-manifest/manifest-lib/manifest'
+import {classicEntryFile} from '../feature-scripts/scripts-lib/classic-shared-names'
 import {findRuntimeMainWorldEntries} from '../feature-scripts/scripts-lib/runtime-main-world-scripts'
 import {chunkLoadingTargetExtensionsFor} from '../shared/chunk-loading-target-extensions'
 import {classicConcatFiles} from '../shared/classic-concat'
@@ -52,7 +53,7 @@ function buildRuntimeMainWorldMeta(
       .flatMap((file) => {
         const joined = classicConcatFiles(file)
 
-        return joined.length > 0 ? joined : [file]
+        return joined.length > 0 ? joined : [classicEntryFile(file)]
       })
   }
 

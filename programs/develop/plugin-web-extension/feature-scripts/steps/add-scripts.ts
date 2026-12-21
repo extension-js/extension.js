@@ -24,6 +24,7 @@ import {
   parseCanonicalContentScriptEntryIndex
 } from '../contracts'
 import * as messages from '../messages'
+import {classicEntryRequest} from '../scripts-lib/classic-shared-names'
 import {exactly} from '../scripts-lib/path-conditions'
 import {
   getCssEntries,
@@ -356,7 +357,14 @@ export class AddScripts {
         ? [createSequentialEntryModule(feature, scriptImports), ...cssImports]
         : needsDevelopmentScript
           ? [SHEET_ONLY_GROUP_SCRIPT, ...cssImports]
-          : entryImports
+          : isScriptsFolderFeature(feature)
+            ? [
+                ...new Set([
+                  ...scriptImports.map(classicEntryRequest),
+                  ...cssImports
+                ])
+              ]
+            : entryImports
 
       if (!finalEntryImports.length) continue
 
