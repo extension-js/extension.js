@@ -238,6 +238,48 @@ describe('runtime paths whose files are not in the build', () => {
     expect(warnings[0]).toContain('carries that file twice')
   }, 240_000)
 
+  it('ships beside a moved page what its script in another folder names', async () => {
+    const script = [
+      "const img = document.createElement('img')",
+      "img.addEventListener('error', function () {",
+      "  this.src = 'images/blank.png'",
+      '})',
+      "img.src = 'icons/' + (location.hash.slice(1) || 'kimi') + '.png'",
+      'document.body.append(img)'
+    ].join('\n')
+
+    for (const folder of ['js', 'scripts']) {
+      // The page sits at the root and its script one folder down, so the
+      // paths are read against the page and not against the script.
+      const root = project('', {
+        'popup.html': `<!doctype html><html><body><script src="${folder}/popup.js"></script></body></html>`,
+        [`${folder}/popup.js`]: script,
+        'images/blank.png': PNG,
+        'icons/kimi.png': PNG
+      })
+      const summary = await build(root)
+      const dist = path.join(root, 'dist', 'chrome')
+
+      expect(unshipped(summary), folder).toEqual([])
+      expect(
+        fs.existsSync(path.join(dist, 'action/images/blank.png')),
+        folder
+      ).toBe(true)
+
+      expect(
+        fs.existsSync(path.join(dist, 'action/icons/kimi.png')),
+        folder
+      ).toBe(true)
+
+      expect(
+        (summary.warnings || []).filter((text) =>
+          text.includes('the build moves the page')
+        ),
+        folder
+      ).toEqual([])
+    }
+  }, 240_000)
+
   it('stays quiet when the folder is in public/', async () => {
     const root = project(
       [
