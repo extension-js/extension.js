@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import {describe, expect, it} from 'vitest'
 import type {Manifest} from '../../../../../types'
 import {dropMv2HostKeys, hostPermissions} from '../host_permissions'

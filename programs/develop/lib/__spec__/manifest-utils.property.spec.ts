@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import {describe, expect, it} from 'vitest'
 import type {DevOptions} from '../../types'
 import {filterKeysForThisBrowser} from '../manifest-utils'
