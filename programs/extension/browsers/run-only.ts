@@ -53,9 +53,11 @@ import type {
 } from './browsers-types'
 import {createChromiumContext} from './run-chromium/chromium-context'
 import {ChromiumLaunchPlugin} from './run-chromium/chromium-launch'
+import {stopChromiumInstances} from './run-chromium/chromium-launch/process-handlers'
 import type {ChromiumLaunchOptions} from './run-chromium/chromium-types'
 import {createFirefoxContext} from './run-firefox/firefox-context'
 import {FirefoxLaunchPlugin} from './run-firefox/firefox-launch'
+import {stopFirefoxInstances} from './run-firefox/firefox-launch/process-handlers'
 import type {FirefoxPluginRuntime} from './run-firefox/firefox-types'
 
 type PreviewRunOptions = {
@@ -346,6 +348,9 @@ export interface PreviewBrowserSession {
   // Settles once the browser is gone, so the caller gives back what the
   // session held in a host that goes on running.
   ended?: Promise<void>
+  // Ends the session the way a signal does: the browser is asked to close
+  // and the process exits 0 once it has.
+  stop?(): void
 }
 
 // Preview builds nothing, so no build warned about what it loads. Firefox
@@ -521,6 +526,16 @@ function createSignalHandler() {
   }
 }
 
+// A session that ends itself takes the path a signal takes, with no signal
+// to name. One already stopping keeps the exit it scheduled.
+function stopRunOnlySessions() {
+  if (stopAsked || !signalHandler) return
+
+  stopChromiumInstances()
+  stopFirefoxInstances()
+  signalHandler()
+}
+
 function holdSessionSignals(session: SessionOnSignal) {
   // A session with no browser running has nothing left to wait for.
   for (const other of sessionsOnSignal) {
@@ -644,7 +659,7 @@ async function launchPreviewSession(
       throw asLaunchFailure(error, opts.browser, launcher.spawnedBrowser)
     }
 
-    return {ended: untilBrowserGone(launcher)}
+    return {ended: untilBrowserGone(launcher), stop: stopRunOnlySessions}
   }
 
   // Gecko forks (waterfox/librewolf) route here too.
@@ -676,6 +691,7 @@ async function launchPreviewSession(
   // so a start session's bridge asks for it back the way dev's does.
   return {
     ended: untilBrowserGone(launcher),
+    stop: stopRunOnlySessions,
     async wakeBackground() {
       const controller = ctx.getController?.()
       if (!controller) return false

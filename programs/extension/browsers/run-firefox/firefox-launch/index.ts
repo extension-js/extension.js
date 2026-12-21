@@ -92,7 +92,7 @@ import type {FirefoxContext} from '../firefox-context'
 import type {FirefoxPluginRuntime} from '../firefox-types'
 import {
   FirefoxBinaryDetector,
-  isFirefoxHeadlessRequested,
+  isFirefoxSessionHeadless,
   parseFlatpakBinary
 } from './binary-detector'
 import {resolveFirefoxLaunchConfig} from './browser-config'
@@ -824,13 +824,16 @@ export class FirefoxLaunchPlugin {
       }
     }
 
+    // Asked through the environment or a flag, by dev, start or preview alike.
+    const headless = isFirefoxSessionHeadless(firefoxArgs)
+
     // One argv for the printed plan and the spawn.
     const plan = FirefoxBinaryDetector.launchPlan({
       binaryPath,
       profilePath,
       debugPort,
       binaryArgs: firefoxArgs,
-      headless: isFirefoxHeadlessRequested()
+      headless
     })
 
     if (dryRun) {
@@ -877,9 +880,7 @@ export class FirefoxLaunchPlugin {
         refuseLaunchWithoutDisplay({
           machine,
           browser: String(this.host.browser),
-          headless:
-            isFirefoxHeadlessRequested() ||
-            args.some((arg) => /^--?headless(=|$)/.test(arg))
+          headless
         })
 
         this.child = await this.spawnFirefoxChild(binary, args)

@@ -81,6 +81,11 @@ function cleanupAllInstances(): void {
   }
 }
 
+// The stop a signal asks for, for a session that ends itself.
+export function stopFirefoxInstances(): void {
+  cleanupAllInstances()
+}
+
 function forceKillAllOnExit(): void {
   for (const instance of activeInstances) {
     const child = instance.childRef()

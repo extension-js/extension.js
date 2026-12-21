@@ -338,6 +338,9 @@ const FORWARDING: ForwardingRow[] = [
     argv: ['--extensions', 'a, ,b'],
     options: {extensions: ['a', 'b']}
   },
+  // An empty list is a list: it loads no companion, as extensions: [] does.
+  {argv: ['--extensions', ''], options: {extensions: []}},
+  {argv: ['--extensions', ' , '], options: {extensions: []}},
   {argv: ['--install'], options: {install: true}},
   {argv: ['--install', 'false'], options: {install: false}},
   {argv: ['--wait', 'false'], options: {}},

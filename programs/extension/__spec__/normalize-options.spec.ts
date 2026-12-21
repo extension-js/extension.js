@@ -8,6 +8,7 @@ import {
   isValidWholeNumberFlag,
   LOG_FORMATS,
   LOG_LEVELS,
+  parseCompanionExtensionsList,
   parseExtensionsList,
   parseLogContexts,
   parseLogFormat,
@@ -25,6 +26,26 @@ describe('parseExtensionsList', () => {
 
   it('splits comma-separated values and trims whitespace', () => {
     expect(parseExtensionsList(' a, b ,c ')).toEqual(['a', 'b', 'c'])
+  })
+})
+
+describe('parseCompanionExtensionsList', () => {
+  it('leaves an absent flag to the config', () => {
+    expect(parseCompanionExtensionsList(undefined)).toBeUndefined()
+  })
+
+  it.each([
+    '',
+    '   ',
+    ',',
+    ' , ,'
+  ])('reads the typed empty value %j as a list of none', (raw) => {
+    expect(parseCompanionExtensionsList(raw)).toEqual([])
+  })
+
+  it('splits comma-separated values and trims whitespace', () => {
+    expect(parseCompanionExtensionsList(' a, b ,c ')).toEqual(['a', 'b', 'c'])
+    expect(parseCompanionExtensionsList('a, ,b')).toEqual(['a', 'b'])
   })
 })
 

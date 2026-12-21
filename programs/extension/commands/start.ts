@@ -58,7 +58,7 @@ import {
 } from '../helpers/no-browser'
 import {
   firstInvalidWholeNumberFlag,
-  parseExtensionsList,
+  parseCompanionExtensionsList,
   parseLogContexts,
   parseLogFormat,
   parseLogLevel
@@ -246,7 +246,7 @@ export function registerStartCommand(
     .option('--log-tab <id>', 'only show logs for a specific tabId (number)')
     .option(
       '--extensions <list>',
-      'comma-separated list of companion extensions or store URLs to load'
+      'comma-separated list of companion extensions or store URLs to load. An empty value (--extensions "") loads none'
     )
     .option(
       '--allow-control',
@@ -581,7 +581,7 @@ export function registerStartCommand(
                 explicitOptionalBoolean(startOptions.polyfill)
               ),
               install: startOptions.install,
-              extensions: parseExtensionsList(startOptions.extensions),
+              extensions: parseCompanionExtensionsList(startOptions.extensions),
               silent: true
             })
           } catch (error) {
@@ -652,7 +652,7 @@ export function registerStartCommand(
                 'open',
                 startOptions.open === false
               ),
-              extensions: parseExtensionsList(startOptions.extensions),
+              extensions: parseCompanionExtensionsList(startOptions.extensions),
               metadataCommand: 'start',
               allowControl: Boolean(
                 startOptions.allowControl || startOptions.allowEval

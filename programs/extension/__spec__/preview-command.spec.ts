@@ -206,6 +206,9 @@ const FORWARDING: ForwardingRow[] = [
   {argv: ['--log-url', '/api/i'], options: {logUrl: '/api/i'}},
   {argv: ['--log-tab', '12'], options: {logTab: '12'}},
   {argv: ['--extensions', 'a, ,b'], options: {extensions: ['a', 'b']}},
+  // An empty list is a list: it loads no companion, as extensions: [] does.
+  {argv: ['--extensions', ''], options: {extensions: []}},
+  {argv: ['--extensions', ' , '], options: {extensions: []}},
   {argv: ['--allow-control'], options: {allowControl: true}},
   {argv: ['--allow-eval'], options: {allowControl: true, allowEval: true}},
   {

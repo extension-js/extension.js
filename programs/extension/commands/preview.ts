@@ -53,7 +53,7 @@ import {
 } from '../helpers/no-browser'
 import {
   firstInvalidWholeNumberFlag,
-  parseExtensionsList,
+  parseCompanionExtensionsList,
   parseLogContexts,
   parseLogFormat,
   parseLogLevel
@@ -215,7 +215,7 @@ export function registerPreviewCommand(
     .option('--log-tab <id>', 'only show logs for a specific tabId (number)')
     .option(
       '--extensions <list>',
-      'comma-separated list of companion extensions or store URLs to load'
+      'comma-separated list of companion extensions or store URLs to load. An empty value (--extensions "") loads none'
     )
     .option(
       '--allow-control',
@@ -474,7 +474,9 @@ export function registerPreviewCommand(
                 port: previewOptions.port,
                 host: previewOptions.host,
                 noBrowser,
-                extensions: parseExtensionsList(previewOptions.extensions),
+                extensions: parseCompanionExtensionsList(
+                  previewOptions.extensions
+                ),
                 outputPath: previewOptions.outputPath,
                 allowControl: Boolean(
                   previewOptions.allowControl || previewOptions.allowEval
