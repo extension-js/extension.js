@@ -146,6 +146,18 @@ function resolveSibling(fromFile: string, specifier: string): string | null {
   return null
 }
 
+// A hook or CLI script can read stdin and exit without importing anything.
+// A file that tests `typeof process` first also runs in a browser, so it stays.
+function usesNodeProcessOnly(source: string): boolean {
+  if (/\btypeof\s+process\b/.test(source)) return false
+
+  return (
+    /\bprocess\s*\.\s*(?:stdin|stdout|stderr|argv|exit|exitCode|cwd)\b/.test(
+      source
+    ) || /\brequire\s*\.\s*main\b/.test(source)
+  )
+}
+
 // A tooling script often reaches Node through a sibling it imports, so the
 // relative imports are followed too.
 function isNodeToolingScript(
@@ -165,6 +177,7 @@ function isNodeToolingScript(
   }
 
   if (/^#!.*\bnode\b/.test(source)) return true
+  if (usesNodeProcessOnly(source)) return true
 
   const specifierRe =
     /(?:require\s*\(\s*|(?:import|export)\b[^'"()]*?\bfrom\s*|import\s*)['"]([^'"]+)['"]/g
