@@ -7,6 +7,7 @@
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
 import * as path from 'node:path'
+import {withoutPageUrlSuffix} from '../../lib/manifest/page-url-suffix'
 import {readManifest} from '../../lib/manifest/source-manifest'
 import {filterKeysForThisBrowser} from '../../lib/manifest-utils'
 import type {DevOptions, FilepathList} from '../../types'
@@ -47,7 +48,7 @@ export function discoverDevtoolsPanelPages(
     )
 
     if (typeof manifest?.devtools_page === 'string') {
-      devtoolsPage = manifest.devtools_page
+      devtoolsPage = withoutPageUrlSuffix(manifest.devtools_page)
     }
   } catch {
     // Ignore

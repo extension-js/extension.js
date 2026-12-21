@@ -258,6 +258,47 @@ describe('PersistManifestToDisk', () => {
     ])
   })
 
+  it('looks a page up without the query and the fragment its key carries', () => {
+    const outputDir = makeTempFolder('persist-manifest-suffix-')
+    const manifestSource = JSON.stringify({
+      manifest_version: 3,
+      action: {default_popup: 'action/index.html#popup'},
+      options_ui: {page: 'options/index.html?tab=a#x'},
+      devtools_page: 'devtools/index.html?gone'
+    })
+
+    fs.mkdirSync(path.join(outputDir, 'action'), {recursive: true})
+    fs.writeFileSync(path.join(outputDir, 'action', 'index.html'), '<html>')
+
+    const compilationErrors: StepDiagnostic[] = []
+    const {compiler, runProcessAssets, runAfterEmit} = makeCompiler(
+      outputDir,
+      () => ({
+        errors: compilationErrors,
+        outputOptions: {path: outputDir},
+        hooks: {afterProcessAssets: {tap: () => undefined}},
+        getAsset: (name: string) =>
+          name === 'manifest.json'
+            ? {source: {source: () => manifestSource}}
+            : undefined
+      })
+    )
+
+    new PersistManifestToDisk().apply(compiler)
+    runProcessAssets()
+    runAfterEmit()
+
+    // The popup is on disk, the two other pages are not, query or no query.
+    expect(compilationErrors).toHaveLength(1)
+    expect(
+      String(compilationErrors[0].message).split('\n').slice(0, 3)
+    ).toEqual([
+      'manifest.json names files that this build did not write to the output folder:',
+      '  - options/index.html',
+      '  - devtools/index.html'
+    ])
+  })
+
   it('writes the manifest when every referenced chunk is on disk', () => {
     const outputDir = makeTempFolder('persist-manifest-ok-')
     const manifestSource = JSON.stringify(

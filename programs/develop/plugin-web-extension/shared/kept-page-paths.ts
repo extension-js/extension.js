@@ -6,6 +6,7 @@
 // ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚═════╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
+import {splitPageUrlSuffix} from '../../lib/manifest/page-url-suffix'
 import type {Manifest} from '../../types'
 import {OPTIONS_HTML_FEATURE} from './html-surfaces'
 
@@ -94,7 +95,8 @@ export function applyKeptPagePaths(
 
     applied.push({...page, field})
 
-    return page.authored
+    // The key keeps the query and the fragment its author wrote on it.
+    return `${page.authored}${splitPageUrlSuffix(value).suffix}`
   }
 
   const next: Fields = {...(manifest as Fields)}

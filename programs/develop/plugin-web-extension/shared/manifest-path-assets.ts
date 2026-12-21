@@ -8,6 +8,7 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import {stripPageUrlSuffixes} from '../../lib/manifest/page-url-suffix'
 import {readManifest as readSourceManifest} from '../../lib/manifest/source-manifest'
 import {filterKeysForThisBrowser} from '../../lib/manifest-utils'
 import {findPublicFile} from '../../lib/special-folders/resolve-public-folder'
@@ -41,8 +42,9 @@ function readManifest(
     ) as Manifest
 
     // A key the Safari filter drops promises no output path at all.
-    return dropWebkitUnsupportedKeys(manifest, browser)
-      .manifest as SettingsManifest
+    return stripPageUrlSuffixes(
+      dropWebkitUnsupportedKeys(manifest, browser).manifest
+    ) as SettingsManifest
   } catch {
     return {}
   }

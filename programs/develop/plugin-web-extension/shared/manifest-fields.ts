@@ -9,6 +9,10 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {getManifestFieldsData} from 'browser-extension-manifest-fields'
+import {
+  splitPageUrlSuffix,
+  stripPageUrlSuffixes
+} from '../../lib/manifest/page-url-suffix'
 import {readManifest} from '../../lib/manifest/source-manifest'
 import {filterKeysForThisBrowser} from '../../lib/manifest-utils'
 import type {DevOptions, Manifest} from '../../types'
@@ -88,6 +92,62 @@ function emptyManifestFieldsView(): ManifestFieldsView {
   } as unknown as ManifestFieldsView
 }
 
+type HtmlView = Record<string, string | undefined>
+
+// The fields package joins a page reference to the manifest folder whole, so
+// a slot whose reference carried a query or a fragment is joined again bare.
+function resolveBesideManifest(context: string, ref: string): string {
+  const unix = ref.replace(/\\/g, '/')
+  const hosted = unix.match(/^(?:\/|(?:\.\/)?)public\/(.*)$/i)
+
+  if (hosted) return path.join(context, 'public', hosted[1])
+
+  return path.join(context, unix.replace(/^\//, ''))
+}
+
+function pageSlotRefs(manifest: Manifest): Record<string, unknown> {
+  const fields = manifest as Record<string, unknown>
+  const overrides = (fields.chrome_url_overrides || {}) as Record<
+    string,
+    unknown
+  >
+  const sandboxed = (fields.sandbox as {pages?: unknown} | undefined)?.pages
+  const slots: Record<string, unknown> = {
+    'devtools/index': fields.devtools_page,
+    'background/index': (fields.background as {page?: unknown} | undefined)
+      ?.page
+  }
+
+  for (const key of ['history', 'newtab', 'bookmarks']) {
+    slots[`chrome_url_overrides/${key}`] = overrides[key]
+  }
+
+  if (Array.isArray(sandboxed)) {
+    sandboxed.forEach((page, index) => {
+      slots[`sandbox/page-${index}`] = page
+    })
+  }
+
+  return slots
+}
+
+function withoutPageUrlSuffixes(
+  html: HtmlView,
+  authored: Manifest,
+  context: string
+): HtmlView {
+  const next = {...html}
+
+  for (const [slot, ref] of Object.entries(pageSlotRefs(authored))) {
+    if (typeof ref !== 'string' || !next[slot]) continue
+
+    const page = splitPageUrlSuffix(ref)
+    if (page.suffix) next[slot] = resolveBesideManifest(context, page.path)
+  }
+
+  return next
+}
+
 // One view of the manifest fields for every consumer: the fields package
 // output with the html surfaces the package folds together split back out.
 export function getResolvedManifestFieldsData(options: {
@@ -95,16 +155,21 @@ export function getResolvedManifestFieldsData(options: {
   browser?: DevOptions['browser']
   projectPath?: string
 }) {
-  const manifest = readManifestForBrowser(options)
+  const authored = readManifestForBrowser(options)
   const data =
-    manifest && findMistypedManifestFields(manifest).length > 0
+    authored && findMistypedManifestFields(authored).length > 0
       ? emptyManifestFieldsView()
       : readPackageFieldsView(options)
 
   // An unreadable manifest keeps the fields package view.
-  if (!manifest) return data
+  if (!authored) return data
 
   try {
+    // Every consumer of this view looks a page up, watches it or names an
+    // entry after it, so the page references lose their query and fragment here.
+    const manifest = stripPageUrlSuffixes(authored)
+    const context = path.dirname(options.manifestPath)
+
     // Safari ships none of the keys its filter drops, so the entries are read
     // from the manifest that filter leaves behind.
     const webkit = dropWebkitUnsupportedKeys(
@@ -116,9 +181,13 @@ export function getResolvedManifestFieldsData(options: {
       ...data,
       html: omitWebkitDroppedEntries(
         applyIndependentHtmlSurfaces(
-          (data.html || {}) as Record<string, string | undefined>,
+          withoutPageUrlSuffixes(
+            (data.html || {}) as HtmlView,
+            authored,
+            context
+          ),
           webkit.manifest,
-          path.dirname(options.manifestPath),
+          context,
           options.browser,
           options.projectPath
         ),

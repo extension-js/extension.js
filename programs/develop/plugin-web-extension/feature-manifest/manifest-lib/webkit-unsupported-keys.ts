@@ -6,6 +6,8 @@
 // ╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝╚═╝     ╚══════╝╚══════╝   ╚═╝
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
+import {withoutPageUrlSuffix} from '../../../lib/manifest/page-url-suffix'
+
 export interface WebkitDroppedPage {
   // Root-relative output path of the page, the way a getURL literal names it
   path: string
@@ -113,7 +115,7 @@ function pagePath(value: unknown): string | null {
   if (typeof value !== 'string') return null
 
   const trimmed = value.trim().replace(/\\/g, '/').replace(/^\/+/, '')
-  const clean = trimmed.split(/[?#]/)[0]
+  const clean = withoutPageUrlSuffix(trimmed)
 
   return /\.html?$/i.test(clean) ? clean : null
 }

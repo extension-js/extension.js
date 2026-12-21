@@ -8,6 +8,7 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import {withoutPageUrlSuffix} from '../../../../develop/lib/manifest/page-url-suffix'
 import {
   capEvalValue,
   MAX_RESULT_BYTES,
@@ -137,7 +138,7 @@ export function extensionDocumentPagePath(
 
   const page = candidates.find((value) => typeof value === 'string' && value)
 
-  return page ? page.replace(/^\.?\//, '').split(/[?#]/)[0] : undefined
+  return page ? withoutPageUrlSuffix(page.replace(/^\.?\//, '')) : undefined
 }
 
 // The launcher holds the folder it installed, not a parsed manifest.

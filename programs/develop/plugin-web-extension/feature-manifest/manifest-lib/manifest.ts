@@ -9,6 +9,10 @@
 import type {Compilation} from '@rspack/core'
 import {getOriginalManifest} from '../../../lib/manifest/manifest-content'
 import {
+  restorePageUrlSuffixes,
+  stripPageUrlSuffixes
+} from '../../../lib/manifest/page-url-suffix'
+import {
   filterKeysForThisBrowser,
   isStaticTheme,
   isStaticThemeSource
@@ -95,7 +99,11 @@ export function buildCanonicalManifestWithOverrides(
 
   // Manifest V3 reads the toolbar surface under `action` on every browser, so
   // the old key folds into it before the overrides rewrite its page.
-  const forOverrides = foldBrowserActionIntoAction(withoutPageAction)
+  const authoredPages = foldBrowserActionIntoAction(withoutPageAction)
+
+  // The overrides look each page up on disk to name its output path, so they
+  // read the references bare and the built paths get the suffixes back below.
+  const forOverrides = stripPageUrlSuffixes(authoredPages)
   const overrides = getManifestOverrides(
     manifestPath,
     forOverrides,
@@ -104,12 +112,15 @@ export function buildCanonicalManifestWithOverrides(
 
   // The filtered source is spread under the overrides, so the MV2 host keys
   // and CSP object the overrides translated need dropping here as well.
-  const canonical = dropMv2ObjectPolicy(
-    dropMv2HostKeys({
-      ...forOverrides,
-      ...JSON.parse(overrides)
-    })
-  ) as Manifest
+  const canonical = restorePageUrlSuffixes(
+    dropMv2ObjectPolicy(
+      dropMv2HostKeys({
+        ...forOverrides,
+        ...JSON.parse(overrides)
+      })
+    ) as Manifest,
+    authoredPages
+  )
 
   // Each family reads one key of the sidebar pair, and Manifest V2 reads the
   // toolbar button under browser_action. Both renames run after the overrides

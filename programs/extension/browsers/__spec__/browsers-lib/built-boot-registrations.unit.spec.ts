@@ -86,6 +86,17 @@ describe('what a built background names', () => {
     expect(builtBackgroundNamesRegistration(root)).toBe(true)
   })
 
+  it('reads a background page whose key carries a query or a fragment', () => {
+    const root = makeBuild({
+      'manifest.json': manifest({page: 'background/index.html?mode=a#boot'}),
+      'background/index.html':
+        '<!doctype html><script type="module" src="./page.js"></script>',
+      'background/page.js': REGISTERS
+    })
+
+    expect(builtBackgroundNamesRegistration(root)).toBe(true)
+  })
+
   it('follows a chunk the background imports', () => {
     const root = makeBuild({
       'manifest.json': manifest({service_worker: 'sw.js'}),
