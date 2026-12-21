@@ -97,9 +97,9 @@ describe('buildWarningsDetails', () => {
       buildWarningsDetails([
         {
           message: reported(
-            'The _locales folder sits in the legacy next-to-manifest location.\n' +
-              'GOT src/_locales\n' +
-              'EXPECTED _locales\n' +
+            'The public folder sits in the legacy next-to-manifest location.\n' +
+              'GOT src/public\n' +
+              'EXPECTED public\n' +
               'Move the folder to the project root to silence this warning.'
           ),
           file: 'manifest.json'
@@ -108,9 +108,9 @@ describe('buildWarningsDetails', () => {
     )
 
     expect(out.split('\n')).toEqual([
-      `${GLYPH} Warning: Deprecation: The _locales folder sits in the legacy next-to-manifest location. (manifest.json)`,
-      'GOT src/_locales',
-      'EXPECTED _locales',
+      `${GLYPH} Warning: Deprecation: The public folder sits in the legacy next-to-manifest location. (manifest.json)`,
+      'GOT src/public',
+      'EXPECTED public',
       'Move the folder to the project root to silence this warning.',
       '│  Source: bundler'
     ])

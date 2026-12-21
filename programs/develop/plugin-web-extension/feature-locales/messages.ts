@@ -133,19 +133,3 @@ export function localesDepsTracked(addedCount: number) {
 export function localesValidationDetected(issue: string) {
   return `${prefix('debug')} locales  validation="${issue}"`
 }
-
-export function localesMustBeAtProjectRoot(
-  foundAt: string,
-  expectedAt: string,
-  projectRoot: string
-) {
-  return (
-    'The _locales folder sits in the legacy next-to-manifest location.\n' +
-    `GOT ${displayPath(foundAt, projectRoot)}\n` +
-    `EXPECTED ${displayPath(expectedAt, projectRoot)}\n` +
-    'Chrome reads locales from the extension root, so _locales/ is ' +
-    'canonically placed at the project root.\n' +
-    'The build uses it either way.\n' +
-    'Move the folder to the project root to silence this warning.'
-  )
-}

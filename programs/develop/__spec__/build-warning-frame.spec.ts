@@ -130,32 +130,15 @@ describe('build warnings that frame themselves (real build)', () => {
     expect(lines[index + 7] ?? '').not.toMatch(/Hint:/)
   }, 120_000)
 
-  it('prints the _locales layout warning with one fact per line', async () => {
+  it('says nothing about _locales beside the manifest, where the browser reads it', async () => {
     const {failure, lines} = await build()
 
     expect(failure).toBeUndefined()
-
-    const index = lines.findIndex((line) =>
-      line.includes('The _locales folder sits in the legacy next-to-manifest')
-    )
-    expect(index).toBeGreaterThan(-1)
-
-    expect(lines[index]).toBe(
-      `${GLYPH} Warning: Deprecation: The _locales folder sits in the legacy next-to-manifest location.`
-    )
-
-    expect(lines[index + 1]).toBe(`GOT ${path.join('src', '_locales')}`)
-    expect(lines[index + 2]).toBe('EXPECTED _locales')
-    expect(lines[index + 3]).toBe(
-      'Chrome reads locales from the extension root, so _locales/ is canonically placed at the project root.'
-    )
-
-    expect(lines[index + 4]).toBe('The build uses it either way.')
-    expect(lines[index + 5]).toBe(
-      'Move the folder to the project root to silence this warning.'
-    )
-
-    expect(lines[index + 6]).toMatch(/^│ {2}Source: /)
-    expect(lines.slice(index, index + 7).join('\n')).not.toContain(ROOT)
+    // The asset list names the folder, so only a warning or its rows count.
+    expect(
+      lines.filter((line) =>
+        /Warning:.*_locales|^(?:GOT|EXPECTED) .*_locales/.test(line)
+      )
+    ).toEqual([])
   }, 120_000)
 })
