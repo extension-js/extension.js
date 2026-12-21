@@ -64,6 +64,11 @@ function cleanupAll() {
   for (const instance of activeInstances) cleanupOne(instance)
 }
 
+// The stop a signal asks for, for a session that ends itself.
+export function stopChromiumInstances() {
+  cleanupAll()
+}
+
 // The process ends before the browser's close event can run, so the helpers
 // a killed browser orphans and its throwaway profile are dealt with here.
 function forceKillAllOnExit() {

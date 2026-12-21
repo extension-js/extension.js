@@ -242,7 +242,7 @@ Use this when you have other unpacked extensions you want loaded alongside your 
 - **Store URLs**: entries pointing to Chrome Web Store, Edge Addons, or AMO are downloaded on-demand into `./extensions/<browser>/<id-or-slug>`.
 - **Local paths**: a named folder may sit anywhere inside the project, by a relative or an absolute path. A path that resolves outside the project is refused, and so is a link inside the project that leads out of it.
 - **CLI**: use `--extensions <csv>` to provide a comma-separated list of paths or store URLs.
-- **Turning it off**: set `extensions: []` in `extension.config.js`. Nothing is scanned and no companion loads, so a project may keep an unrelated extension of its own under `./extensions`.
+- **Turning it off**: set `extensions: []` in `extension.config.js`, or pass an empty `--extensions ""` to `dev`, `start` or `preview`. Nothing is scanned and no companion loads, so a project may keep an unrelated extension of its own under `./extensions`.
 - **Never silent**: a session that opens a browser and loads a companion other than the built-in ones says so in one line that names each folder and the setting above.
 - **A companion the browser refuses**: the session goes on and the project's own extension still loads. One warning names the companion's own folder (`extensions/<name>`) and the reason the browser gave. A refusal of the project's own build is the only one that names `dist/<browser>`.
 
@@ -250,7 +250,7 @@ Use this when you have other unpacked extensions you want loaded alongside your 
 
 The rules live in `lib/companion-extensions`, which `dev`, `build`, `start` and `preview` all call.
 
-With no `extensions` setting, every unpacked extension one level inside `./extensions` loads beside the project's own, and a subfolder named for a browser (`extensions/chrome/`) is that browser's set. The folder name is reserved for this: an extension kept there for another reason loads too, until `extensions: []` turns the scan off.
+With no `extensions` setting, every unpacked extension one level inside `./extensions` loads beside the project's own, and a subfolder named for a browser (`extensions/chrome/`) is that browser's set. The folder name is reserved for this: an extension kept there for another reason loads too, until `extensions: []` or an empty `--extensions ""` turns the scan off.
 
 An entry the config or the CLI names is a store link or a folder. A named folder may sit anywhere inside the project (`my-ext`, `tools/my-ext`, `extensions/my-ext`), by a relative or an absolute path. A path that resolves outside the project is refused with `Companion extensions must be inside the project.`, and so is a link inside the project that leads out of it, since real paths are compared.
 

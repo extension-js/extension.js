@@ -67,7 +67,7 @@ import {
 import {
   firstInvalidWholeNumberFlag,
   isReverseDnsBundleId,
-  parseExtensionsList,
+  parseCompanionExtensionsList,
   parseLogContexts,
   parseLogFormat,
   parseLogLevel
@@ -340,7 +340,7 @@ export function registerDevCommand(
     .option('--log-tab <id>', 'only show logs for a specific tabId (number)')
     .option(
       '--extensions <list>',
-      'comma-separated list of companion extensions or store URLs to load'
+      'comma-separated list of companion extensions or store URLs to load. An empty value (--extensions "") loads none'
     )
     .option(
       '--install [boolean]',
@@ -852,7 +852,7 @@ export function registerDevCommand(
             noBrowser,
             // The session is usable: counted once, beside its started row.
             onReady: () => markCommandSessionReady('dev'),
-            extensions: parseExtensionsList(devOptions.extensions),
+            extensions: parseCompanionExtensionsList(devOptions.extensions),
             logLevel,
             logContexts,
             logFormat: parseLogFormat(devOptions.logFormat),

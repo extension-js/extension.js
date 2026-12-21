@@ -15,9 +15,11 @@ import {
   resolveCommandBrowser
 } from './command-steps/project-setup'
 import {controlledBuildParts} from './controlled-build-parts'
+import {setupAutoExit} from './dev-server/auto-exit'
 import {CONTROL_WS_PATH} from './dev-server/control-bridge/contracts'
 import * as devServerMessages from './dev-server/messages'
 import {startProductionControl} from './dev-server/production-control'
+import {readTimerMs} from './dev-server/start-bundler'
 import {binaryPinSources} from './lib/binary-pin-source'
 import {announceLeftoverOutputFolder} from './lib/build-output-guard'
 import {codedError} from './lib/coded-error'
@@ -142,6 +144,81 @@ export interface PreviewBrowserSession {
   wakeBackground?(): Promise<boolean>
   /** Settles once the browser this session opened is gone. */
   ended?: Promise<void>
+  /** Close the browser and end the process, as a signal would. */
+  stop?(): void
+}
+
+// Past the launcher's own wait for a browser that ignores the ask, so the
+// default backstop never cuts short a stop that is still on its way.
+const AUTO_EXIT_STOP_BOUND_MS = 7000
+
+// One countdown for the process. A second browser of the same command joins
+// the one already running instead of starting its own.
+const autoExit: {
+  sessions: Set<PreviewBrowserSession>
+  launching: number
+  due: boolean
+  cancel?: () => void
+} = {sessions: new Set(), launching: 0, due: false}
+
+function stopOpenSessions(): void {
+  autoExit.due = true
+
+  const sessions = [...autoExit.sessions]
+
+  // A browser still coming up is stopped the moment its launch returns.
+  if (sessions.length === 0) return
+
+  // A launcher that cannot close its browser leaves that to its exit handlers.
+  if (!sessions.some((session) => session.stop)) process.exit(0)
+
+  for (const session of sessions) session.stop?.()
+}
+
+function releaseAutoExitWhenIdle(): void {
+  if (autoExit.launching > 0 || autoExit.sessions.size > 0) return
+
+  autoExit.cancel?.()
+  autoExit.cancel = undefined
+  autoExit.due = false
+}
+
+// EXTENSION_AUTO_EXIT_MS and EXTENSION_FORCE_KILL_MS, read as dev reads them.
+// Armed before the launch so a browser that never comes up is bounded too.
+function armAutoExit(): void {
+  if (readTimerMs(process.env.EXTENSION_AUTO_EXIT_MS) === null) return
+
+  autoExit.launching += 1
+
+  if (autoExit.cancel) return
+
+  autoExit.cancel = setupAutoExit(
+    process.env.EXTENSION_AUTO_EXIT_MS,
+    process.env.EXTENSION_FORCE_KILL_MS,
+    async () => stopOpenSessions(),
+    AUTO_EXIT_STOP_BOUND_MS
+  )
+}
+
+function settleAutoExit(session?: PreviewBrowserSession): void {
+  if (!autoExit.cancel) return
+
+  autoExit.launching -= 1
+
+  if (session) {
+    autoExit.sessions.add(session)
+
+    const forget = () => {
+      autoExit.sessions.delete(session)
+      releaseAutoExitWhenIdle()
+    }
+
+    void session.ended?.then(forget, forget)
+
+    if (autoExit.due) stopOpenSessions()
+  }
+
+  releaseAutoExitWhenIdle()
 }
 
 // The browser launcher the CLI injects. extensionPreview refuses to run
@@ -869,8 +946,21 @@ async function runPreview(
     }
 
     launching = true
-    launched =
-      (await (browserLauncher as PreviewLauncherFn)(resolvedOpts)) || undefined
+
+    // A dry run opens nothing, so there is no session to end.
+    if (!merged.dryRun) armAutoExit()
+
+    try {
+      launched =
+        (await (browserLauncher as PreviewLauncherFn)(resolvedOpts)) ||
+        undefined
+    } catch (error) {
+      if (!merged.dryRun) settleAutoExit()
+
+      throw error
+    }
+
+    if (!merged.dryRun) settleAutoExit(launched || {})
 
     launching = false
 

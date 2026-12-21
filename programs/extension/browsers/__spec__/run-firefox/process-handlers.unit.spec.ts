@@ -9,7 +9,8 @@ import {
 } from '../../browsers-lib/shared-utils'
 import {
   __activeFirefoxInstanceCount,
-  setupFirefoxProcessHandlers
+  setupFirefoxProcessHandlers,
+  stopFirefoxInstances
 } from '../../run-firefox/firefox-launch/process-handlers'
 
 const noChild = () => null
@@ -58,6 +59,23 @@ describe('setupFirefoxProcessHandlers lifecycle', () => {
 
     d2()
     expect(__activeFirefoxInstanceCount()).toBe(base)
+  })
+})
+
+// A session that ends itself has no signal to send, so it asks directly.
+describe('stopFirefoxInstances', () => {
+  it('runs the stop a signal runs for every live instance', async () => {
+    const cleanup = vi.fn(async () => {})
+    const dispose = setupFirefoxProcessHandlers('firefox', noChild, cleanup)
+
+    try {
+      stopFirefoxInstances()
+      await Promise.resolve()
+
+      expect(cleanup).toHaveBeenCalledTimes(1)
+    } finally {
+      dispose()
+    }
   })
 })
 

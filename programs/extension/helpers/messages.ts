@@ -984,7 +984,7 @@ ${'Hot Module Replacement (HMR)'}
 ${'Non-destructive testing in CI'}
 - Pass a local template folder with ${code('extension create --template <directory>')} to create without the network.
 - Reuse Playwright's Chromium via ${code('--chromium-binary')} path when available.
-- Set ${code(arg('EXTENSION_AUTO_EXIT_MS'))} and ${code(arg('EXTENSION_FORCE_KILL_MS'))} for non-interactive dev sessions.
+- Set ${code(arg('EXTENSION_AUTO_EXIT_MS'))} and ${code(arg('EXTENSION_FORCE_KILL_MS'))} for non-interactive dev, start and preview sessions.
 
 ${'File watching & HMR examples'}
 - Content script JS/TS changes trigger reinjection, CSS changes update styles live.
@@ -999,6 +999,7 @@ ${'Troubleshooting'}
 ${'Non-interactive / auto mode (CI)'}
 - Set ${code(arg('EXTENSION_AUTO_EXIT_MS'))} to enable self-termination after N milliseconds.
   Useful when ${code('pnpm extension dev')} would otherwise hang under Rspack watch.
+  ${code('extension start')} and ${code('extension preview')} read it too: the browser they launched closes and the command exits 0.
   Example: ${code(arg('EXTENSION_AUTO_EXIT_MS=6000'))} pnpm extension dev ./templates/react --browser chrome --starting-url ${arg('https://example.com')}
 - Optional: ${code(arg('EXTENSION_FORCE_KILL_MS'))} to hard-exit N ms after start (default: auto-exit + 4000). It exits 1 when it cuts an auto-exit teardown short, and 0 when it is set below the auto-exit deadline.
 
