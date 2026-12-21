@@ -12,6 +12,7 @@ import {type Compilation, type Compiler, WebpackError} from '@rspack/core'
 import * as messages from '../messages'
 import {
   blankComments,
+  liveMarkup,
   skipString,
   skipTemplateExpression
 } from './source-literals'
@@ -183,18 +184,51 @@ function quotedStringEnd(text: string, open: number, cap: number): number {
   return -1
 }
 
+// What a path is spelled with, a space inside a name included.
+const PATH_TEXT = /^[\w@./ -]+$/
+
+// The path a literal names once its escapes are read the way a browser
+// reads them, so `%20` is the space of a folder name. Undefined for no path.
+export function spelledPath(literal: string): string | undefined {
+  let spelled = literal
+
+  if (literal.includes('%')) {
+    try {
+      spelled = decodeURIComponent(literal)
+    } catch {
+      return undefined
+    }
+  }
+
+  return PATH_TEXT.test(spelled) ? spelled : undefined
+}
+
 export function toRuntimePathReference(
   literal: string
 ): RuntimePathReference | undefined {
   if (/^[a-z][a-z0-9+.-]*:/i.test(literal)) return undefined
-  if (!/^[\w@./-]+$/.test(literal)) return undefined
 
-  const rel = stripLeadingNavigation(literal)
+  const spelled = spelledPath(literal)
+  if (!spelled) return undefined
+
+  const rel = stripLeadingNavigation(spelled)
   if (!rel || rel.startsWith('.')) return undefined
 
   const segments = rel.split('/')
 
   if (segments.some((segment) => segment === '..' || segment === '.')) {
+    return undefined
+  }
+
+  // A name never starts or ends on a space, which is how prose reads. The
+  // last part may be cut short by the script, so only its start is held.
+  if (
+    segments.some((segment, index) =>
+      index === segments.length - 1
+        ? segment !== segment.trimStart()
+        : segment !== segment.trim()
+    )
+  ) {
     return undefined
   }
 
@@ -368,11 +402,11 @@ export class WarnUnshippedRuntimeAssets {
       .filter((asset) => /\.(?:m?js|html?)$/i.test(asset.name))
       .map((asset) => ({
         assetName: asset.name.replace(/\\/g, '/'),
-        // Comments and patterns hold quotes that pair up wrongly, so a
-        // script is read without them. Markup is read as written.
+        // Comments and patterns hold quotes that pair up wrongly, and a
+        // path left in a comment is loaded by nothing, so both are read out.
         text: /\.m?js$/i.test(asset.name)
           ? blankComments(asset.source.source().toString())
-          : asset.source.source().toString()
+          : liveMarkup(asset.source.source().toString())
       }))
 
     const folders = findUnshippedFolders({

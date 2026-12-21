@@ -11,7 +11,10 @@ import * as path from 'node:path'
 import type {Compiler} from '@rspack/core'
 import type {DevOptions, FilepathList, PluginInterface} from '../../types'
 import {rememberBuildResolve} from '../shared/script-graph'
-import {withMainWorldCopyEntries} from './scripts-lib/runtime-main-world-scripts'
+import {
+  findPageInjectedPaths,
+  withMainWorldCopyEntries
+} from './scripts-lib/runtime-main-world-scripts'
 import {splitWithheldEntries} from './scripts-lib/utils'
 import {AddBaseUriRuntimeModule} from './steps/add-base-uri-runtime-module'
 import {AddContentScriptWrapper} from './steps/add-content-script-wrapper'
@@ -156,7 +159,10 @@ export class ScriptsPlugin {
     // files payloads): copied through verbatim, missing references warn.
     new TraceRuntimeLoadedFiles({
       manifestPath: this.manifestPath,
-      browser: this.browser
+      browser: this.browser,
+      // Gecko reads an injected path against the page, which the build moved.
+      pageInjectedPaths: () =>
+        findPageInjectedPaths({pageList: this.pageList, projectPath})
     }).apply(compiler)
 
     // The wrapper is load-bearing in every mode: it emits the __EXTENSIONJS_mount
