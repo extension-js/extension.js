@@ -770,7 +770,10 @@ export default function webpackConfig(
         new SwcJsMinimizerRspackPlugin({
           extractComments: true,
           minimizerOptions: {
-            compress: {reduce_vars: false, collapse_vars: false}
+            compress: {reduce_vars: false, collapse_vars: false},
+            // A page with no charset tag reads its script as Latin-1, so a
+            // key the minifier unescaped into raw text is a syntax error there.
+            format: {asciiOnly: true}
           }
         }),
         new LightningCssMinimizerRspackPlugin({
