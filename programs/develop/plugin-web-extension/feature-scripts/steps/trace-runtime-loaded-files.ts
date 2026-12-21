@@ -4072,6 +4072,19 @@ interface StringNamedRef {
   guessed?: boolean
 }
 
+// Removing one comment can join the two halves of another, so the text is
+// read again until no comment is left in it.
+function withoutHtmlComments(html: string): string {
+  let text = html
+
+  for (let before = ''; before !== text; ) {
+    before = text
+    text = text.replace(/<!--[\s\S]*?-->/g, '')
+  }
+
+  return text
+}
+
 const PAGE_LINK_GATE = /<(?:a|area|form)\s/i
 const PAGE_LINK =
   /<(?:(?:a|area)\s[^>]*?(?<![\w-])href|form\s[^>]*?(?<![\w-])action)\s*=\s*(["'])([^"']+)\1/gi
@@ -4081,9 +4094,7 @@ const PAGE_LINK =
 export function extractPageLinkLiterals(html: string): string[] {
   const literals = new Set<string>()
 
-  for (const match of html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .matchAll(PAGE_LINK)) {
+  for (const match of withoutHtmlComments(html).matchAll(PAGE_LINK)) {
     const literal = match[2].trim()
 
     if (
