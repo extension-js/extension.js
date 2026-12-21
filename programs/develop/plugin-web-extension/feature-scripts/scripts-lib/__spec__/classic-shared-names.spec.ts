@@ -32,6 +32,21 @@ function world(globals: Record<string, unknown> = {}) {
   }
 }
 
+describe('shareTopLevelNames', () => {
+  it('writes only a plain identifier into the file', () => {
+    const tail = shareTopLevelNames([
+      {name: 'café', constant: false},
+      {name: "x');alert(1);('", constant: false},
+      {name: 'a\u2028b', constant: true}
+    ])
+
+    expect(tail).toContain("share('café',")
+    expect(tail).not.toContain('alert')
+    expect(tail).not.toContain('\u2028')
+    expect(shareTopLevelNames([{name: 'not a name', constant: true}])).toBe('')
+  })
+})
+
 describe('readClassicShape', () => {
   it('names every top-level function, var, let, const and class', () => {
     const shape = readClassicShape(

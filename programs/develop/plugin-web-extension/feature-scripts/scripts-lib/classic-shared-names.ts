@@ -200,17 +200,23 @@ export function readClassicShape(
   return {names: [...shared.values()], asksForModuleSystem: found.asks}
 }
 
+// A name is written into the file as code and as a quoted key, so only a
+// plain identifier is taken: no quote, backslash or line break can be in one.
+const IDENTIFIER = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*$/u
+
 // Puts each name on the global, read and written in place. Defined, never
 // assigned, so a name such as `location` runs no setter of the page.
 export function shareTopLevelNames(names: SharedName[]): string {
-  if (names.length === 0) return ''
+  const shares = names
+    .filter(({name}) => IDENTIFIER.test(name))
+    .map(({name, constant}) => {
+      const read = `function () { return ${name} }`
+      const write = constant ? '' : `, function (value) { ${name} = value }`
 
-  const shares = names.map(({name, constant}) => {
-    const read = `function () { return ${name} }`
-    const write = constant ? '' : `, function (value) { ${name} = value }`
+      return `share('${name}', ${read}${write});`
+    })
 
-    return `share(${JSON.stringify(name)}, ${read}${write});`
-  })
+  if (shares.length === 0) return ''
 
   return (
     '\n;(function (share) {' +
