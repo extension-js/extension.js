@@ -80,8 +80,8 @@ describe('the names a scripts/ file leaves for the files injected with it', () =
   ])('are shared after the file itself in a %s build', (mode) => {
     const {text} = wrap('scripts/lib.js', CLASSIC, {mode})
 
-    expect(text).toContain('share("Lib", function () { return Lib }')
-    expect(text).toContain('share("count", function () { return count }')
+    expect(text).toContain("share('Lib', function () { return Lib }")
+    expect(text).toContain("share('count', function () { return count }")
     expect(text.indexOf(SHARES)).toBeGreaterThan(text.indexOf(CLASSIC))
   })
 
@@ -91,7 +91,7 @@ describe('the names a scripts/ file leaves for the files injected with it', () =
       'interface Shape {side: number}\nconst shape: Shape = {side: 2}\n'
     )
 
-    expect(text).toContain('share("shape", function () { return shape });')
+    expect(text).toContain("share('shape', function () { return shape });")
   })
 
   it('are shared from a vendored minified file, which stays unwrapped', () => {
@@ -99,7 +99,7 @@ describe('the names a scripts/ file leaves for the files injected with it', () =
     const {text} = wrap('scripts/vendor/lib.min.js', vendored)
 
     expect(text.startsWith(vendored)).toBe(true)
-    expect(text).toContain('share("MinLib", function () { return MinLib }')
+    expect(text).toContain("share('MinLib', function () { return MinLib }")
     expect(text).not.toContain('__EXTENSIONJS_BUNDLE_KEY')
   })
 
@@ -141,7 +141,7 @@ describe('the names a scripts/ file leaves for the files injected with it', () =
       'function Lib() {}\nif (typeof module === "object") module.exports = Lib\n'
     )
 
-    expect(text).toContain('share("Lib", function () { return Lib }')
+    expect(text).toContain("share('Lib', function () { return Lib }")
     expect(warnings).toEqual([])
   })
 })
@@ -180,11 +180,11 @@ describe('a scripts/ file that asks for a module system', () => {
       {resourceQuery: ENTRY}
     )
 
-    expect(text.indexOf('share("Lib"')).toBeGreaterThan(
+    expect(text.indexOf("share('Lib'")).toBeGreaterThan(
       text.indexOf(AS_CLASSIC)
     )
 
-    expect(text.indexOf('share("Lib"')).toBeLessThan(
+    expect(text.indexOf("share('Lib'")).toBeLessThan(
       text.indexOf('}).call(globalThis);')
     )
   })

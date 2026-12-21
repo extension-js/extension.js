@@ -91,16 +91,18 @@ jobs:
           npm init -y >/dev/null
           npm install --no-audit --no-fund ../host-proofs/packs/*.tgz
           node node_modules/extension/bin/extension.cjs --version
-      # The hosted images ship Firefox. An image that drops it gets it back here.
+      # The hosted images ship Firefox. An image that drops it fails here by name.
       - name: Find Firefox
         if: matrix.set != 'create'
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
             FIREFOX='C:\Program Files\Mozilla Firefox\firefox.exe'
-            [ -f "$FIREFOX" ] || choco install firefox -y --no-progress
           else
             FIREFOX=/Applications/Firefox.app/Contents/MacOS/firefox
-            [ -x "$FIREFOX" ] || brew install --cask firefox
+          fi
+          if [ ! -f "$FIREFOX" ]; then
+            echo "::error::Firefox is not on this runner image at $FIREFOX"
+            exit 1
           fi
           "$FIREFOX" --version || true
       - name: Run the ${{ matrix.set }} cases
