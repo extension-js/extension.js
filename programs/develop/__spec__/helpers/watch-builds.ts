@@ -52,7 +52,11 @@ export function watchBuilds(
       const build = buildThat(() => {
         if (started <= before) return false
 
-        for (const changed of compiler.modifiedFiles || []) {
+        // A deleted file is named as removed, never as modified.
+        for (const changed of [
+          ...(compiler.modifiedFiles || []),
+          ...(compiler.removedFiles || [])
+        ]) {
           unseen.delete(path.basename(changed))
         }
 
