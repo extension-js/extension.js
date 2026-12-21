@@ -46,6 +46,7 @@ export {
   readLogEvents,
   unknownLogContexts
 } from './dev-server/control-bridge/logs-query'
+export {pageOutlineExpression} from './dev-server/control-bridge/page-outline'
 export {
   controlTokenPath,
   readControlToken

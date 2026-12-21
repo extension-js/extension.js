@@ -352,6 +352,10 @@ const VALUE_NOT_CLONEABLE_HINT =
 
 // Every other name on a failed eval is the class of what the expression threw.
 const BRIDGE_FAULT_NAMES = new Set(['ExecutorError', 'TabsError'])
+// The engine holds these two limits. The help text states them before a
+// session exists, so they are repeated here.
+const OUTLINE_DEFAULT_MAX_CHARS = 20000
+const OUTLINE_MOST_MAX_CHARS = 100000
 
 function codeForBridgeError(
   name: string,
@@ -1037,6 +1041,20 @@ function openResultLines(value: unknown): string[] | undefined {
   return lines
 }
 
+// An outline is text made to be read, so it prints as its own lines after
+// the rest of the snapshot and not as one escaped JSON string.
+export function plainValueLines(value: unknown): string[] {
+  if (typeof value === 'string') return [value]
+
+  const outline = (value as {outline?: unknown} | null)?.outline
+
+  if (typeof outline !== 'string') return [JSON.stringify(value, null, 2)]
+
+  const {outline: _outline, ...rest} = value as Record<string, unknown>
+
+  return [JSON.stringify(rest, null, 2), outline]
+}
+
 function printResult(
   result: ActResultLike,
   output: 'pretty' | 'json' | undefined,
@@ -1052,9 +1070,7 @@ function printResult(
 
   if (result.ok) {
     const value = result.value
-    const lines = pretty?.value(value) ?? [
-      typeof value === 'string' ? value : JSON.stringify(value, null, 2)
-    ]
+    const lines = pretty?.value(value) ?? plainValueLines(value)
 
     for (const line of lines) {
       // eslint-disable-next-line no-console
@@ -1674,7 +1690,11 @@ async function runCommand(
         projectPath,
         browser,
         input.target.context,
-        inspectSnapshotExpression(include, Number(input.args?.maxBytes)),
+        inspectSnapshotExpression(
+          include,
+          Number(input.args?.maxBytes),
+          outlineExpressionFor(bridge, input.args)
+        ),
         timeoutMs,
         evaluateGecko
       )
@@ -1756,7 +1776,8 @@ async function runCommand(
               Array.isArray(input.args?.include)
                 ? (input.args.include as string[])
                 : ['summary'],
-              Number(input.args?.maxBytes)
+              Number(input.args?.maxBytes),
+              outlineExpressionFor(bridge, input.args)
             )
           : String(input.args?.expression ?? ''),
         timeoutMs,
@@ -1814,6 +1835,47 @@ async function runCommand(
   }
 
   await exitAfterDrain(result.ok ? 0 : 1)
+}
+
+// A debugger builds the outline in the page from the engine's own source,
+// so a session on an older engine answers the snapshot without one.
+function outlineExpressionFor(
+  bridge: DevelopBridge,
+  args: Record<string, unknown> | undefined
+): string | undefined {
+  return bridge.pageOutlineExpression?.({
+    maxChars: Number(args?.maxChars),
+    root: typeof args?.root === 'string' ? args.root : undefined
+  })
+}
+
+export function inspectOutlineWarnings(
+  value: unknown,
+  include: readonly string[]
+): string[] {
+  const snapshot = (value || {}) as {
+    outline?: unknown
+    outlineLines?: unknown
+    outlineOmitted?: unknown
+    outlineTruncated?: unknown
+  }
+
+  if (include.includes('outline') && typeof snapshot.outline !== 'string') {
+    return [
+      'no outline came back: this session runs an engine without --include outline, so update extension-develop and start it again'
+    ]
+  }
+
+  if (snapshot.outlineTruncated !== true) return []
+
+  const total = Number(snapshot.outlineLines)
+  const omitted = Number(snapshot.outlineOmitted)
+
+  return [
+    omitted > 0 && total > 0
+      ? `outline cut to ${total - omitted} of ${total} lines by --max-chars. Its last line names what was left out`
+      : 'outline cut. Its last line says why'
+  ]
 }
 
 // What an inspect says about html it did not return in full: a request no
@@ -2143,11 +2205,19 @@ export function registerActCommands(
       )
       .option(
         '--include <list>',
-        'comma-separated: html,summary (default summary)'
+        'comma-separated: html,summary,outline (default summary). outline is one line per control, landmark, heading and text block, with @e references'
       )
       .option(
         '--max-bytes <n>',
         `cap on returned HTML characters (default and most: what fits one ${MAX_RESULT_BYTES}-byte result)`
+      )
+      .option(
+        '--max-chars <n>',
+        `cap on outline characters (default ${OUTLINE_DEFAULT_MAX_CHARS}, most ${OUTLINE_MOST_MAX_CHARS})`
+      )
+      .option(
+        '--root <ref>',
+        'with outline: read only the element an earlier outline named, such as @e12'
       )
       .option(
         '--with-console [n]',
@@ -2159,6 +2229,8 @@ export function registerActCommands(
       opts: CommonActOptions & {
         include?: string
         maxBytes?: string
+        maxChars?: string
+        root?: string
         withConsole?: string | boolean
         listTabs?: boolean
       }
@@ -2197,22 +2269,36 @@ export function registerActCommands(
           ? undefined
           : Math.min(requestedMaxBytes, MAX_RESULT_BYTES)
 
+      const maxChars = positiveIntFlag('--max-chars', opts.maxChars, {
+        command: 'inspect',
+        output: opts.output
+      })
+
       await runCommand(
         {
           projectPathArg,
           command: 'inspect',
           op: 'inspect',
           target,
-          args: {include, maxBytes},
+          args: {
+            include,
+            maxBytes,
+            ...(maxChars === undefined ? {} : {maxChars}),
+            ...(opts.root ? {root: opts.root} : {})
+          },
           opts,
           augment: (projectPath, browser, result) => {
-            const warnings = inspectHtmlWarnings(
-              result.value,
-              requestedMaxBytes
-            )
+            const warnings = [
+              ...inspectHtmlWarnings(result.value, requestedMaxBytes),
+              ...inspectOutlineWarnings(result.value, include)
+            ]
+            const snapshot = result.value as {
+              htmlTruncated?: unknown
+              outlineTruncated?: unknown
+            } | null
             const cut =
-              (result.value as {htmlTruncated?: unknown} | null)
-                ?.htmlTruncated === true
+              snapshot?.htmlTruncated === true ||
+              snapshot?.outlineTruncated === true
             const extras: Record<string, unknown> = {
               ...(warnings.length ? {warnings} : {}),
               ...(cut ? {truncated: true} : {})

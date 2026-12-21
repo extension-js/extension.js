@@ -806,4 +806,34 @@ describe('the inspect snapshot built in the document', () => {
     expect(snapshotOf(MARKUP, ['html'], 1000).html).toHaveLength(1000)
     expect(snapshotOf(MARKUP, ['summary'], Number.NaN).html).toBeUndefined()
   })
+
+  function outlined(include: string[], outlineExpression?: string) {
+    const none = {length: 0}
+
+    return vm.runInNewContext(
+      inspectSnapshotExpression(include, Number.NaN, outlineExpression),
+      {
+        document: {
+          title: 't',
+          documentElement: {outerHTML: '<html></html>'},
+          body: {children: none},
+          querySelectorAll: () => none
+        },
+        location: {href: 'chrome-extension://id/popup.html'}
+      }
+    ) as {outline?: string; outlineLines?: number; summary: object}
+  }
+
+  it('adds the outline the engine built when it was asked for', () => {
+    const made = '({outline: "[main]", outlineLines: 1})'
+
+    expect(outlined(['summary', 'outline'], made)).toMatchObject({
+      outline: '[main]',
+      outlineLines: 1,
+      summary: {}
+    })
+
+    expect(outlined(['summary'], made).outline).toBeUndefined()
+    expect(outlined(['outline']).outline).toBeUndefined()
+  })
 })

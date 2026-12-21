@@ -7,8 +7,21 @@
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
 import {DEV_ENGINE_STORE_SOURCE} from '../../lib/dev-engine-store'
+import {
+  OUTLINE_DEFAULT_MAX_CHARS,
+  OUTLINE_MOST_MAX_CHARS,
+  PAGE_OUTLINE_FUNCTION
+} from './page-outline'
 
 export const CONTROL_PORT_ASSET_NAME = 'extension-js-control.json'
+
+const OUTLINE_ARGS_FUNCTION = `function (args) {
+      if (!args || !args.include || args.include.indexOf("outline") === -1) return null;
+      var asked = Number(args.maxChars);
+      var out = {maxChars: asked > 0 ? Math.min(Math.floor(asked), ${OUTLINE_MOST_MAX_CHARS}) : ${OUTLINE_DEFAULT_MAX_CHARS}};
+      if (args.root) out.root = String(args.root);
+      return out;
+    }`
 
 // The bridge core: the connection, the control verbs and the logs. The
 // caller hands in what runs a reload, which lands between these parts.
@@ -160,6 +173,8 @@ const PRODUCER_HEAD = `;(function () {
         return {value: {__type: "unserializable", preview: String(v).slice(0, 512)}, truncated: false};
       }
     }
+
+    var outlineArgs = ${OUTLINE_ARGS_FUNCTION};
 
     // A page cap counts characters, the transport counts the escaped JSON, and
     // markup grows under escaping. Shrink the html until the whole snapshot
@@ -957,7 +972,7 @@ const PRODUCER_HEAD = `;(function () {
             nsCall("scripting", "executeScript", [{
               target: {tabId: target.tabId},
               world: ctx === "page" ? "MAIN" : "ISOLATED",
-              func: function (wantHtml, cap) {
+              func: function (wantHtml, cap, outlineOpts) {
                 function countShadow(root) {
                   var n = 0, els = root.querySelectorAll("*");
                   for (var i = 0; i < els.length; i++) { if (els[i].shadowRoot) { n++; n += countShadow(els[i].shadowRoot); } }
@@ -982,13 +997,19 @@ const PRODUCER_HEAD = `;(function () {
                   if (cap > 0 && html.length > cap) { out.html = html.slice(0, cap); out.htmlTruncated = true; }
                   else { out.html = html; }
                 }
+                if (outlineOpts) {
+                  var made = (${PAGE_OUTLINE_FUNCTION})(outlineOpts);
+                  if (made.error) return {outlineError: made.error};
+                  for (var key in made) out[key] = made[key];
+                }
                 return out;
               },
-              args: [includeHtml, maxBytes]
+              args: [includeHtml, maxBytes, outlineArgs(args)]
             }], function (err, res) {
               if (err) { replyInjectionErr(cmdId, err); return; }
               var snap = res && res[0] ? res[0].result : undefined;
               if (snap == null) { replyErr(cmdId, "TargetNotFound", "no injectable frame returned a snapshot for tab " + target.tabId + " (restricted page, or outside host_permissions)"); return; }
+              if (snap.outlineError) { replyErr(cmdId, "TargetNotFound", snap.outlineError); return; }
               var inspectedIn = {kind: "tab", tabId: target.tabId};
               if (typeof snap.url === "string") inspectedIn.url = snap.url;
               replyOk(cmdId, fitSnapshot(snap), inspectedIn);
@@ -1816,6 +1837,12 @@ const BRIDGE_RELAY_SOURCE = `;(function () {
               var html = doc.documentElement.outerHTML;
               if (cap > 0 && html.length > cap) { snap.html = html.slice(0, cap); snap.htmlTruncated = true; }
               else { snap.html = html; }
+            }
+            var outlineOpts = (${OUTLINE_ARGS_FUNCTION})(args);
+            if (outlineOpts) {
+              var made = (${PAGE_OUTLINE_FUNCTION})(outlineOpts);
+              if (made.error) { sendResponse({ok: false, error: {name: "TargetNotFound", message: made.error}}); return true; }
+              for (var key in made) snap[key] = made[key];
             }
             sendResponse({ok: true, value: snap, document: ranInThisDocument()});
           } catch (e) {
