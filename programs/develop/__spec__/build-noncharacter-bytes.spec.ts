@@ -122,7 +122,8 @@ describe('build: no emitted script or sheet holds a character Chrome refuses', (
           expect(content).toContain(escaped)
         }
 
-        expect(content).toMatch(/\[\\uFDD0-\\uFDEF\]/)
+        // A minified pattern is written in lower case escapes.
+        expect(content).toMatch(/\[\\uFDD0-\\uFDEF\]/i)
         expect(files['background/service_worker.js'].toString()).toContain(
           '\\uFDEF'
         )
@@ -133,16 +134,20 @@ describe('build: no emitted script or sheet holds a character Chrome refuses', (
     }
   }
 
-  it('leaves every other character and every other kind of file as written', async () => {
+  it('writes a minified script in ASCII and leaves every other kind of file as written', async () => {
     const root = project()
 
     await buildProject(root, {mode: 'production'})
 
     const files = emitted(root, 'chrome')
 
-    expect(files['content_scripts/content-0.js'].toString()).toContain(
-      '\u738B\u4F1F'
-    )
+    // A page with no charset tag reads its scripts as a legacy encoding, so
+    // minified text is escaped and means the same in any of them.
+    const script = files['content_scripts/content-0.js'].toString()
+
+    expect(script).toContain('\\u738B\\u4F1F')
+    // eslint-disable-next-line no-control-regex
+    expect(script).toMatch(/^[\x00-\x7F]*$/)
 
     expect(files['_locales/en/messages.json'].toString()).toBe(
       '{"name":{"message":"\uFFFF \u738B"}}'
