@@ -83,6 +83,23 @@ function declaringUtf8(text: string): string {
     : text
 }
 
+const UTF8_TAG = '<meta charset="utf-8">'
+
+// The build writes UTF-8, and a page that names no charset is read by the
+// browser as a legacy one, so its minified styles and text come out garbled.
+function namingUtf8(text: string): string {
+  if (text.startsWith('\uFEFF') || metaCharset(text.slice(0, PRESCAN))) {
+    return text
+  }
+
+  const head = /<head\b[^>]*>/i.exec(text)
+  const opener =
+    head ?? /<html\b[^>]*>/i.exec(text) ?? /<!doctype[^>]*>/i.exec(text)
+  const at = opener ? opener.index + opener[0].length : 0
+
+  return `${text.slice(0, at)}${UTF8_TAG}${text.slice(at)}`
+}
+
 function decode(bytes: Buffer, encoding: string): string | undefined {
   try {
     return new TextDecoder(encoding, {fatal: true}).decode(bytes)
@@ -97,7 +114,9 @@ function decode(bytes: Buffer, encoding: string): string | undefined {
 export function readHtml(file: string): HtmlRead {
   const bytes = fs.readFileSync(file)
 
-  if (isUtf8(bytes)) return {text: bytes.toString('utf8'), outcome: 'utf-8'}
+  if (isUtf8(bytes)) {
+    return {text: namingUtf8(bytes.toString('utf8')), outcome: 'utf-8'}
+  }
 
   const declared = declaredEncoding(bytes)
   const isUtf8Label = ['utf-8', 'utf8'].includes(String(declared).toLowerCase())
@@ -108,7 +127,7 @@ export function readHtml(file: string): HtmlRead {
   }
 
   return {
-    text: declaringUtf8(decoded),
+    text: namingUtf8(declaringUtf8(decoded)),
     outcome: 'converted',
     declared
   }
