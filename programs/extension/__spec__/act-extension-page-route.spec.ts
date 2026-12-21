@@ -26,6 +26,8 @@ const loadBridge = async () =>
     readReadyContract: () => session.readyDocument,
     readReadyContractDocument: () => session.readyDocument,
     readControlToken: () => 'tok-1',
+    pageOutlineExpression: (options: unknown) =>
+      `outlineOf(${JSON.stringify(options)})`,
     BridgeController: class {
       async connect() {}
       async command(command: {op?: string}) {
@@ -151,6 +153,36 @@ describe("a tab on the extension's own page, on Chromium", () => {
     expect(cdpCalls[0].cdpPort).toBe(9222)
     expect(cdpCalls[0].url).toBe(CHROME_DEMO)
     expect(String(cdpCalls[0].expression)).toContain('htmlLength')
+  })
+
+  it('builds the outline there too, with its cap and its root', async () => {
+    expect(
+      await run([
+        'inspect',
+        '--browser',
+        'chrome',
+        '--context',
+        'page',
+        '--include',
+        'outline',
+        '--max-chars',
+        '900',
+        '--root',
+        '@e4',
+        '--output',
+        'json'
+      ])
+    ).toBe(0)
+
+    expect(String(cdpCalls[0].expression)).toContain(
+      'outlineOf({"maxChars":900,"root":"@e4"})'
+    )
+  })
+
+  it('builds no outline there when none was asked for', async () => {
+    await run(['inspect', '--browser', 'chrome', '--context', 'page'])
+
+    expect(String(cdpCalls[0].expression)).not.toContain('outlineOf')
   })
 
   it('evaluates the expression there, addressed by tab id', async () => {

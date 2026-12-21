@@ -311,9 +311,14 @@ export function tabContextIdsOf(
 // the escaped JSON, so the html shrinks here until the whole snapshot fits.
 export function inspectSnapshotExpression(
   include: readonly string[],
-  maxBytes: number
+  maxBytes: number,
+  outlineExpression?: string
 ): string {
   const wantHtml = include.includes('html')
+  const outline =
+    include.includes('outline') && outlineExpression
+      ? `var made = ${outlineExpression}; for (var key in made) out[key] = made[key];`
+      : ''
   const cap = Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : 262144
 
   return `(function () {
@@ -349,6 +354,7 @@ export function inspectSnapshotExpression(
     }
     if (size > ${MAX_RESULT_BYTES}) { out.html = ""; out.htmlTruncated = true; }
   }
+  ${outline}
   return out;
 })()`
 }
