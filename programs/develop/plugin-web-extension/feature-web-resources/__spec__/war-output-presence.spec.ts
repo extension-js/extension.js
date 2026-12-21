@@ -66,6 +66,24 @@ describe('web_accessible_resources: public-root presence checks', () => {
     }
   }
 
+  it('lists the public/ address too when the build ships the file there', () => {
+    fs.mkdirSync(path.join(tmpRoot, 'public'), {recursive: true})
+    fs.writeFileSync(path.join(tmpRoot, 'public', 'note.txt'), 'hi')
+
+    // Code that names public/note.txt makes the build ship that copy as well.
+    expect(
+      patched(
+        'note.txt',
+        {context: tmpRoot},
+        {'note.txt': 'hi', 'public/note.txt': 'hi'}
+      ).resources
+    ).toEqual(['note.txt', 'public/note.txt'])
+
+    expect(
+      patched('note.txt', {context: tmpRoot}, {'note.txt': 'hi'}).resources
+    ).toEqual(['note.txt'])
+  })
+
   it('does not warn for relative WAR path when file exists in public/', () => {
     const rel = 'pages/oauth-callback.js'
 

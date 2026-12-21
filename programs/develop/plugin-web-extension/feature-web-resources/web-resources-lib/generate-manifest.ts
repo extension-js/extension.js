@@ -355,6 +355,53 @@ function noteNamedPages(compilation: Compilation, manifest: Manifest) {
   }
 }
 
+// A listed public/ file ships at the root, and again under public/ when code
+// asks for it there. That second address is listed too, or a page is refused.
+function keepPublicAddresses(compilation: Compilation, manifest: Manifest) {
+  const withPublicAddresses = (resources: string[]) => {
+    const kept = [...resources]
+
+    for (const resource of resources) {
+      if (/[*?[\]{}]/.test(resource) || resource.startsWith('public/')) continue
+
+      const underPublic = `public/${resource}`
+
+      if (
+        !kept.includes(underPublic) &&
+        compilation.getAsset(underPublic)?.name === underPublic
+      ) {
+        kept.push(underPublic)
+      }
+    }
+
+    return kept.length === resources.length ? resources : kept.sort()
+  }
+
+  const listed = manifest.web_accessible_resources as
+    | Array<string | {resources?: string[]}>
+    | undefined
+
+  if (!Array.isArray(listed)) return
+
+  const plain = listed.filter(
+    (entry): entry is string => typeof entry === 'string'
+  )
+
+  if (plain.length === listed.length) {
+    manifest.web_accessible_resources = withPublicAddresses(
+      plain
+    ) as Manifest['web_accessible_resources']
+
+    return
+  }
+
+  for (const entry of listed) {
+    if (typeof entry === 'string' || !Array.isArray(entry.resources)) continue
+
+    entry.resources = withPublicAddresses(entry.resources)
+  }
+}
+
 export function generateManifestPatches(
   compilation: Compilation,
   manifestPath: string,
@@ -796,6 +843,7 @@ export function generateManifestPatches(
     }
   }
 
+  keepPublicAddresses(compilation, canonicalManifest)
   warnOnUnreachableResources(compilation, canonicalManifest)
   noteNamedPages(compilation, canonicalManifest)
 
