@@ -1105,6 +1105,27 @@ export class TraceRuntimeLoadedFiles {
     return {expectedPath, foundOutside}
   }
 
+  // A path a page script sets is read against the page, so the folder that
+  // counts is the one the page was written in, not the one its script is in.
+  private sourceDirOf(run: TraceRun, base: string): string | undefined {
+    const pageDirs = run.once('pageSourceDirs', () => {
+      const dirs = new Map<string, string>()
+
+      for (const [sourceRel, output] of run.once('surfacePages', () =>
+        this.surfacePageOutputs(run.manifestDir)
+      )) {
+        dirs.set(output, path.join(run.manifestDir, path.dirname(sourceRel)))
+      }
+
+      return dirs
+    })
+
+    return (
+      pageDirs.get(base) ??
+      run.entrySourceDirs.get(base.replace(/\.(?:js|html)$/i, ''))
+    )
+  }
+
   private surfacePageOutputs(manifestDir: string): Map<string, string> {
     const outputs = new Map<string, string>()
 
@@ -2116,9 +2137,7 @@ export class TraceRuntimeLoadedFiles {
 
           // A page the build moved asks from its new folder for a file the
           // author placed next to the old one.
-          const entryDir = run.entrySourceDirs.get(
-            base.replace(/\.(?:js|html)$/i, '')
-          )
+          const entryDir = this.sourceDirOf(run, base)
 
           targets.push({
             distRel,
@@ -2235,9 +2254,7 @@ export class TraceRuntimeLoadedFiles {
           if (!besideBase) continue
 
           const folderRel = path.posix.dirname(besideBase)
-          const entryDir = run.entrySourceDirs.get(
-            base.replace(/\.(?:js|html)$/i, '')
-          )
+          const entryDir = this.sourceDirOf(run, base)
           const besideSource = entryDir
             ? path.relative(
                 manifestDir,
