@@ -21,6 +21,7 @@ import {
   CDP_HEARTBEAT_INTERVAL_MS
 } from '../../browsers-lib/constants'
 import * as messages from '../../browsers-lib/messages'
+import {isChromiumStopAsked} from '../chromium-launch/stop-asked'
 import type {CdpProtocolMessage, CdpTargetInfo} from '../chromium-types'
 import {codedError, declaredCode} from './coded-error'
 import {discoverWebSocketDebuggerUrl} from './discovery'
@@ -274,6 +275,13 @@ export class CDPClient {
         await this.getBrowserVersion()
         this.heartbeatStallWarned = false
       } catch {
+        // The session is closing this browser, so no answer is expected.
+        if (isChromiumStopAsked()) {
+          this.stopHeartbeat()
+
+          return
+        }
+
         if (this.transport === 'pipe') {
           // A timed-out heartbeat over the pipe means the browser is STALLED, not gone
           // (a real death fires pipe 'close'). Log once and keep the heartbeat.

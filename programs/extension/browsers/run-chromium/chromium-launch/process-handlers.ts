@@ -18,6 +18,10 @@ import {
   type ProcessMark
 } from '../../browsers-lib/process-teardown'
 import type {BrowserType} from '../../browsers-types'
+import {
+  __resetChromiumStopAskedForTest,
+  markChromiumStopAsked
+} from './stop-asked'
 
 interface ChromiumInstanceHandlers {
   browser: BrowserType
@@ -38,6 +42,7 @@ export function __activeChromiumInstanceCount() {
 export function __resetChromiumProcessHandlersForTest() {
   activeInstances.clear()
   globalHandlersInstalled = false
+  __resetChromiumStopAskedForTest()
 }
 
 function cleanupOne(instance: ChromiumInstanceHandlers) {
@@ -52,6 +57,7 @@ function cleanupOne(instance: ChromiumInstanceHandlers) {
       humanLine(messages.enhancedProcessManagementCleanup(browser))
     }
 
+    markChromiumStopAsked()
     instance.helpers = markDescendants(child.pid)
     gracefulTerminateChild(child, browser, instance.helpers)
     cleanupInstance()

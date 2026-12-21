@@ -1001,7 +1001,7 @@ ${'Non-interactive / auto mode (CI)'}
   Useful when ${code('pnpm extension dev')} would otherwise hang under Rspack watch.
   ${code('extension start')} and ${code('extension preview')} read it too: the browser they launched closes and the command exits 0.
   Example: ${code(arg('EXTENSION_AUTO_EXIT_MS=6000'))} pnpm extension dev ./templates/react --browser chrome --starting-url ${arg('https://example.com')}
-- Optional: ${code(arg('EXTENSION_FORCE_KILL_MS'))} to hard-exit N ms after start (default: auto-exit + 4000). It exits 1 when it cuts an auto-exit teardown short, and 0 when it is set below the auto-exit deadline.
+- Optional: ${code(arg('EXTENSION_FORCE_KILL_MS'))} to hard-exit N ms after start (default: a few seconds after the auto-exit deadline, enough for the browser to close). It exits 1 when it cuts an auto-exit teardown short, and 0 when it is set below the auto-exit deadline.
 
 ${'Docker / Devcontainers / Codespaces'}
 - Use ${code('--host 0.0.0.0')} to bind the dev server on all interfaces so HMR is reachable from the host.
