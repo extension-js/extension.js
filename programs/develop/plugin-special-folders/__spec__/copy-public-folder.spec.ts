@@ -161,6 +161,20 @@ describe('SpecialFoldersPlugin copies public/ in a real compile', () => {
     expect(layout[0].message).toMatch(/^EXPECTED public$/m)
   })
 
+  it('says nothing of a public folder beside a manifest outside src', async () => {
+    const result = await build(
+      {'extension/public/beside.txt': 'beside'},
+      {manifest: 'extension/manifest.json'}
+    )
+
+    expect(copied(result)).toEqual(['beside.txt'])
+    expect(
+      result.warnings.filter(
+        (warning) => warning.name === 'PublicLayoutWarning'
+      )
+    ).toEqual([])
+  })
+
   it('ships the project-root folder when both exist and names the winner', async () => {
     const result = await build(
       {

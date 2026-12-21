@@ -268,7 +268,13 @@ export class SpecialFoldersPlugin {
               context
             )
           )
-        } else if (inspection.usedFallback) {
+        } else if (
+          inspection.usedFallback &&
+          // Only src/public is the older layout of this tool. A public folder
+          // in any other manifest folder is the author's own, and it builds.
+          path.relative(context, path.dirname(inspection.fromManifest)) ===
+            'src'
+        ) {
           pushLayoutWarning(
             compiler,
             compilation,
