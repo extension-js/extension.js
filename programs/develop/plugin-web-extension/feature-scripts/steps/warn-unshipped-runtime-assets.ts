@@ -215,6 +215,17 @@ export function toRuntimePathReference(
   return {literal, folder, namePrefix: tail}
 }
 
+// The asset files of a folder whose names start with what a script spells
+// before the part it builds at runtime.
+export function assetFilesNamedBy(
+  extensionRoot: string,
+  reference: {folder: string; namePrefix: string}
+): string[] {
+  return listAssetFiles(path.join(extensionRoot, reference.folder), new Map())
+    .filter((name) => name.startsWith(reference.namePrefix))
+    .sort()
+}
+
 function listAssetFiles(dir: string, cache: Map<string, string[]>): string[] {
   const cached = cache.get(dir)
   if (cached) return cached
