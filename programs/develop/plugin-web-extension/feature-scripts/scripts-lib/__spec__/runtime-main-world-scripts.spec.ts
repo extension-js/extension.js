@@ -6,6 +6,7 @@ import {writeProjectFiles} from '../../../../__spec__/helpers/extension-project'
 import {rememberBuildResolve} from '../../../shared/script-graph'
 import {
   findBridgePairingPages,
+  findPageInjectedPaths,
   findPageRelativeScriptPaths,
   findRuntimeMainWorldEntries
 } from '../runtime-main-world-scripts'
@@ -1172,5 +1173,91 @@ describe('findPageRelativeScriptPaths', () => {
         {'options/index': 'options/index.html'}
       )
     ).toEqual([])
+  })
+})
+
+describe('findPageInjectedPaths', () => {
+  const HELPER =
+    'const run = (tabId, files) => chrome.scripting.executeScript({target: {tabId}, files})\n'
+
+  const injected = (
+    files: Record<string, string>,
+    pageList: Record<string, string>
+  ) => {
+    const {at, root} = project(files)
+
+    return findPageInjectedPaths({
+      pageList: Object.fromEntries(
+        Object.entries(pageList).map(([feature, file]) => [feature, at(file)])
+      ),
+      projectPath: root
+    }).map(({page, sourceDir, literal, open}) => ({
+      page,
+      sourceDir: path.relative(root, sourceDir).split(path.sep).join('/'),
+      literal,
+      open
+    }))
+  }
+
+  it('lists a path a call names, a sheet of insertCSS included', () => {
+    expect(
+      injected(
+        {
+          'popup/popup.html': page('./popup.js'),
+          'popup/popup.js':
+            'chrome.scripting.insertCSS({target: {tabId: 1}, files: ["css/page.css"]})\n' +
+            'chrome.scripting.executeScript({target: {tabId: 1}, files: ["content.js"]})\n'
+        },
+        {'action/index': 'popup/popup.html'}
+      )
+    ).toEqual([
+      {
+        page: 'action/index',
+        sourceDir: 'popup',
+        literal: 'css/page.css',
+        open: false
+      },
+      {
+        page: 'action/index',
+        sourceDir: 'popup',
+        literal: 'content.js',
+        open: false
+      }
+    ])
+  })
+
+  it('lists the scripts spelled beside a call that names no file', () => {
+    expect(
+      injected(
+        {
+          'popup.html': page('./popup.js'),
+          'popup.js': `${HELPER}run(1, ["src/content.js"])\nconst label = "words"\n`
+        },
+        {'action/index': 'popup.html'}
+      )
+    ).toEqual([
+      {
+        page: 'action/index',
+        sourceDir: '',
+        literal: 'src/content.js',
+        open: true
+      }
+    ])
+  })
+
+  it('lists nothing for a page with a base element, unless a comment holds it', () => {
+    const files = (head: string) => ({
+      'popup.html': `<!doctype html><html><head>${head}</head><body><script src="./popup.js"></script></body></html>\n`,
+      'popup.js':
+        'chrome.scripting.executeScript({target: {tabId: 1}, files: ["content.js"]})\n'
+    })
+    const pageList = {'action/index': 'popup.html'}
+
+    expect(injected(files('<base href="/">'), pageList)).toEqual([])
+    expect(
+      injected(files('<!-- <base href="/"> -->'), pageList).map(
+        (found) => found.literal
+      )
+    ).toEqual(['content.js'])
   })
 })

@@ -124,25 +124,27 @@ async function build(root: string, browser: 'chrome' | 'firefox' | 'safari') {
 const PAGE_RELATIVE = 'Firefox resolves that path against the page'
 
 describe('a Chromium-first side panel project built for each engine', () => {
-  it('firefox: warns for every page-relative injected file the output holds at the root', async () => {
+  it('firefox: warns for a page-relative injected file the output holds at the root alone', async () => {
     const built = await build(project(), 'firefox')
+    const named = (file: string) =>
+      built.warnings.filter(
+        (text) =>
+          text.includes(PAGE_RELATIVE) && text.includes(`names '${file}'`)
+      )
 
     expect(built.has('sidebar/index.html')).toBe(true)
 
-    for (const file of [
-      'scripts/copied.js',
-      'scripts/pub.js',
-      'scripts/built.js'
-    ]) {
+    // A file the include config copies and one the scripts folder builds.
+    for (const file of ['scripts/copied.js', 'scripts/built.js']) {
       expect(built.has(file), file).toBe(true)
-      expect(
-        built.warnings.filter(
-          (text) =>
-            text.includes(PAGE_RELATIVE) && text.includes(`names '${file}'`)
-        ),
-        file
-      ).toHaveLength(1)
+      expect(built.has(`sidebar/${file}`), file).toBe(false)
+      expect(named(file), file).toHaveLength(1)
     }
+
+    // A public/ file ships beside the moved page too, so nothing is said.
+    expect(built.has('scripts/pub.js')).toBe(true)
+    expect(built.has('sidebar/scripts/pub.js')).toBe(true)
+    expect(named('scripts/pub.js')).toEqual([])
 
     expect(
       built.warnings.find((text) => text.includes("names 'scripts/copied.js'"))

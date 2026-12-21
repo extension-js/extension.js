@@ -55,6 +55,7 @@ import {
 } from '../../shared/kept-page-paths'
 import {getResolvedManifestFieldsData} from '../../shared/manifest-fields'
 import {
+  collectModuleSpecifiers,
   createLocalImportResolver,
   isLocalScriptSource,
   type LocalImportResolver,
@@ -84,13 +85,16 @@ import {
   pureStringLiteral,
   type ResolvedLiteral,
   readBalancedArgs,
+  readBalancedLiteral,
   skipString,
   splitTopLevelArgs,
-  unescapeStringBody
+  unescapeStringBody,
+  withoutHtmlComments
 } from './source-literals'
 import {
   assetFilesNamedBy,
   extractPathLiterals,
+  spelledPath,
   toRuntimePathReference
 } from './warn-unshipped-runtime-assets'
 
@@ -298,6 +302,19 @@ export type TracedFilePlan =
     }
   | {kind: 'missing'; emitPath: string}
 
+// A path a script of a compiled page hands to an injection call. Gecko
+// reads it against the page, which the build moved away from its source.
+export interface PageInjectedPath {
+  // The compiled page as the output names it, without its extension.
+  page: string
+  // The folder the page was written in. A page with a base element is
+  // never listed, since the element moves what a relative path means.
+  sourceDir: string
+  literal: string
+  // Read off a script whose call names no file itself.
+  open: boolean
+}
+
 export interface CompileRequest {
   sourcePath: string
   emitPath: string
@@ -415,16 +432,20 @@ export class TraceRuntimeLoadedFiles {
   private readonly namingSources = new Map<string, string>()
   private readonly keptScans = new KeptScans()
   private readonly onScan?: ScanListener
+  private readonly pageInjectedPaths?: () => PageInjectedPath[]
 
   constructor(options: {
     manifestPath: string
     browser?: DevOptions['browser']
     // Told of every scan that reads a script, for a spec to count.
     onScan?: ScanListener
+    // The paths the scripts of each compiled page hand to an injection call.
+    pageInjectedPaths?: () => PageInjectedPath[]
   }) {
     this.manifestPath = options.manifestPath
     this.browser = options.browser || 'chrome'
     this.onScan = options.onScan
+    this.pageInjectedPaths = options.pageInjectedPaths
   }
 
   apply(compiler: Compiler) {
@@ -1876,7 +1897,7 @@ export class TraceRuntimeLoadedFiles {
         (isFile(path.join(run.manifestDir, page)) ? page : undefined)
       if (!source) continue
 
-      const content = asset.source.source().toString()
+      const content = withoutHtmlComments(asset.source.source().toString())
 
       // A base element moves what every link of the page means.
       if (!PAGE_LINK_GATE.test(content) || /<base\b/i.test(content)) continue
@@ -2104,7 +2125,7 @@ export class TraceRuntimeLoadedFiles {
             sources: [
               path.join(manifestDir, distRel),
               ...(entryDir && !literal.startsWith('/')
-                ? [path.resolve(entryDir, literal)]
+                ? [path.resolve(entryDir, spelledPath(literal) ?? literal)]
                 : [])
             ]
           })
@@ -2317,6 +2338,9 @@ export class TraceRuntimeLoadedFiles {
           distRel,
           loadsAs: 'classic'
         })
+
+        run.injectedPlans.set(distRel, plan)
+
         const copied = run.apply(plan, {
           context: 'injected',
           onMissing: () =>
@@ -2351,13 +2375,18 @@ export class TraceRuntimeLoadedFiles {
     // those paths are read from the sources, once per build.
     if (only) return
 
-    for (const {literal, sourceName} of run.constantInjectedFiles()) {
+    const named = run.sourceInjectedFiles()
+
+    for (const {literal, sourceName} of named.constants) {
       const distRel = resolveExtensionPath(literal, '')
       if (!distRel || seen.has(distRel)) continue
 
       seen.add(distRel)
 
       const plan = run.plan({sourceRel: distRel, distRel, loadsAs: 'classic'})
+
+      run.injectedPlans.set(distRel, plan)
+
       // Held to what a literal is, the warning naming the source file.
       const copied = run.apply(plan, {
         context: 'injected',
@@ -2381,7 +2410,116 @@ export class TraceRuntimeLoadedFiles {
 
       run.noteInjectedSheet(distRel, copied, plan)
     }
+
+    // A call that takes its files from a value names none, so each string
+    // of its script that is a script or sheet of the project ships for it.
+    for (const literal of named.open) {
+      const distRel = resolveExtensionPath(literal, '')
+
+      if (!distRel || seen.has(distRel) || !run.injectableSource(distRel)) {
+        continue
+      }
+
+      seen.add(distRel)
+
+      const plan = run.plan({sourceRel: distRel, distRel, loadsAs: 'classic'})
+
+      run.injectedPlans.set(distRel, plan)
+
+      const copied = run.apply(plan, QUIET_INJECTION)
+
+      run.noteInjectedSheet(distRel, copied, plan)
+    }
+
+    if (isGeckoBasedBrowser(String(this.browser))) {
+      this.shipBesideMovedPages(run)
+    }
   }
+
+  // Gecko reads the path of an injection call against the page that makes
+  // it, so the file ships beside a page the build moved, as the root copy does.
+  private shipBesideMovedPages(run: TraceRun) {
+    const {manifestDir} = run
+    const seen = new Set<string>()
+
+    for (const found of this.pageInjectedPaths?.() ?? []) {
+      const page = `${found.page}.html`
+      const fromRoot = resolveExtensionPath(found.literal, '')
+      const fromPage = resolveExtensionPath(found.literal, page)
+
+      if (!fromRoot || !fromPage || fromRoot === fromPage) continue
+      if (seen.has(fromPage)) continue
+
+      seen.add(fromPage)
+
+      const rootPlan = run.injectedPlans.get(fromRoot)
+      const inPublic = path.join(manifestDir, 'public', fromRoot)
+      let plan: TracedFilePlan | undefined
+      let sourceRel = fromRoot
+
+      // A public/ file is in the output before the trace plans anything.
+      if (isFile(inPublic)) {
+        plan = {kind: 'copy', sourcePath: inPublic, emitPath: fromPage}
+        sourceRel = `public/${fromRoot}`
+      } else if (rootPlan?.kind === 'copy') {
+        plan = {...rootPlan, emitPath: fromPage}
+      } else if (rootPlan?.kind === 'compile') {
+        plan = {
+          ...rootPlan,
+          emitPath:
+            rootPlan.emitPath === fromRoot
+              ? fromPage
+              : (compiledSourceEmittedPath(fromPage) ?? fromPage),
+          spelledAs: undefined
+        }
+      } else if (!rootPlan || rootPlan.kind === 'missing') {
+        // No file at the root: the one beside the page as written is what
+        // Gecko read before the build moved the page.
+        const folder = unixify(path.relative(manifestDir, found.sourceDir))
+        const beside = folder.startsWith('..')
+          ? null
+          : resolveExtensionPath(found.literal, folder ? `${folder}/-` : '')
+
+        if (!beside || beside === fromRoot || !run.injectableSource(beside)) {
+          continue
+        }
+
+        sourceRel = beside
+        plan = run.plan({
+          sourceRel: beside,
+          distRel: fromPage,
+          loadsAs: 'classic'
+        })
+      }
+
+      if (!plan || plan.kind === 'skip' || plan.kind === 'missing') continue
+      if (run.hasAsset(plan.emitPath)) continue
+      if (isFile(path.join(manifestDir, 'public', plan.emitPath))) continue
+
+      const copied = run.apply(plan, QUIET_INJECTION)
+
+      // The sheet reads its fonts and images from where it sits, so they
+      // ship beside this copy from where the author kept them.
+      if (copied && /\.css$/i.test(plan.emitPath)) {
+        run.noteMovedInjectedSheet(copied, plan.emitPath, sourceRel)
+      }
+    }
+  }
+}
+
+// A file shipped for a path no warning is owed for.
+const QUIET_INJECTION: ApplyContext = {
+  context: 'injected',
+  onMissing: () => {},
+  onSourceSpelling: () => {},
+  onWithheld: () => {}
+}
+
+interface InjectedSheet {
+  content: string
+  baseRel: string
+  // Where the sheet was written, when its copy sits somewhere else.
+  sourceBase?: string
 }
 
 type ScannedAsset = {name: string; source: {source(): string | Buffer}}
@@ -2542,7 +2680,9 @@ class TraceRun {
   // one is dead code on this browser, so the trace ships nothing for it.
   private readonly excluded: ReadonlySet<string>
   private namedModules?: Set<string>
-  private injectedSheets: Array<{content: string; baseRel: string}> = []
+  private injectedSheets: InjectedSheet[] = []
+  // How each root path an injection names ships, by that path.
+  readonly injectedPlans = new Map<string, TracedFilePlan>()
   private chunkEntries?: Map<string, Set<string>>
   private readonly builtSheets = new Set<string>()
   private readonly licensedDirs = new Set<string>()
@@ -2666,10 +2806,14 @@ class TraceRun {
     this.watch(abs)
   }
 
-  // The paths injection calls name through a constant, read from every
-  // local source this compilation was built from.
-  constantInjectedFiles(): Array<{literal: string; sourceName: string}> {
-    const found: Array<{literal: string; sourceName: string}> = []
+  // The paths injection calls name through a constant, and the strings of
+  // a script whose call names none, read from every local source of the build.
+  sourceInjectedFiles(): {
+    constants: Array<{literal: string; sourceName: string}>
+    open: string[]
+  } {
+    const constants: Array<{literal: string; sourceName: string}> = []
+    const open: string[] = []
     const projectPath =
       (this.compiler.options?.context as string | undefined) || this.manifestDir
     let resolver: LocalImportResolver | undefined
@@ -2685,16 +2829,19 @@ class TraceRun {
         if (typeof file !== 'string' || !isLocalScriptSource(file)) continue
 
         const sourceName = unixify(path.relative(projectPath, file))
+        const found = sourceInjectedFiles(file, resolveImport)
 
-        for (const literal of constantInjectedFiles(file, resolveImport)) {
-          found.push({literal, sourceName})
+        for (const literal of found.constants) {
+          constants.push({literal, sourceName})
         }
+
+        open.push(...found.open)
       }
     } catch {
       // Ignore, a source that cannot be read names nothing
     }
 
-    return found
+    return {constants, open}
   }
 
   // The project file and line that spell a string, so a build line names
@@ -2747,7 +2894,34 @@ class TraceRun {
     this.injectedSheets.push({content: copied, baseRel: distRel})
   }
 
-  takeInjectedSheets(): Array<{content: string; baseRel: string}> {
+  // A sheet copied away from its source, read for what it names from there.
+  noteMovedInjectedSheet(content: string, baseRel: string, sourceBase: string) {
+    this.injectedSheets.push({content, baseRel, sourceBase})
+  }
+
+  // A script or sheet of the project a guessed path may ship: never one of
+  // a package, of the output, of public/ or of a dot folder.
+  injectableSource(sourceRel: string): boolean {
+    const names = sourceRel.split('/')
+
+    if (
+      !INJECTABLE_FILE.test(sourceRel) ||
+      names[0] === 'dist' ||
+      names[0] === 'public' ||
+      names.some((part) => part.startsWith('.') || part === 'node_modules')
+    ) {
+      return false
+    }
+
+    const abs = path.join(this.manifestDir, sourceRel)
+    const output = this.compilation.options?.output?.path
+
+    if (output && !path.relative(output, abs).startsWith('..')) return false
+
+    return isFile(abs)
+  }
+
+  takeInjectedSheets(): InjectedSheet[] {
     const sheets = this.injectedSheets
     this.injectedSheets = []
 
@@ -2763,7 +2937,7 @@ class TraceRun {
       if (!/\.html?$/i.test(asset.name)) continue
 
       const page = unixify(asset.name)
-      const markup = asset.source.source().toString()
+      const markup = withoutHtmlComments(asset.source.source().toString())
 
       for (const match of markup.matchAll(SCRIPT_SRC)) {
         const script = resolveExtensionPath(match[2], page)
@@ -2885,7 +3059,9 @@ class TraceRun {
   hasBaseElement(page: string): boolean {
     const asset = this.compilation.getAsset(page)
 
-    return asset ? /<base\b/i.test(this.textOf(asset)) : false
+    return asset
+      ? /<base\b/i.test(withoutHtmlComments(this.textOf(asset)))
+      : false
   }
 
   // A development bundle names each module by its path, so there a string
@@ -4204,7 +4380,10 @@ function extractHtmlSubresourceLiterals(html: string): string[] {
 
   let match: RegExpExecArray | null
 
-  while ((match = attrRe.exec(html))) {
+  // A tag left in a comment loads nothing.
+  const markup = withoutHtmlComments(html)
+
+  while ((match = attrRe.exec(markup))) {
     literals.push(match[2])
   }
 
@@ -4232,19 +4411,6 @@ interface StringNamedRef {
   guessed?: boolean
 }
 
-// Removing one comment can join the two halves of another, so the text is
-// read again until no comment is left in it.
-function withoutHtmlComments(html: string): string {
-  let text = html
-
-  for (let before = ''; before !== text; ) {
-    before = text
-    text = text.replace(/<!--[\s\S]*?-->/g, '')
-  }
-
-  return text
-}
-
 const PAGE_LINK_GATE = /<(?:a|area|form)\s/i
 const PAGE_LINK =
   /<(?:(?:a|area)\s[^>]*?(?<![\w-])href|form\s[^>]*?(?<![\w-])action)\s*=\s*(["'])([^"']+)\1/gi
@@ -4268,8 +4434,9 @@ export function extractPageLinkLiterals(html: string): string[] {
   return [...literals]
 }
 
+// A name may hold a space or an escape inside it, never at either end.
 const PAGE_PATH =
-  /["'`}]((?:\.{0,2}\/)*(?:[\w@-][\w@.-]*\/)+[\w@.-]+\.html?)(?=["'`?#]|\$\{)/gi
+  /["'`}]((?:\.{0,2}\/)*(?:[\w@%-](?:[\w@.% -]*[\w@.%-])?\/)+[\w@.%-](?:[\w@.% -]*[\w@.%-])?\.html?)(?=["'`?#]|\$\{)/gi
 
 // A page spelled as a path with a folder in it, as a whole string or as
 // the run of a template a query follows. A bare file name is not read.
@@ -4291,14 +4458,15 @@ const MARKUP_TAG = /<[a-zA-Z][\w:-]*\s/g
 // One src, href or poster of the tag a match of MARKUP_TAG opened, with any
 // interpolation of a template stepped over on the way.
 const MARKUP_ATTRIBUTE =
-  /(?:[^<>(){}$]|\$\{[^{}]*\})*?\s(?:src|href|poster)\s*=\s*\\?(["'])([\w@./-]+(?:[?#][^"'\\\s<>`${}]*)?)\\?\1/y
+  /(?:[^<>(){}$]|\$\{[^{}]*\})*?\s(?:src|href|poster)\s*=\s*\\?(["'])([\w@./%-](?:[\w@./% -]*[\w@./%-])?(?:[?#][^"'\\\s<>`${}]*)?)\\?\1/y
 
 // The paths a piece of markup kept in a string asks for. A script is the
 // compiler's to ship, and a value an expression builds is not a path.
 export function extractMarkupAttributePaths(source: string): string[] {
   if (!MARKUP_ATTRIBUTE_GATE.test(source)) return []
 
-  const code = blankComments(source)
+  // A tag an HTML comment holds is shown by no page.
+  const code = withoutHtmlComments(blankComments(source))
   const literals = new Set<string>()
 
   for (const tag of code.matchAll(MARKUP_TAG)) {
@@ -4901,14 +5069,14 @@ export function extractInjectedFileLiterals(
   return collectInjectedFiles(source, readImported).map((entry) => entry.value)
 }
 
-// The paths the injection calls of one source file name through a
-// constant, the imports of that file followed to where they lead.
-function constantInjectedFiles(
+// What one source file hands its injection calls: the paths named through
+// a constant, imports followed, and the strings a call with no list may get.
+function sourceInjectedFiles(
   file: string,
   resolveImport: () => LocalImportResolver
-): string[] {
+): {constants: string[]; open: string[]} {
   const source = readScriptText(file)
-  if (!source || !INJECTION_CALL.test(source)) return []
+  if (!source || !INJECTION_CALL.test(source)) return {constants: [], open: []}
 
   const readImported: ImportedModuleReader = (specifier, fromFile = file) => {
     const resolved = resolveImport()(fromFile, specifier)
@@ -4917,9 +5085,138 @@ function constantInjectedFiles(
     return resolved && text != null ? {source: text, file: resolved} : null
   }
 
-  return collectInjectedFiles(source, readImported)
-    .filter((entry) => entry.viaConstant)
-    .map((entry) => entry.value)
+  return {
+    constants: collectInjectedFiles(source, readImported)
+      .filter((entry) => entry.viaConstant)
+      .map((entry) => entry.value),
+    open: extractOpenInjectionPaths(source, readImported)
+  }
+}
+
+const INJECTABLE_FILE = /\.(?:m?js|css)$/i
+// The calls whose file list may be a value, each with the properties that
+// hold a list of paths and the ones that hold a single path.
+const OPEN_INJECTION_CALLS = [
+  {
+    call: /\b(?:scripting|tabs)\s*\.\s*(?:executeScript|insertCSS)\s*\(/g,
+    lists: ['files'],
+    singles: ['file']
+  },
+  {
+    call: /\bscripting\s*\.\s*registerContentScripts\s*\(/g,
+    lists: ['js', 'css'],
+    singles: []
+  }
+]
+
+// The text of a property value: up to the comma or the bracket that ends it.
+function propertyValueFrom(text: string, from: number): string {
+  let depth = 0
+
+  for (let i = from; i < text.length; i++) {
+    const char = text[i]
+
+    if (char === '"' || char === "'" || char === '`') {
+      i = skipString(text, i, text.length)
+    } else if (char === '(' || char === '[' || char === '{') {
+      depth++
+    } else if (char === ')' || char === ']' || char === '}') {
+      if (depth === 0) return text.slice(from, i)
+
+      depth--
+    } else if (char === ',' && depth === 0) {
+      return text.slice(from, i)
+    }
+  }
+
+  return text.slice(from)
+}
+
+// Whether the value of a files property is a list this trace can read:
+// strings and constants that stand for strings, and nothing else.
+function isReadableFileList(
+  value: string,
+  lookup: LiteralLookup,
+  at: number
+): boolean {
+  const trimmed = value.trim()
+
+  if (trimmed.startsWith('[')) {
+    const list = readBalancedLiteral(trimmed, 0)
+    if (list == null) return false
+
+    return splitTopLevelArgs(list.slice(1, -1)).every(
+      (element) =>
+        !element.trim() ||
+        pureStringLiteral(element) != null ||
+        constantStrings(lookup, element, at) != null
+    )
+  }
+
+  if (!isConstantReference(trimmed)) return false
+
+  const found = lookup(trimmed, at)
+
+  return Boolean(found && stringElements(found, true))
+}
+
+// Whether an injection call of the source takes its files from a value the
+// trace cannot read, such as a parameter of the function that makes the call.
+function hasOpenInjectionCall(code: string, lookup: LiteralLookup): boolean {
+  for (const {call, lists, singles} of OPEN_INJECTION_CALLS) {
+    for (const match of code.matchAll(call)) {
+      const at = match.index
+      const args = readBalancedArgs(code, at + match[0].length - 1)
+      if (args == null) continue
+
+      for (const prop of [...lists, ...singles]) {
+        const list = lists.includes(prop)
+        const readable = (value: string) =>
+          list
+            ? isReadableFileList(value, lookup, at)
+            : pureStringLiteral(value) != null ||
+              constantStrings(lookup, value, at) != null
+        const key = new RegExp(`(?<![\\w$.])["']?${prop}["']?\\s*:\\s*`, 'g')
+        const shorthand = new RegExp(`[{,]\\s*${prop}\\s*(?=[,}])`)
+
+        for (const found of args.matchAll(key)) {
+          const value = propertyValueFrom(args, found.index + found[0].length)
+
+          if (!readable(value)) return true
+        }
+
+        if (shorthand.test(args) && !readable(prop)) return true
+      }
+    }
+  }
+
+  return false
+}
+
+// The scripts and sheets a source spells as plain strings, when one of its
+// injection calls takes its files from a value. An import names a module.
+export function extractOpenInjectionPaths(
+  source: string,
+  readImported?: ImportedModuleReader
+): string[] {
+  if (!INJECTION_CALL.test(source)) return []
+
+  const code = blankComments(source)
+
+  if (!hasOpenInjectionCall(code, literalLookup(code, readImported))) return []
+
+  const imported = new Set(collectModuleSpecifiers(code))
+
+  return [
+    ...new Set(
+      extractPathLiterals(code).filter(
+        (literal) =>
+          INJECTABLE_FILE.test(literal.split(/[?#]/)[0]) &&
+          !/^(?:[a-z][\w+.-]*:|\/\/)/i.test(literal) &&
+          !imported.has(literal)
+      )
+    )
+  ]
 }
 
 // The bases that all resolve to the asset's own URL at run time.

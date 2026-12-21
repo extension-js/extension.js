@@ -17,6 +17,31 @@ import {escapeRegExp} from '../../../lib/escape-regexp'
 
 export {blankComments, forgetBlankedSources, skipString, skipTemplateExpression}
 
+// Removing one comment can join the two halves of another, so the text is
+// read again until no comment is left in it.
+export function withoutHtmlComments(html: string): string {
+  let text = html
+
+  for (let before = ''; before !== text; ) {
+    before = text
+    text = text.replace(/<!--[\s\S]*?-->/g, '')
+  }
+
+  return text
+}
+
+const INLINE_SCRIPT = /(<script\b[^>]*>)([\s\S]*?)(<\/script\s*>)/gi
+
+// What a page loads: no HTML comment, and no comment of an inline script,
+// since a tag or a path left in either one is read by no browser.
+export function liveMarkup(html: string): string {
+  return withoutHtmlComments(html).replace(
+    INLINE_SCRIPT,
+    (_whole, open: string, body: string, close: string) =>
+      open + blankComments(body) + close
+  )
+}
+
 // Return the argument text up to the matching close paren (string-aware), or
 // null when unbalanced. No size cap: minified args can span many kilobytes.
 export function readBalancedArgs(

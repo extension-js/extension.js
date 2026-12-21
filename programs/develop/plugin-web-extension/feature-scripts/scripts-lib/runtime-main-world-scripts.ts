@@ -7,6 +7,7 @@
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
 import * as fs from 'node:fs'
+import * as path from 'node:path'
 import type {FilepathList} from '../../../types'
 import {getAssetsFromHtml} from '../../feature-html/html-lib/utils'
 import {
@@ -21,10 +22,13 @@ import {
   walkLocalImportGraph
 } from '../../shared/script-graph'
 import {mainWorldCopyEntryName} from '../contracts'
+import {withoutHtmlComments} from '../steps/source-literals'
 import {
   compiledSourceEmittedPath,
   extractInjectedFileLiterals,
+  extractOpenInjectionPaths,
   type ImportedModuleReader,
+  type PageInjectedPath,
   resolveExtensionPath
 } from '../steps/trace-runtime-loaded-files'
 import {extractRegisteredFileSightings} from './registration-worlds'
@@ -126,6 +130,10 @@ interface SourceFacts {
   unknownWorlds: Array<{literal: string; line: number}>
   // Every path a registration or injection names, whatever the world.
   injectedFiles: string[]
+  // Every path an injection call names, a sheet of insertCSS included.
+  namedInjectedFiles: string[]
+  // The scripts and sheets spelled beside a call that names no file itself.
+  openInjectedFiles: string[]
   callsRegistry: boolean
   imports: string[]
 }
@@ -230,6 +238,13 @@ function readSourceFacts(
           ])
         ]
       : [],
+    namedInjectedFiles: [
+      ...new Set([
+        ...extractInjectedFileLiterals(source, readImported),
+        ...mainWorldFiles
+      ])
+    ],
+    openInjectedFiles: extractOpenInjectionPaths(source, readImported),
     callsRegistry: REGISTRY_CALL.test(source),
     imports: [...imports]
   }
@@ -464,6 +479,47 @@ export function findPageRelativeScriptPaths(
           requested: fromPage,
           emitted: compiled ? `${entryName}.js` : fromRoot
         })
+      }
+    }
+  }
+
+  return found
+}
+
+// A base element moves what a relative path of the page means.
+function pageHasBaseElement(pageSource: string): boolean {
+  try {
+    return /<base\b/i.test(
+      withoutHtmlComments(fs.readFileSync(pageSource, 'utf-8'))
+    )
+  } catch {
+    return false
+  }
+}
+
+// Every path the scripts of a compiled page hand to an injection call,
+// with the page that makes the call and the folder it was written in.
+export function findPageInjectedPaths(options: {
+  pageList?: FilepathList
+  projectPath: string
+}): PageInjectedPath[] {
+  const found: PageInjectedPath[] = []
+
+  for (const [page, files] of collectPageScripts(options.pageList)) {
+    const pageSource = options.pageList?.[page]
+    if (typeof pageSource !== 'string') continue
+
+    if (pageHasBaseElement(pageSource)) continue
+
+    const sourceDir = path.dirname(pageSource)
+
+    for (const facts of readReachableFacts(files, options.projectPath)) {
+      for (const literal of facts.namedInjectedFiles) {
+        found.push({page, sourceDir, literal, open: false})
+      }
+
+      for (const literal of facts.openInjectedFiles) {
+        found.push({page, sourceDir, literal, open: true})
       }
     }
   }
