@@ -10,8 +10,10 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {getManifestFieldsData} from 'browser-extension-manifest-fields'
 import {
+  findUnbuildablePageRefs,
   splitPageUrlSuffix,
-  stripPageUrlSuffixes
+  stripPageUrlSuffixes,
+  withoutUnbuildablePageRefs
 } from '../../lib/manifest/page-url-suffix'
 import {readManifest} from '../../lib/manifest/source-manifest'
 import {filterKeysForThisBrowser} from '../../lib/manifest-utils'
@@ -148,6 +150,28 @@ function withoutPageUrlSuffixes(
   return next
 }
 
+// The fields package joins an address or a bare query to the manifest folder
+// as if it were a file, so those slots leave the view before anyone reads it.
+function withoutUnbuildableSlots(html: HtmlView, authored: Manifest): HtmlView {
+  const unbuildable = findUnbuildablePageRefs(authored)
+  if (unbuildable.length === 0) return html
+
+  const values = new Set(unbuildable.map((ref) => ref.value))
+  const next = {...html}
+
+  for (const [slot, ref] of Object.entries(pageSlotRefs(authored))) {
+    if (typeof ref === 'string' && values.has(ref)) delete next[slot]
+  }
+
+  // The surface resolver puts the slot back when the other options key
+  // names a file.
+  if (unbuildable.some((ref) => ref.field.startsWith('options'))) {
+    delete next['options/index']
+  }
+
+  return next
+}
+
 // One view of the manifest fields for every consumer: the fields package
 // output with the html surfaces the package folds together split back out.
 export function getResolvedManifestFieldsData(options: {
@@ -167,7 +191,7 @@ export function getResolvedManifestFieldsData(options: {
   try {
     // Every consumer of this view looks a page up, watches it or names an
     // entry after it, so the page references lose their query and fragment here.
-    const manifest = stripPageUrlSuffixes(authored)
+    const manifest = withoutUnbuildablePageRefs(stripPageUrlSuffixes(authored))
     const context = path.dirname(options.manifestPath)
 
     // Safari ships none of the keys its filter drops, so the entries are read
@@ -181,10 +205,13 @@ export function getResolvedManifestFieldsData(options: {
       ...data,
       html: omitWebkitDroppedEntries(
         applyIndependentHtmlSurfaces(
-          withoutPageUrlSuffixes(
-            (data.html || {}) as HtmlView,
-            authored,
-            context
+          withoutUnbuildableSlots(
+            withoutPageUrlSuffixes(
+              (data.html || {}) as HtmlView,
+              authored,
+              context
+            ),
+            authored
           ),
           webkit.manifest,
           context,
