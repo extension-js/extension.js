@@ -10,7 +10,9 @@ import type {Compilation} from '@rspack/core'
 import {getOriginalManifest} from '../../../lib/manifest/manifest-content'
 import {
   restorePageUrlSuffixes,
-  stripPageUrlSuffixes
+  restoreUnbuildablePageRefs,
+  stripPageUrlSuffixes,
+  withoutUnbuildablePageRefs
 } from '../../../lib/manifest/page-url-suffix'
 import {
   filterKeysForThisBrowser,
@@ -103,7 +105,11 @@ export function buildCanonicalManifestWithOverrides(
 
   // The overrides look each page up on disk to name its output path, so they
   // read the references bare and the built paths get the suffixes back below.
-  const forOverrides = stripPageUrlSuffixes(authoredPages)
+  // A reference that names no file has no output path to be given, so it
+  // sits out the overrides and returns as written.
+  const forOverrides = withoutUnbuildablePageRefs(
+    stripPageUrlSuffixes(authoredPages)
+  )
   const overrides = getManifestOverrides(
     manifestPath,
     forOverrides,
@@ -112,13 +118,16 @@ export function buildCanonicalManifestWithOverrides(
 
   // The filtered source is spread under the overrides, so the MV2 host keys
   // and CSP object the overrides translated need dropping here as well.
-  const canonical = restorePageUrlSuffixes(
-    dropMv2ObjectPolicy(
-      dropMv2HostKeys({
-        ...forOverrides,
-        ...JSON.parse(overrides)
-      })
-    ) as Manifest,
+  const canonical = restoreUnbuildablePageRefs(
+    restorePageUrlSuffixes(
+      dropMv2ObjectPolicy(
+        dropMv2HostKeys({
+          ...forOverrides,
+          ...JSON.parse(overrides)
+        })
+      ) as Manifest,
+      authoredPages
+    ),
     authoredPages
   )
 

@@ -21,6 +21,7 @@ import {WarnContentScriptHostAccess} from './steps/warn-content-script-host-acce
 import {WarnDescriptionLength} from './steps/warn-description-length'
 import {WarnIgnoredHostPermissions} from './steps/warn-ignored-host-permissions'
 import {WarnPrefixedPermissionItems} from './steps/warn-prefixed-permission-items'
+import {WarnUnbuildablePageRefs} from './steps/warn-unbuildable-page-refs'
 import {WarnUndeclaredPermissions} from './steps/warn-undeclared-permissions'
 import {WarnWebAssembly} from './steps/warn-webassembly'
 
@@ -93,5 +94,7 @@ export class ManifestPlugin {
     new AddDependencies([this.manifestPath]).apply(compiler)
 
     new ManifestLegacyWarnings().apply(compiler)
+
+    new WarnUnbuildablePageRefs({browser: this.browser}).apply(compiler)
   }
 }

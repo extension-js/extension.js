@@ -14,7 +14,7 @@ function isFields(value: unknown): value is Fields {
 
 // A value with a scheme or a protocol-relative prefix is an address, and its
 // query and fragment belong to that address. One letter is a Windows drive.
-function isAddress(value: string): boolean {
+export function isPageAddress(value: string): boolean {
   const trimmed = value.trim()
 
   return /^[a-z][a-z0-9+.-]+:/i.test(trimmed) || trimmed.startsWith('//')
@@ -26,7 +26,7 @@ export function splitPageUrlSuffix(ref: string): {
   path: string
   suffix: string
 } {
-  if (isAddress(ref)) return {path: ref, suffix: ''}
+  if (isPageAddress(ref)) return {path: ref, suffix: ''}
 
   const at = ref.search(/[?#]/)
 
@@ -157,4 +157,101 @@ export function restorePageUrlSuffixes<T>(built: T, authored: unknown): T {
 
     return suffix && !splitPageUrlSuffix(ref).suffix ? `${ref}${suffix}` : ref
   })
+}
+
+type UnbuildablePageRef = {
+  field: string
+  value: string
+  kind: 'address' | 'suffix-only'
+}
+
+// The single-page keys. A list keeps its entries: startup pages are web
+// addresses by design, and a sandbox list is read by position.
+function singlePageRefs(manifest: unknown): Array<[string, string]> {
+  const found: Array<[string, string]> = []
+  if (!isFields(manifest)) return found
+
+  const add = (field: string, value: unknown) => {
+    if (typeof value === 'string') found.push([field, value])
+  }
+
+  for (const [key, property] of PAGE_PROPERTIES) {
+    const owner = manifest[key]
+    if (isFields(owner)) add(`${key}.${property}`, owner[property])
+  }
+
+  for (const key of PAGE_KEYS) add(key, manifest[key])
+
+  const overrides = manifest.chrome_url_overrides
+
+  if (isFields(overrides)) {
+    for (const [key, value] of Object.entries(overrides)) {
+      add(`chrome_url_overrides.${key}`, value)
+    }
+  }
+
+  return found
+}
+
+// Page references that name no file of the project: an address the browser
+// resolves by itself, or a query or fragment with no file before it.
+export function findUnbuildablePageRefs(
+  manifest: unknown
+): UnbuildablePageRef[] {
+  const refs: UnbuildablePageRef[] = []
+
+  for (const [field, value] of singlePageRefs(manifest)) {
+    if (isPageAddress(value)) {
+      refs.push({field, value, kind: 'address'})
+    } else if (/^\s*[?#]/.test(value)) {
+      refs.push({field, value, kind: 'suffix-only'})
+    }
+  }
+
+  return refs
+}
+
+function writePageRef(
+  manifest: Fields,
+  field: string,
+  value: string | undefined
+): Fields {
+  const [key, property] = field.split('.')
+
+  if (!property) {
+    const {[key]: _dropped, ...rest} = manifest
+
+    return value === undefined ? rest : {...manifest, [key]: value}
+  }
+
+  const owner = isFields(manifest[key]) ? manifest[key] : {}
+  const {[property]: _dropped, ...rest} = owner
+
+  return {
+    ...manifest,
+    [key]: value === undefined ? rest : {...owner, [property]: value}
+  }
+}
+
+// The manifest without the references the build has no file for, for every
+// reader that looks a page up, compiles it or names an output after it.
+export function withoutUnbuildablePageRefs<T>(manifest: T): T {
+  const refs = findUnbuildablePageRefs(manifest)
+  if (refs.length === 0 || !isFields(manifest)) return manifest
+
+  return refs.reduce<Fields>(
+    (next, ref) => writePageRef(next, ref.field, undefined),
+    manifest
+  ) as T
+}
+
+// Writes each of those references back as the author wrote it.
+export function restoreUnbuildablePageRefs<T>(built: T, authored: unknown): T {
+  const refs = findUnbuildablePageRefs(authored)
+  if (refs.length === 0 || !isFields(built)) return built
+
+  return refs.reduce<Fields>(
+    (next, ref) => writePageRef(next, ref.field, ref.value),
+    built
+  ) as T
 }
