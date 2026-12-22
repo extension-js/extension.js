@@ -2,6 +2,47 @@
 
 ## Unreleased
 
+## 4.5.2 (December 22, 2026)
+
+### Upgrade notes
+
+- A page key that holds a web address used to fail the build. It now builds with a warning, and a key that holds only `#fragment` or `?query` fails with its own message.
+- Every built page that names no charset now starts its head with `<meta charset="utf-8">`. A check that compares built HTML byte for byte will see that tag.
+
+### Highlights
+
+- **Files your code names only by a path now ship.** A page, image, worker or data file that a script reaches through a string path, a path prefix or an injected tag is found and copied into the build.
+- **A project can turn telemetry off for everyone**, with `"extension": {"telemetry": false}` in its `package.json`. It wins over the environment.
+- **`extension inspect --include outline`** gives a short, readable view of a page with element references, for people and agents.
+- **Manifest pages can carry a query or a fragment**, as in `"default_popup": "index.html#popup"`, and a page key may hold a web address.
+- **Firefox runs headless when a `--headless` browser flag asks for it**, and `start` and `preview` end by themselves when `EXTENSION_AUTO_EXIT_MS` is set.
+
+### Also in 4.5.2
+
+<details>
+<summary>12 more changes</summary>
+
+- A production build keeps minified scripts in ASCII, and a page that names no charset gets `<meta charset="utf-8">`, so text written as `\uXXXX` escapes no longer breaks a popup.
+- A popup that moves in the build keeps finding the images its scripts name, also when the script sits in another folder.
+- A file under `public/` is listed as web accessible at both of its addresses.
+- A file at the extension root that a script names by a plain string now ships.
+- A companion extension that the browser refuses no longer ends the session. `extensions: []` turns companions off.
+- The last line of `extension build` says how to load the build, and a created project's README has the same steps.
+- A file that a page reads is shipped once, and the duplicate warning skips the copies the build made itself.
+- Files injected together can share a classic script's names.
+- A `scripts/` file that only runs in Node is left out of the build.
+- No more notice about a `_locales` or `public` folder beside a manifest that sits outside `src`.
+- A browser that is closing no longer prints a missed heartbeat line.
+- Commented-out markup in a page is no longer read for files to ship.
+
+</details>
+
+Dependencies: parse5-utilities 1.0.0 to 1.0.4.
+
+[All commits since 4.5.1](https://github.com/extension-js/extension.js/compare/v4.5.1...v4.5.2)
+
+Tested before publishing on Chrome, Firefox, Edge and Safari: this build compiled every buildable sample of [extension-js/corpus](https://github.com/extension-js/corpus) and passed the [extension-js/templates](https://github.com/extension-js/templates) suite ([run](https://github.com/extension-js/extension.js/actions/runs/51027116603)).
+
 ## 4.5.1 (December 20, 2026)
 
 - Emit a sheet many pages link once, skip hint links in the warning (#1626)

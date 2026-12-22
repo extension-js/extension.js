@@ -1705,6 +1705,32 @@ describe('what an inspect says about its outline', () => {
     ])
   })
 
+  it('says when --max-chars was lowered to the most one outline carries', () => {
+    const whole = {outline: '[main]', outlineLines: 1, outlineTruncated: false}
+
+    expect(inspectOutlineWarnings(whole, ['outline'], 250000)).toEqual([
+      '--max-chars 250000 is above the 100000 characters one outline can carry, so 100000 was used'
+    ])
+
+    expect(inspectOutlineWarnings(whole, ['outline'], 100000)).toEqual([])
+    expect(inspectOutlineWarnings({summary: {}}, ['summary'], 250000)).toEqual(
+      []
+    )
+
+    expect(
+      inspectOutlineWarnings(
+        {
+          outline: '[main]',
+          outlineLines: 300,
+          outlineOmitted: 260,
+          outlineTruncated: true
+        },
+        ['outline'],
+        250000
+      )
+    ).toHaveLength(2)
+  })
+
   it('names the cause when an older engine answered no outline', () => {
     const [warning] = inspectOutlineWarnings({summary: {}}, ['outline'])
 

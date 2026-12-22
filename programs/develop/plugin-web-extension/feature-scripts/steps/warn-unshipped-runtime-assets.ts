@@ -66,6 +66,18 @@ const CODE_EXTENSIONS = new Set([
 ])
 
 const SKIPPED_FOLDERS = new Set(['node_modules', 'dist', 'public'])
+
+// Files a tool reads at the project root. A library that spells one of
+// these names means its own, never a file of the extension.
+const PROJECT_FILE =
+  /^(?:package(?:-lock)?|npm-shrinkwrap|composer|deno|bun|biome|renovate|vercel|lerna|nx|turbo|components|[jt]sconfig(?:\.[\w-]+)?|[\w-]+\.config)\.json$/i
+
+// Whether a script that names this whole path names a file to ship. At the
+// root the project's own tool files are left where they are.
+export function isShippableNamedFile(file: string): boolean {
+  return file.includes('/') || !PROJECT_FILE.test(file)
+}
+
 const MAX_LITERAL_LENGTH = 200
 const MAX_FOLDERS_REPORTED = 10
 
@@ -294,6 +306,7 @@ export function findUnshippedFolders(options: {
     for (const literal of extractPathLiterals(text)) {
       const reference = toRuntimePathReference(literal)
       if (!reference) continue
+      if (reference.file && !isShippableNamedFile(reference.file)) continue
 
       const key = `${reference.folder}\0${reference.file ?? reference.namePrefix}`
       if (checked.has(key)) continue

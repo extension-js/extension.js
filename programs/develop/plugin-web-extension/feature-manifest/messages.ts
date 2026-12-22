@@ -997,6 +997,10 @@ export function permissionItemsCarryBrowserPrefix(
   ].join('\n')
 }
 
+function withArticle(word: string): string {
+  return `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`
+}
+
 export function manifestDescriptionOverStoreLimit(
   browser: string,
   length: number,
@@ -1006,7 +1010,7 @@ export function manifestDescriptionOverStoreLimit(
   const apple = limit === 112 ? ' (Apple error 90849)' : ''
 
   return [
-    `${prefix('warn')} manifest.json ${colors.blue('description')} runs ${length} characters, and ${store} refuses a ${browser} build whose description is over ${limit}${apple}.`,
+    `${prefix('warn')} manifest.json ${colors.blue('description')} runs ${length} characters, and ${store} refuses ${withArticle(browser)} build whose description is over ${limit}${apple}.`,
     `${colors.gray('LIMIT')} ${limit} characters, ${colors.gray('GOT')} ${length}`,
     `Shorten it to ${limit} characters or fewer, the store reads this field from the manifest.`
   ].join('\n')
@@ -1055,7 +1059,7 @@ export function manifestDescriptionMissingForStore(
   limit: number
 ) {
   return [
-    `${prefix('warn')} manifest.json has no ${colors.blue('description')}, and ${store} refuses a ${browser} build without one (Apple error 90849).`,
+    `${prefix('warn')} manifest.json has no ${colors.blue('description')}, and ${store} refuses ${withArticle(browser)} build without one (Apple error 90849).`,
     `Add a description of ${limit} characters or fewer.`
   ].join('\n')
 }

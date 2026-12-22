@@ -15,6 +15,8 @@ const requireModule = createRequire(import.meta.url)
 interface TabFieldRead {
   line: number
   field: string
+  // The match patterns of a query's url filter, when the source spells them.
+  patterns?: string[]
 }
 
 interface GeneratedRead extends TabFieldRead {
@@ -206,6 +208,53 @@ function isFunction(node: Node): boolean {
   )
 }
 
+function stringList(node: Node | undefined): string[] | undefined {
+  if (!node) return undefined
+
+  if (node.type === 'Literal') {
+    return typeof node.value === 'string' ? [node.value] : undefined
+  }
+
+  if (node.type !== 'ArrayExpression') return undefined
+
+  const items: string[] = []
+
+  for (const element of node.elements as Array<Node | null>) {
+    if (element?.type !== 'Literal' || typeof element.value !== 'string') {
+      return undefined
+    }
+
+    items.push(element.value)
+  }
+
+  return items
+}
+
+// A const at the top of the module that holds a string or a list of strings,
+// which is how a query's url filter is usually named.
+function constantStringLists(program: Node): Map<string, string[]> {
+  const lists = new Map<string, string[]>()
+
+  for (const statement of (program.body as Node[] | undefined) || []) {
+    const declaration =
+      statement.type === 'ExportNamedDeclaration'
+        ? (statement.declaration as Node | null)
+        : statement
+
+    if (declaration?.type !== 'VariableDeclaration') continue
+    if (declaration.kind !== 'const') continue
+
+    for (const declarator of declaration.declarations as Node[]) {
+      const id = declarator.id as Node
+      const list = stringList(declarator.init as Node | undefined)
+
+      if (id.type === 'Identifier' && list) lists.set(id.name as string, list)
+    }
+  }
+
+  return lists
+}
+
 function unwrap(node: Node): Node {
   if (node.type === 'ChainExpression') return unwrap(node.expression as Node)
 
@@ -223,7 +272,10 @@ class Scanner {
   readonly promoted = new Map<string, Kind>()
   private scope = new Scope()
 
-  constructor(promoted: ReadonlyMap<string, Kind>) {
+  constructor(
+    promoted: ReadonlyMap<string, Kind>,
+    private readonly constants: ReadonlyMap<string, string[]> = new Map()
+  ) {
     for (const [name, kind] of promoted) this.scope.bindings.set(name, kind)
   }
 
@@ -301,10 +353,16 @@ class Scanner {
     return undefined
   }
 
-  private read(node: Node, field: string): void {
+  private read(node: Node, field: string, patterns?: string[]): void {
     const start = node.loc?.start
+    if (!start) return
 
-    if (start) this.reads.push({line: start.line, column: start.column, field})
+    this.reads.push({
+      line: start.line,
+      column: start.column,
+      field,
+      ...(patterns ? {patterns} : {})
+    })
   }
 
   private bindPattern(pattern: Node, kind: Kind | undefined): void {
@@ -406,7 +464,17 @@ class Scanner {
 
             const name = keyName(property)
 
-            if (name && QUERY_FILTERS.has(name)) this.read(property, name)
+            if (!name || !QUERY_FILTERS.has(name)) continue
+
+            const value = unwrap(property.value as Node)
+            const patterns =
+              name !== 'url'
+                ? undefined
+                : value.type === 'Identifier'
+                  ? this.constants.get(value.name as string)
+                  : stringList(value)
+
+            this.read(property, name, patterns)
           }
         }
       }
@@ -773,7 +841,8 @@ export function findTabFieldReads(
   if (!lowered) return undefined
 
   let promoted = new Map<string, Kind>()
-  let scanner = new Scanner(promoted)
+  const constants = constantStringLists(lowered.ast)
+  let scanner = new Scanner(promoted, constants)
   scanner.visit(lowered.ast)
 
   for (let pass = 0; pass < 3; pass++) {
@@ -784,7 +853,7 @@ export function findTabFieldReads(
     if (!grown) break
 
     promoted = new Map([...promoted, ...scanner.promoted])
-    scanner = new Scanner(promoted)
+    scanner = new Scanner(promoted, constants)
     scanner.visit(lowered.ast)
   }
 
@@ -795,11 +864,17 @@ export function findTabFieldReads(
     const line = lowered.lineOf(read.line, read.column)
     if (!line) continue
 
-    const key = `${String(line)}:${read.field}`
+    // A filter and a field read on one line are two reads, since only the
+    // filter can be answered by the declared hosts.
+    const key = `${String(line)}:${read.field}:${read.patterns ? 'filter' : ''}`
     if (seen.has(key)) continue
 
     seen.add(key)
-    reads.push({line, field: read.field})
+    reads.push({
+      line,
+      field: read.field,
+      ...(read.patterns ? {patterns: read.patterns} : {})
+    })
   }
 
   return reads.sort((a, b) => a.line - b.line)

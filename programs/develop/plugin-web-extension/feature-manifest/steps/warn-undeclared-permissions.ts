@@ -78,14 +78,16 @@ export class WarnUndeclaredPermissions {
                 compilation,
                 this.manifestPath
               )
+              const hosts = declaredHostPatterns(manifest)
               const declared = new Set<string>([
                 ...((manifest.permissions as string[]) || []),
-                ...permissionsGrantedByHosts(declaredHostPatterns(manifest))
+                ...permissionsGrantedByHosts(hosts)
               ])
               const uses = findInjectedOnlyPermissionUses(
                 compilation as unknown as PermissionScanCompilation,
                 declared,
-                scannedPermissions(manifest.manifest_version, this.browser)
+                scannedPermissions(manifest.manifest_version, this.browser),
+                hosts
               )
 
               for (const [api, use] of uses) {
