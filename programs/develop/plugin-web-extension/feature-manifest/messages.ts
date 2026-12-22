@@ -762,6 +762,29 @@ export function geckoCallbackFormUnsupported(
   return lines.join('\n')
 }
 
+// Firefox resolves the namespace and the storage area, so only the call
+// throws, and an await on it stops the code that follows.
+export function geckoMemberUnsupported(
+  file: string,
+  api: string,
+  member: string
+) {
+  const lines: string[] = []
+  lines.push(
+    `${prefix('warn')} ${colors.underline(file)} calls chrome.${api}.${member}, which Firefox does not have.`
+  )
+
+  lines.push(
+    `Firefox ships chrome.${api} without this method, so the call throws a TypeError and an await on it stops the code after it.`
+  )
+
+  lines.push(
+    `A guard on the namespace does not help. Move the call behind a build-time branch on ${colors.blue('import.meta.env.EXTENSION_PUBLIC_BROWSER')}, guard it with ${colors.yellow(`chrome.${api}.${member}?.()`)}, or keep it inside an ${colors.yellow(`if (chrome.${api}.${member})`)} branch.`
+  )
+
+  return lines.join('\n')
+}
+
 export function geckoActionUnsupportedOnMv2(file: string) {
   const lines: string[] = []
   lines.push(

@@ -761,6 +761,38 @@ describe('UpdateManifest Gecko unsupported API warning', () => {
     expect(warnings[0].message).toContain('chrome.sidePanel')
   })
 
+  it('warns when a production firefox build calls storage setAccessLevel, which Firefox lacks', () => {
+    const call =
+      "await chrome.storage.local.setAccessLevel({accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS'})\n"
+    const warnings = run('production', 'firefox', mv3, call)
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0].name).toBe('GeckoUnsupportedApiWarning')
+    expect(warnings[0].file).toBe('background.js')
+    expect(warnings[0].message).toContain(
+      'background.js calls chrome.storage.local.setAccessLevel, which Firefox does not have'
+    )
+
+    expect(warnings[0].message).toContain('setAccessLevel?.()')
+    expect(
+      run(
+        'production',
+        'firefox',
+        mv3,
+        'chrome.storage.session . setAccessLevel({})\n'
+      )
+    ).toHaveLength(1)
+
+    for (const guarded of [
+      'chrome.storage.local.setAccessLevel?.({})\n',
+      'if (chrome.storage.local.setAccessLevel) chrome.storage.local.setAccessLevel({})\n',
+      "chrome.storage.local.get('k')\n"
+    ]) {
+      expect(run('production', 'firefox', mv3, guarded)).toEqual([])
+    }
+
+    expect(run('production', 'chrome', mv3, call)).toEqual([])
+  })
+
   it('warns on a production safari build that calls chrome.sidePanel', () => {
     const warnings = run('production', 'safari', mv3, SIDE_PANEL + ACTION)
     expect(warnings).toHaveLength(1)
