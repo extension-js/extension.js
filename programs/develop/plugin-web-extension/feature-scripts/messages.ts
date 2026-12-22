@@ -782,6 +782,20 @@ export function defaultExportLostToLoaders(
   )
 }
 
+// A scripts/ file nothing declares, which no browser can run as it is.
+export function scriptsFileTopLevelAwaitLeftOut(
+  file: string,
+  line: number,
+  column: number
+) {
+  return (
+    `${file} is left out of the build: it uses await at the top level, outside any function.\n` +
+    `${colors.gray('PATH')} ${colors.underline(`${file}:${line}:${column}`)}\n` +
+    `Every file in scripts/ is built as a classic script, and a classic script only allows await inside an async function, so a browser refuses this file as written. Its output is an empty file and the build goes on.\n` +
+    `If the extension loads it, wrap the code in an async function that runs right away. If it does not, name it in ${colors.blue('exclude')} in extension.config.js.`
+  )
+}
+
 // Thrown, so the bundler's parse error of the wrapped text never shows.
 export function contentScriptTopLevelAwait(
   file: string,
