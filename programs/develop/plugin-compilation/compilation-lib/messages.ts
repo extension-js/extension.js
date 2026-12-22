@@ -574,6 +574,24 @@ export function packageSubpathAliasIsAbove(
   )
 }
 
+// A Node.js tool in scripts/ that an import() with a computed path reaches.
+export function nodeToolingLeftOutOfImport(files: string[]) {
+  const one = files.length === 1
+  const list = files.map((file) => `  ${colors.yellow(file)}`).join('\n')
+
+  return (
+    `${one ? 'A file' : `${files.length} files`} in scripts/ that only ` +
+    `Node.js can run ${one ? 'is' : 'are'} left out of the build:\n${list}\n` +
+    `An import() with a computed path can name any file of its folder, and ` +
+    `${one ? 'this one imports' : 'these import'} a Node.js built-in or ` +
+    `read${one ? 's' : ''} the Node.js process, so no browser loads ` +
+    `${one ? 'it' : 'them'}. The import gets nothing for ${one ? 'it' : 'them'} ` +
+    `and the build goes on. scripts/ leaves the same files out of its ` +
+    `entries, where ${colors.blue('exclude')} in extension.config.js names ` +
+    `any other file to leave out.`
+  )
+}
+
 // A require() the bundler could not resolve, left verbatim in the output.
 export function unresolvedBareRequire(
   request: string,

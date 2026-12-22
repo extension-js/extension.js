@@ -63,7 +63,10 @@ import {
   readDefaultExport,
   refuseDefaultExportLostToLoaders
 } from '../../scripts-lib/default-export'
-import {refuseTopLevelAwait} from '../../scripts-lib/top-level-await'
+import {
+  refuseTopLevelAwait,
+  topLevelAwaitOf
+} from '../../scripts-lib/top-level-await'
 
 export interface ContentScriptLoaderContext {
   getOptions(): {
@@ -881,18 +884,42 @@ export default function contentScriptWrapper(
   }
 
   if (defaultExport.kind !== 'found') {
+    const readAuthored = () => {
+      try {
+        return fs.readFileSync(this.resourcePath, 'utf8')
+      } catch {
+        return undefined
+      }
+    }
+
+    // A file only the scripts/ folder enrolls is no script of the extension
+    // until something loads it, so one no browser can run is left empty.
+    const stray = declaredEntry
+      ? undefined
+      : topLevelAwaitOf(rewrittenSource, this.resourcePath, readAuthored)
+
+    if (stray) {
+      this.emitWarning?.(
+        new Error(
+          messages.scriptsFileTopLevelAwaitLeftOut(
+            projectRelativePath,
+            stray.line,
+            stray.column
+          )
+        )
+      )
+
+      this.callback(null, '', undefined)
+
+      return
+    }
+
     refuseTopLevelAwait(
       rewrittenSource,
       this.resourcePath,
       projectRelativePath,
       Boolean(declaredEntry),
-      () => {
-        try {
-          return fs.readFileSync(this.resourcePath, 'utf8')
-        } catch {
-          return undefined
-        }
-      }
+      readAuthored
     )
 
     readModule({kind: defaultExport.kind})
