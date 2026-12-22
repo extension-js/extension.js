@@ -482,11 +482,15 @@ async function runPreview(
   // A directory that holds a manifest but no package.json is an unpacked
   // extension (a build folder, a downloaded release): preview exactly that,
   // instead of walking up to an ancestor project and looking for its dist.
-  const unpackedDir = explicitUnpackedDir(
-    pathOrRemoteUrl,
-    packageJsonDir,
-    manifestDir
-  )
+  // A start has just compiled the folder it was given, so that folder is
+  // source and the build sits in the project's dist. An archive was not built.
+  const startedFromSource =
+    metadataCommand === 'start' &&
+    Boolean(pathOrRemoteUrl) &&
+    !isArchiveSource(String(pathOrRemoteUrl))
+  const unpackedDir = startedFromSource
+    ? undefined
+    : explicitUnpackedDir(pathOrRemoteUrl, packageJsonDir, manifestDir)
   const outputPath =
     unpackedDir && !previewOptions.outputPath
       ? unpackedDir
