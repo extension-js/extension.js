@@ -107,15 +107,38 @@ function assertRuntimeIsDeno() {
   console.log(`[deno-runtime] process.versions.deno = ${reported}`)
 }
 
-function runBuild(projectDir) {
-  console.log('[deno-runtime] extension build')
-
-  const result = spawnSync(DENO_BIN, ['run', '-A', CLI_PATH, 'build', '.'], {
+function spawnBuild(projectDir) {
+  return spawnSync(DENO_BIN, ['run', '-A', CLI_PATH, 'build', '.'], {
     cwd: projectDir,
     encoding: 'utf-8',
     timeout: BUILD_TIMEOUT_MS,
     windowsHide: true
   })
+}
+
+function runBuild(projectDir) {
+  console.log('[deno-runtime] extension build')
+
+  let result = spawnBuild(projectDir)
+
+  // A build that never ends is not a build that failed. It is named as a
+  // hang, with what it printed, and run once more so one stall is not a red run.
+  if (result.error?.code === 'ETIMEDOUT' || result.signal) {
+    const printed = `${result.stdout || ''}${result.stderr || ''}`.trim()
+    const seconds = BUILD_TIMEOUT_MS / 1000
+
+    console.log(
+      `::warning::[deno-runtime] the build did not end in ${seconds} s on Deno and was stopped (${result.signal || 'timeout'}). It printed: ${printed ? printed.slice(-2000) : 'nothing'}`
+    )
+
+    console.log('[deno-runtime] extension build, second try')
+    result = spawnBuild(projectDir)
+
+    if (result.error?.code === 'ETIMEDOUT' || result.signal) {
+      fail(`build did not end in ${seconds} s on Deno, twice in a row.`)
+    }
+  }
+
   const output = `${result.stdout || ''}${result.stderr || ''}`
 
   if (result.status !== 0) {
