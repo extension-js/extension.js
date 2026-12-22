@@ -779,7 +779,12 @@ function parserOptions(filename: string) {
   }
 
   if (['.js', '.mjs', '.cjs', '.jsx'].includes(extension)) {
-    return {syntax: 'ecmascript', jsx: true, decorators: true}
+    return {
+      syntax: 'ecmascript',
+      jsx: true,
+      decorators: true,
+      explicitResourceManagement: true
+    }
   }
 
   return undefined
