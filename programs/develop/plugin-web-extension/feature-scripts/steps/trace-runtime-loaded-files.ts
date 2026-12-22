@@ -1509,7 +1509,7 @@ export class TraceRuntimeLoadedFiles {
       ...(only ? [] : this.builtPageLinks(run, pageSources, folderPages)),
       // The bundler leaves an address spelled with the extension's id as
       // written, so the file it names is shipped from here.
-      ...(only ? [] : extensionIdAddressedSheets(run.compilation))
+      ...extensionIdAddressedSheets(run)
     ]
 
     // A copy written away from its source asks beside the copy for what its
@@ -4498,15 +4498,24 @@ const EXTENSION_ID_URL =
 
 // The compiled sheets and scripts that hold such an address, each reduced
 // to those url() alone: every other one the bundler resolved itself.
-function extensionIdAddressedSheets(
+const extensionIdSheetsRead = new WeakMap<Compilation, Set<string>>()
+
+function extensionIdAddressedSheets(run: {
   compilation: Compilation
-): Array<{kind: 'css'; content: string; baseRel: string}> {
+  textOf(asset: {name: string; source: {source(): string | Buffer}}): string
+}): Array<{kind: 'css'; content: string; baseRel: string}> {
   const sheets: Array<{kind: 'css'; content: string; baseRel: string}> = []
+  // Each pass of the trace adds files, and each file is read here once.
+  const read = extensionIdSheetsRead.get(run.compilation) ?? new Set<string>()
 
-  for (const asset of compilation.getAssets()) {
-    if (!/\.(?:css|m?js)$/i.test(asset.name)) continue
+  extensionIdSheetsRead.set(run.compilation, read)
 
-    const text = asset.source.source().toString()
+  for (const asset of run.compilation.getAssets()) {
+    if (read.has(asset.name) || !/\.(?:css|m?js)$/i.test(asset.name)) continue
+
+    read.add(asset.name)
+
+    const text = run.textOf(asset)
     if (!text.includes('__MSG_@@extension_id__')) continue
 
     const urls = text.match(EXTENSION_ID_URL)
