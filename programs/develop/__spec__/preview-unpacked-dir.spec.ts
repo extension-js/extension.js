@@ -107,6 +107,54 @@ describe('previewArchiveTarget', () => {
   })
 })
 
+describe('a manifest folder inside a project that depends on Extension.js', () => {
+  const layout = () => {
+    const root = tree({
+      'package.json': JSON.stringify({
+        name: 'repo',
+        devDependencies: {extension: '*'}
+      }),
+      'src/entry-points/manifest.json': MANIFEST,
+      'src/entry-points/background.ts': 'export {}',
+      'dist/chrome/manifest.json': MANIFEST
+    })
+
+    return {root, typed: path.join(root, 'src', 'entry-points')}
+  }
+
+  const loadedBy = async (command: 'start' | 'preview') => {
+    const {root, typed} = layout()
+
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+
+    let loaded: string | undefined
+
+    await extensionPreview(
+      typed,
+      {browser: 'chrome', metadataCommand: command},
+      async (options) => {
+        loaded = options.outPath
+      }
+    )
+
+    return {root, typed, loaded}
+  }
+
+  it('is source to a start, which loads the build it just made', async () => {
+    const {root, loaded} = await loadedBy('start')
+
+    expect(loaded).toBe(path.join(root, 'dist', 'chrome'))
+  })
+
+  it('is still the folder a preview alone loads', async () => {
+    const {typed, loaded} = await loadedBy('preview')
+
+    expect(loaded).toBe(typed)
+  })
+})
+
 describe('a folder named on the command line that holds the manifest', () => {
   it('is the build when the project above it does not depend on Extension.js', async () => {
     const root = tree({
