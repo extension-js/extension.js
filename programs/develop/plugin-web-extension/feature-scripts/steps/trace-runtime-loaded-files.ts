@@ -4440,6 +4440,19 @@ export function extractRuntimeSurfaceReferences(
         const literal = unescapeStringBody(propMatch[2])
         if (literal.trim()) literals.push({literal, reads})
       }
+
+      // A template names the page whole once its text reaches the query or
+      // the hash, whatever the values after that turn out to be.
+      const templateRe = new RegExp(
+        `["']?${prop}["']?\\s*:\\s*\`([^\`$\\\\?#]+)(?:\`|[?#])`,
+        'g'
+      )
+
+      for (const templateMatch of args.matchAll(templateRe)) {
+        if (templateMatch[1].trim()) {
+          literals.push({literal: templateMatch[1], reads})
+        }
+      }
     }
   }
 
