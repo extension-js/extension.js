@@ -61,6 +61,7 @@ import {
   NodeBuiltinsPlugin,
   nodeBuiltinName
 } from './plugin-compilation/node-builtins'
+import {NodeToolingLeftOut} from './plugin-compilation/node-tooling-left-out'
 import {OneDiagnosticPerLocationPlugin} from './plugin-compilation/one-diagnostic-per-location'
 import {PackageRootQueryPlugin} from './plugin-compilation/package-root-query'
 import {PnpSharedCachePlugin} from './plugin-compilation/pnp-shared-cache'
@@ -231,6 +232,7 @@ export default function webpackConfig(
   // Bare require() calls that resolve to no module (dead server-runtime paths
   // in vendored scripts): collected below and warned, left verbatim in output.
   const unresolvedBareRequires = new UnresolvedBareRequires()
+  const nodeToolingLeftOut = new NodeToolingLeftOut(packageJsonDir)
 
   // Both kinds of reference above name a target that may be written later,
   // which a dev session has to notice: see MissingReferenceWatch.
@@ -342,6 +344,7 @@ export default function webpackConfig(
     new FileEventAssistPlugin(),
     // The require stays verbatim in the bundle, matching how Chrome loads it.
     unresolvedBareRequires,
+    nodeToolingLeftOut,
     new ForgetResolvedModuleFolders(),
     new WarnManifestV2OnChromium({
       manifest: manifest as Record<string, unknown> | undefined,
@@ -441,6 +444,19 @@ export default function webpackConfig(
           // Runtime extension-URL self-references: `asset` external emits the
           // request verbatim. Safari's safari-web-extension: scheme counts too.
           return callback(null, request, 'asset')
+        }
+
+        // Only an import() with a computed path asks for a relative file
+        // with no issuer. A Node.js tool it reaches answers with nothing.
+        if (
+          contextInfo?.issuer === '' &&
+          context &&
+          request.startsWith('.') &&
+          nodeToolingLeftOut.leavesOut(
+            path.resolve(context, request.split(/[?#]/)[0])
+          )
+        ) {
+          return callback(null, 'undefined', 'var')
         }
 
         // A CSS url()/new URL() to an asset missing on disk: leave it verbatim

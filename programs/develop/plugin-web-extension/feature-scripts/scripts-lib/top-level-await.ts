@@ -98,6 +98,24 @@ export function findTopLevelAwait(
 
 // The text a loader hands on can sit at other lines than the file as
 // written, so the place is read from the file when it has the same await.
+export function topLevelAwaitOf(
+  source: string,
+  resourcePath: string,
+  readAuthored: () => string | undefined = () => undefined
+): {line: number; column: number} | undefined {
+  const found = findTopLevelAwait(source, resourcePath)
+
+  if (!found) return undefined
+
+  const authored = readAuthored()
+  const written =
+    authored !== undefined && authored !== source
+      ? findTopLevelAwait(authored, resourcePath)
+      : undefined
+
+  return written || found
+}
+
 export function refuseTopLevelAwait(
   source: string,
   resourcePath: string,
@@ -106,16 +124,11 @@ export function refuseTopLevelAwait(
   declared: boolean,
   readAuthored: () => string | undefined = () => undefined
 ): void {
-  const found = findTopLevelAwait(source, resourcePath)
+  const at = topLevelAwaitOf(source, resourcePath, readAuthored)
 
-  if (!found) return
+  if (!at) return
 
-  const authored = readAuthored()
-  const written =
-    authored !== undefined && authored !== source
-      ? findTopLevelAwait(authored, resourcePath)
-      : undefined
-  const {line, column} = written || found
+  const {line, column} = at
 
   const message = messages.contentScriptTopLevelAwait(
     label,
