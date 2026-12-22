@@ -492,6 +492,7 @@ export class TraceRuntimeLoadedFiles {
                 this.traceFetchedFiles(run, only)
                 this.traceGetURLFiles(run, only)
                 this.keepAuthoredPagePaths(run, only)
+                this.traceServedPageLinks(run)
                 this.traceKeptPageFetches(run, only)
                 this.tracePageWorkers(run, only)
                 this.traceNamedFiles(run, only)
@@ -1335,7 +1336,11 @@ export class TraceRuntimeLoadedFiles {
     return outputs
   }
 
-  private traceGetURLFiles(run: TraceRun, only?: Set<string>) {
+  private traceGetURLFiles(
+    run: TraceRun,
+    only?: Set<string>,
+    served?: BuiltPageLinks[]
+  ) {
     const manifest = this.manifestOf(run)
     const declaredSurfaces = manifestDeclaredSourcePaths(manifest)
     // A WebKit build emits no page for a key its filter drops unless a script
@@ -1485,7 +1490,7 @@ export class TraceRuntimeLoadedFiles {
         }
 
     const climbingSaid = new Set<string>()
-    let pending: PendingScan[] = [
+    let pending: PendingScan[] = served ?? [
       ...run.jsAssets(only).map((asset) => ({
         kind: 'js' as const,
         content: run.textOf(asset),
@@ -1896,6 +1901,58 @@ export class TraceRuntimeLoadedFiles {
 
       run.forgetText(ref.assetName)
     }
+  }
+
+  // A page served at a second address asks beside that address for what
+  // it links to, and a page such a link serves has links of its own.
+  private traceServedPageLinks(run: TraceRun) {
+    for (let depth = 0; depth < MAX_TRACE_DEPTH; depth++) {
+      const pages = this.servedPageLinks(run)
+      if (pages.length === 0) return
+
+      this.traceGetURLFiles(run, undefined, pages)
+    }
+  }
+
+  private servedPageLinks(run: TraceRun): BuiltPageLinks[] {
+    const pages: BuiltPageLinks[] = []
+    const written = new Map<string, string>()
+
+    for (const [authored, output] of [
+      ...run.once('surfacePages', () =>
+        this.surfacePageOutputs(run.manifestDir)
+      ),
+      ...run.once('folderPages', () => this.folderPageOutputs(run))
+    ]) {
+      written.set(output, authored)
+    }
+
+    for (const [authored, outputs] of this.relocatedPagesOf(run)) {
+      for (const output of outputs) written.set(output, authored)
+    }
+
+    for (const [address, output] of run.servedPages) {
+      if (run.followedPages.has(address)) continue
+
+      run.followedPages.add(address)
+
+      const asset = run.compilation.getAsset(address)
+      const source = written.get(output)
+      if (!asset || !source) continue
+
+      const content = withoutHtmlComments(asset.source.source().toString())
+      if (!PAGE_LINK_GATE.test(content) || /<base\b/i.test(content)) continue
+
+      pages.push({
+        kind: 'html',
+        content,
+        baseRel: address,
+        sourceBase: source,
+        links: true
+      })
+    }
+
+    return pages
   }
 
   // The pages a compiled page links to, read from its markup as shipped.
@@ -2692,6 +2749,8 @@ class TraceRun {
   readonly hasAsset: (name: string) => boolean
   // The compiled page each authored page path serves a copy of.
   readonly servedPages = new Map<string, string>()
+  // The served addresses whose links were already read.
+  readonly followedPages = new Set<string>()
   // Every name this run put in the output, for the prune after a rebuild.
   readonly written = new Set<string>()
   private readonly queue = new Map<string, CompileRequest>()
