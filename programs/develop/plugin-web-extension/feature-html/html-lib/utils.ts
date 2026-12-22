@@ -29,6 +29,8 @@ interface ParsedHtmlAsset {
   // Subset of `js`: scripts the browser runs once the document is parsed,
   // which is a module script and a script with defer
   deferredJs?: string[]
+  // Subset of `js`: scripts written inside the body that run where they are
+  bodyJs?: string[]
   static?: string[]
   // The sheets the page's own style blocks import, left as written
   imports?: string[]
@@ -51,6 +53,25 @@ export function runsAfterParsing(
 
 // The entry that holds the scripts of a page that wait for the document,
 // when the page also has scripts that run where they are written.
+export function bodyEntryName(feature: string): string {
+  return `${feature}.body`
+}
+
+// Whether a tag sits inside the body, where a plain script sees the
+// elements written before it.
+export function isInBody(node: unknown): boolean {
+  let parent = (node as {parentNode?: {nodeName?: string}} | undefined)
+    ?.parentNode
+
+  while (parent) {
+    if (parent.nodeName === 'body') return true
+
+    parent = (parent as {parentNode?: {nodeName?: string}}).parentNode
+  }
+
+  return false
+}
+
 export function deferredEntryName(feature: string): string {
   return `${feature}.deferred`
 }
@@ -60,6 +81,7 @@ const cloneParsedHtmlAsset = (assets: ParsedHtmlAsset): ParsedHtmlAsset => ({
   js: [...(assets.js || [])],
   moduleJs: [...(assets.moduleJs || [])],
   deferredJs: [...(assets.deferredJs || [])],
+  bodyJs: [...(assets.bodyJs || [])],
   static: [...(assets.static || [])],
   imports: [...(assets.imports || [])],
   authored: {...(assets.authored || {})}
@@ -79,6 +101,7 @@ export function getAssetsFromHtml(
     js: [],
     moduleJs: [],
     deferredJs: [],
+    bodyJs: [],
     static: [],
     imports: [],
     authored: {}
@@ -151,6 +174,8 @@ export function getAssetsFromHtml(
 
             if (runsAfterParsing(childNode?.attrs)) {
               assets.deferredJs?.push(fileAbsolutePath)
+            } else if (isInBody(childNode)) {
+              assets.bodyJs?.push(fileAbsolutePath)
             }
 
             break
