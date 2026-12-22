@@ -26,6 +26,9 @@ interface ParsedHtmlAsset {
   // Subset of `js`: scripts declared `<script type="module">`, the only
   // scripts the browser parses as ES modules
   moduleJs?: string[]
+  // Subset of `js`: scripts the browser runs once the document is parsed,
+  // which is a module script and a script with defer
+  deferredJs?: string[]
   static?: string[]
   // The sheets the page's own style blocks import, left as written
   imports?: string[]
@@ -33,10 +36,30 @@ interface ParsedHtmlAsset {
   authored?: Record<string, string>
 }
 
+// A module script and a script with defer both wait for the parsed
+// document. With async the browser runs a classic script when it arrives.
+export function runsAfterParsing(
+  attrs: Array<{name: string; value: string}> | undefined
+): boolean {
+  const has = (name: string) => (attrs || []).some((a) => a.name === name)
+  const type = (attrs || []).find((a) => a.name === 'type')?.value
+
+  if (String(type || '').toLowerCase() === 'module') return true
+
+  return has('defer') && !has('async')
+}
+
+// The entry that holds the scripts of a page that wait for the document,
+// when the page also has scripts that run where they are written.
+export function deferredEntryName(feature: string): string {
+  return `${feature}.deferred`
+}
+
 const cloneParsedHtmlAsset = (assets: ParsedHtmlAsset): ParsedHtmlAsset => ({
   css: [...(assets.css || [])],
   js: [...(assets.js || [])],
   moduleJs: [...(assets.moduleJs || [])],
+  deferredJs: [...(assets.deferredJs || [])],
   static: [...(assets.static || [])],
   imports: [...(assets.imports || [])],
   authored: {...(assets.authored || {})}
@@ -55,6 +78,7 @@ export function getAssetsFromHtml(
     css: [],
     js: [],
     moduleJs: [],
+    deferredJs: [],
     static: [],
     imports: [],
     authored: {}
@@ -123,6 +147,10 @@ export function getAssetsFromHtml(
 
             if (String(scriptType || '').toLowerCase() === 'module') {
               assets.moduleJs?.push(fileAbsolutePath)
+            }
+
+            if (runsAfterParsing(childNode?.attrs)) {
+              assets.deferredJs?.push(fileAbsolutePath)
             }
 
             break
