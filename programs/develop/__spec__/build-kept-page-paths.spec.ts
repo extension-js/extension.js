@@ -437,3 +437,71 @@ describe('a page only a key Safari drops names', () => {
     expect(fs.existsSync(dist(root, 'sidebar', 'safari'))).toBe(false)
   }, 180_000)
 })
+
+describe('a page a kept page links to', () => {
+  const LINKED_PAGE =
+    '<!doctype html><html><head><meta charset="utf-8"></head>' +
+    '<body><p>LINKED_PAGE</p><img src="seal.png"></body></html>\n'
+
+  const ROOT_FILES = {
+    'manifest.json': JSON.stringify({
+      manifest_version: 3,
+      name: 'kept-page',
+      version: '1.0.0',
+      action: {default_popup: 'popup.html'},
+      content_scripts: [
+        {matches: ['https://example.com/*'], js: ['content.js']}
+      ]
+    }),
+    'popup.html':
+      '<!doctype html><html><head><meta charset="utf-8"></head>' +
+      '<body><a href="privacy.html" target="_blank">Privacy details</a></body></html>\n',
+    'privacy.html': LINKED_PAGE,
+    'seal.png': 'SEAL',
+    'content.js':
+      "document.addEventListener('click', () => {\n" +
+      "  window.open(chrome.runtime.getURL('popup.html'))\n" +
+      '})\n'
+  }
+
+  for (const browser of ['chrome', 'firefox'] as const) {
+    it(`ships beside the address a script opens the popup at on ${browser}`, async () => {
+      const root = project(ROOT_FILES)
+      await build(root, 'production', browser)
+
+      expect(manifestOf(root, browser).action.default_popup).toBe('popup.html')
+      expect(read(root, 'popup.html', browser)).toContain('href="privacy.html"')
+      expect(read(root, 'privacy.html', browser)).toContain('LINKED_PAGE')
+      expect(read(root, 'seal.png', browser)).toBe('SEAL')
+    }, 180_000)
+  }
+
+  it('ships beside a page kept for a path the background compares', async () => {
+    const root = project({
+      ...BASE_FILES,
+      'ui/popup/index.html': POPUP_PAGE.replace(
+        '<script',
+        '<a href="privacy.html">Privacy</a><a href="../about.html">About</a><script'
+      ),
+      'ui/popup/privacy.html': LINKED_PAGE,
+      'ui/popup/seal.png': 'SEAL',
+      'ui/about.html': LINKED_PAGE.replace('seal.png', 'popup/seal.png')
+    })
+    await build(root)
+
+    expect(manifestOf(root).action.default_popup).toBe('ui/popup/index.html')
+    expect(read(root, 'ui/popup/privacy.html')).toContain('LINKED_PAGE')
+    expect(read(root, 'ui/about.html')).toContain('LINKED_PAGE')
+    expect(read(root, 'ui/popup/seal.png')).toBe('SEAL')
+  }, 180_000)
+
+  it('ships nothing more when the page stays at its compiled path alone', async () => {
+    const root = project({...ROOT_FILES, 'content.js': 'console.log(1)\n'})
+    await build(root)
+
+    expect(manifestOf(root).action.default_popup).toBe('action/index.html')
+    expect(read(root, 'action/privacy.html')).toContain('LINKED_PAGE')
+    expect(fs.existsSync(dist(root, 'privacy.html'))).toBe(false)
+    expect(fs.existsSync(dist(root, 'seal.png'))).toBe(false)
+  }, 180_000)
+})
