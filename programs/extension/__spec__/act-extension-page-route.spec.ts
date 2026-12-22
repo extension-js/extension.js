@@ -179,6 +179,38 @@ describe("a tab on the extension's own page, on Chromium", () => {
     )
   })
 
+  it('answers a stale --root there with the code the bridge gives it', async () => {
+    cdpOutcome = {
+      ok: true,
+      value: {
+        url: CHROME_DEMO,
+        outlineError:
+          'no element holds the reference @e4 in this document. Take the outline again without --root to get current references.'
+      }
+    }
+
+    const code = await run([
+      'inspect',
+      '--browser',
+      'chrome',
+      '--context',
+      'page',
+      '--include',
+      'outline',
+      '--root',
+      '@e4',
+      '--output',
+      'json'
+    ])
+    const answer = frame()
+
+    expect(code).not.toBe(0)
+    expect(answer.ok).toBe(false)
+    expect(answer.error.code).toBe('E_TARGET_NOT_FOUND')
+    expect(answer.error.message).toContain('@e4')
+    expect(String(cdpCalls[0].expression)).toContain('out.outlineError')
+  })
+
   it('builds no outline there when none was asked for', async () => {
     await run(['inspect', '--browser', 'chrome', '--context', 'page'])
 

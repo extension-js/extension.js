@@ -1807,6 +1807,8 @@ async function runCommand(
     }
   }
 
+  if (input.op === 'inspect') result = outlineRefusalOf(result) || result
+
   // One code covers three owners of the refusal, so the hint is chosen by the
   // context the caller named.
   if (input.op === 'eval' && bridgeBlamedTheExtensionCsp(result)) {
@@ -1849,9 +1851,29 @@ function outlineExpressionFor(
   })
 }
 
+// A debugger read carries an outline that failed inside its snapshot, so it
+// is refused here under the name the bridge gives the same failure.
+function outlineRefusalOf(result: ActResultLike): ActResultLike | undefined {
+  const failed = (result?.value as {outlineError?: unknown} | null | undefined)
+    ?.outlineError
+
+  if (!result?.ok || typeof failed !== 'string') return undefined
+
+  return {
+    ok: false,
+    error: {
+      name: /^no element holds the reference/.test(failed)
+        ? 'TargetNotFound'
+        : 'EvalError',
+      message: failed
+    } as ActResultLike['error']
+  }
+}
+
 export function inspectOutlineWarnings(
   value: unknown,
-  include: readonly string[]
+  include: readonly string[],
+  requestedMaxChars?: number
 ): string[] {
   const snapshot = (value || {}) as {
     outline?: unknown
@@ -1866,16 +1888,30 @@ export function inspectOutlineWarnings(
     ]
   }
 
-  if (snapshot.outlineTruncated !== true) return []
+  const warnings: string[] = []
+
+  if (
+    include.includes('outline') &&
+    requestedMaxChars !== undefined &&
+    requestedMaxChars > OUTLINE_MOST_MAX_CHARS
+  ) {
+    warnings.push(
+      `--max-chars ${requestedMaxChars} is above the ${OUTLINE_MOST_MAX_CHARS} characters one outline can carry, so ${OUTLINE_MOST_MAX_CHARS} was used`
+    )
+  }
+
+  if (snapshot.outlineTruncated !== true) return warnings
 
   const total = Number(snapshot.outlineLines)
   const omitted = Number(snapshot.outlineOmitted)
 
-  return [
+  warnings.push(
     omitted > 0 && total > 0
       ? `outline cut to ${total - omitted} of ${total} lines by --max-chars. Its last line names what was left out`
       : 'outline cut. Its last line says why'
-  ]
+  )
+
+  return warnings
 }
 
 // What an inspect says about html it did not return in full: a request no
@@ -2290,7 +2326,7 @@ export function registerActCommands(
           augment: (projectPath, browser, result) => {
             const warnings = [
               ...inspectHtmlWarnings(result.value, requestedMaxBytes),
-              ...inspectOutlineWarnings(result.value, include)
+              ...inspectOutlineWarnings(result.value, include, maxChars)
             ]
             const snapshot = result.value as {
               htmlTruncated?: unknown
