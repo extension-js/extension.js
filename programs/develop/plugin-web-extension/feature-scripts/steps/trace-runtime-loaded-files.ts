@@ -14,6 +14,7 @@ import {
   type Compiler,
   DefinePlugin,
   EntryPlugin,
+  ExternalsPlugin,
   javascript as rspackJavascript,
   library as rspackLibrary,
   sources,
@@ -229,7 +230,7 @@ const MAX_TRACE_DEPTH = 8
 // stops a prefix that would take in a whole tree of files.
 const MAX_PREFIX_NAMED_FILES = 1000
 // The copies the getURL trace reads on: scripts, pages and sheets.
-const SCANNED_COPY = /\.(?:js|mjs|html?|css)$/i
+const SCANNED_COPY = /\.(?:js|mjs|html?|css|less)$/i
 const FONT_FILE = /\.(?:woff2?|ttf|otf|eot)$/i
 // The names a font license ships under, with any ending.
 const LICENSE_FILE = /^(?:licen[sc]e|copying|notice)|^ofl\.txt$/i
@@ -275,7 +276,7 @@ const SCRIPT_EXTENSIONS = new Set([
 // What a page shows or reads as it is. A script is the compiler's, and a
 // name the tooling owns is never a file of the extension.
 const WEB_ASSET_FILE =
-  /\.(?:html?|css|png|apng|jpe?g|gif|svg|webp|avif|ico|cur|bmp|woff2?|ttf|otf|eot|mp3|m4a|aac|flac|wav|ogg|oga|opus|mp4|m4v|mov|ogv|webm|vtt|json|txt|csv|xml|pdf|wasm)$/i
+  /\.(?:html?|css|less|png|apng|jpe?g|gif|svg|webp|avif|ico|cur|bmp|woff2?|ttf|otf|eot|mp3|m4a|aac|flac|wav|ogg|oga|opus|mp4|m4v|mov|ogv|webm|vtt|json|txt|csv|xml|pdf|wasm)$/i
 const PROJECT_META_FILE =
   /^(?:manifest|package|package-lock|npm-shrinkwrap|[jt]sconfig(?:\.[\w-]+)?|biome|deno|turbo|lerna|nx|composer|bower|vercel|renovate|firebase|wrangler|tslint|typedoc|nodemon)\.jsonc?$|\.config\.[a-z]+$/i
 
@@ -1582,13 +1583,14 @@ export class TraceRuntimeLoadedFiles {
               ]
             : item.kind === 'html' && item.links
               ? [
-                  ...extractInlineImportLiterals(item.content).map(
-                    (literal) => ({
-                      literal,
-                      baseRel: item.baseRel,
-                      ...besideCopy(literal, item.baseRel, item.sourceBase)
-                    })
-                  ),
+                  ...[
+                    ...extractInlineImportLiterals(item.content),
+                    ...extractScriptCompiledSheetLiterals(item.content)
+                  ].map((literal) => ({
+                    literal,
+                    baseRel: item.baseRel,
+                    ...besideCopy(literal, item.baseRel, item.sourceBase)
+                  })),
                   ...extractPageLinkLiterals(item.content).flatMap(
                     (literal) => {
                       const sourceRel = resolveExtensionPath(
@@ -1881,7 +1883,7 @@ export class TraceRuntimeLoadedFiles {
               baseRel: distRel,
               sourceBase
             })
-          } else if (/\.css$/i.test(distRel)) {
+          } else if (/\.(?:css|less)$/i.test(distRel)) {
             // A sheet copied as written still asks for its fonts and images,
             // and one an injected sheet imports lands on the same page.
             next.push({
@@ -3839,7 +3841,16 @@ async function compileTracedFile(
       library: isModule ? {type: 'module'} : undefined,
       clean: false
     } as unknown as Parameters<Compilation['createChildCompiler']>[1],
-    [entry, importMetaUrl]
+    [
+      entry,
+      importMetaUrl,
+      // A child takes no externals from its parent, and a require() that
+      // names no module has to stay as written here as it does in an entry.
+      new ExternalsPlugin(
+        compiler.options.externalsType || 'var',
+        compiler.options.externals || []
+      )
+    ]
   )
 
   // Applied after the inherited builtins: the module library marks the
@@ -4592,9 +4603,31 @@ const INLINE_IMPORT =
 // blocks import. A base element moves what each of them means.
 function hasFollowedMarkup(html: string): boolean {
   return (
-    (PAGE_LINK_GATE.test(html) || /@import\s/i.test(html)) &&
+    (PAGE_LINK_GATE.test(html) ||
+      /@import\s/i.test(html) ||
+      /\brel\s*=\s*["']?stylesheet\//i.test(html)) &&
     !/<base\b/i.test(html)
   )
+}
+
+const SCRIPT_COMPILED_SHEET_LINK =
+  /<link\s[^>]*?\brel\s*=\s*["']?stylesheet\/[\w-]+[^>]*>/gi
+
+// The sheets a page links for a script of its own to compile in the browser
+// (rel="stylesheet/less"), which that script fetches beside the page.
+function extractScriptCompiledSheetLiterals(html: string): string[] {
+  const literals = new Set<string>()
+
+  for (const tag of withoutHtmlComments(html).matchAll(
+    SCRIPT_COMPILED_SHEET_LINK
+  )) {
+    const literal = /\bhref\s*=\s*(?:"([^"]+)"|'([^']+)')/i.exec(tag[0])
+    const href = (literal?.[1] ?? literal?.[2] ?? '').trim()
+
+    if (href && !/^(?:[a-z][\w+.-]*:|\/\/)/i.test(href)) literals.add(href)
+  }
+
+  return [...literals]
 }
 
 // The local sheets the style blocks of a page import, which the page asks

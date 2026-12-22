@@ -64,6 +64,7 @@ export const NAMED_CODES: Record<string, ErrorCode> = {
   ImportScriptsDependencyMissing: CODES.E_SCRIPT_DEP_MISSING,
   InjectedScriptFilesMissing: CODES.E_SCRIPT_DEP_MISSING,
   UnresolvedBareRequireWarning: CODES.E_SCRIPT_DEP_MISSING,
+  NodeToolingLeftOutWarning: CODES.E_SCRIPT_DEP_MISSING,
   ImportScriptsCompiledSource: CODES.E_SCRIPT_DEP_MISSING,
   InjectedScriptCompiledSource: CODES.E_SCRIPT_DEP_MISSING,
   RuntimeStaticImportFileMissing: CODES.E_SCRIPT_DEP_MISSING,

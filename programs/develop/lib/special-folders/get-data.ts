@@ -160,7 +160,7 @@ function usesNodeProcessOnly(source: string): boolean {
 
 // A tooling script often reaches Node through a sibling it imports, so the
 // relative imports are followed too.
-function isNodeToolingScript(
+export function isNodeToolingScript(
   absPath: string,
   seen: Set<string> = new Set()
 ): boolean {
