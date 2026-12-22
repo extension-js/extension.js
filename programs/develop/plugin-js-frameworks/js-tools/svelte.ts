@@ -24,7 +24,7 @@ import {
   ensureOptionalContractPackageResolved,
   ensureOptionalPackageResolved
 } from '../../lib/optional-deps-resolver'
-import {hasProjectDependency} from '../../lib/project-manifest'
+import {hasFrameworkDependency} from '../../lib/project-manifest'
 import type {DevOptions, JsFramework} from '../../types'
 import {
   loadLoaderOptions,
@@ -177,7 +177,7 @@ export async function maybeUseSvelte(
   if (!isUsingSvelte(projectPath, notices?.svelte)) return undefined
 
   // A project that lists svelte-loader itself compiles with its own copy.
-  const ownLoaderPath = hasProjectDependency(projectPath, 'svelte-loader')
+  const ownLoaderPath = hasFrameworkDependency(projectPath, 'svelte-loader')
     ? await ensureOptionalPackageResolved({
         integration: 'Svelte',
         projectPath,
