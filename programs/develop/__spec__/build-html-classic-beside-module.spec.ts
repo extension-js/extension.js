@@ -42,7 +42,7 @@ async function titleAfterBuild(root: string) {
   const out = path.join(root, 'dist', 'chrome')
   const html = fs.readFileSync(path.join(out, 'action/index.html'), 'utf8')
   const context = vm.createContext({document: {title: ''}})
-  const tags = html.match(/<script[^>]*src="[^"]+"[^>]*>/g) || []
+  const tags = html.match(/<script[^>]*src="[^"]+"[^>]*>/gi) || []
   const src = (tag: string) => /src="([^"]+)"/.exec(tag)?.[1] || ''
   const waits = (tag: string) => /\bdefer\b|type="module"/.test(tag)
 

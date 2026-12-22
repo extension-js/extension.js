@@ -47,7 +47,7 @@ async function build(page: string) {
   expect(summary.errors_count).toBe(0)
 
   const markup = fs.readFileSync(path.join(out, 'options/index.html'), 'utf8')
-  const tags = (markup.match(/<script[^>]*>/g) || []).map((tag) => ({
+  const tags = (markup.match(/<script[^>]*>/gi) || []).map((tag) => ({
     src: /src="([^"]+)"/.exec(tag)?.[1] || '',
     waits: /\bdefer\b|type="module"/.test(tag),
     inHead: markup.indexOf(tag) < markup.indexOf('</head>')
