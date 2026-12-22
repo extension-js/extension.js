@@ -47,6 +47,10 @@ function descriptionRuleFor(browser: string): DescriptionRule | null {
     }
   }
 
+  // An Edge build goes to Microsoft Edge Add-ons, whose documentation
+  // states no limit for this field, so no store is named for it.
+  if (browser === 'edge') return null
+
   if (isChromiumBasedBrowser(browser)) {
     return {
       limit: CHROME_DESCRIPTION_LIMIT,
