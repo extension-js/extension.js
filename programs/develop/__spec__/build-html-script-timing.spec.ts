@@ -1,12 +1,13 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import * as vm from 'node:vm'
 import {describe, expect, it} from 'vitest'
 import {buildProject} from './helpers/build-project'
 import {writeProjectFiles} from './helpers/extension-project'
 import {trackTempFolders} from './helpers/temp-folders'
 
-// A page's scripts become one bundle with one timing. When any of them
-// waits for the parsed document, the bundle waits too, plain scripts first.
+// A page whose scripts have two timings gets a bundle for each: the plain
+// scripts run where they were written, the others wait for the document.
 
 const tempFolder = trackTempFolders()
 
@@ -41,37 +42,53 @@ async function build(page: string) {
   })
 
   const summary = await buildProject(root, {mode: 'production'})
-  const out = path.join(root, 'dist', 'chrome', 'options')
+  const out = path.join(root, 'dist', 'chrome')
 
   expect(summary.errors_count).toBe(0)
 
-  const tags =
-    fs
-      .readFileSync(path.join(out, 'index.html'), 'utf8')
-      .match(/<script[^>]*>/g) || []
-  const order = (
-    fs
-      .readFileSync(path.join(out, 'index.js'), 'utf8')
-      .match(/"(?:global|main|translate|module)"/g) || []
-  ).map((name) => name.slice(1, -1))
+  const markup = fs.readFileSync(path.join(out, 'options/index.html'), 'utf8')
+  const tags = (markup.match(/<script[^>]*>/g) || []).map((tag) => ({
+    src: /src="([^"]+)"/.exec(tag)?.[1] || '',
+    waits: /\bdefer\b|type="module"/.test(tag),
+    inHead: markup.indexOf(tag) < markup.indexOf('</head>')
+  }))
 
-  return {tags, order}
+  // The browser's order: the tags that do not wait, then the ones that do.
+  const context = vm.createContext({
+    document: {querySelectorAll: () => [1]},
+    console
+  })
+  context.window = context
+  context.globalThis = context
+
+  for (const tag of [
+    ...tags.filter((t) => !t.waits),
+    ...tags.filter((t) => t.waits)
+  ]) {
+    vm.runInContext(fs.readFileSync(path.join(out, tag.src), 'utf8'), context)
+  }
+
+  return {tags, order: context.ORDER as string[], found: context.FOUND}
 }
 
-describe('the timing of a page bundle', () => {
-  it('waits for the document when a later script has defer', async () => {
-    const {tags, order} = await build(
+describe('the timing of a page with plain and waiting scripts', () => {
+  it('keeps the plain scripts in place and defers the one written last', async () => {
+    const {tags, order, found} = await build(
       html(
         '<script src="common/global.js"></script><script src="main.js"></script><script src="common/translate.js" defer></script>'
       )
     )
 
-    expect(tags).toHaveLength(1)
-    expect(tags[0]).toMatch(/\bdefer\b/)
+    expect(tags).toEqual([
+      {src: '/options/index.js', waits: false, inHead: true},
+      {src: '/options/index.deferred.js', waits: true, inHead: true}
+    ])
+
     expect(order).toEqual(['global', 'main', 'translate'])
+    expect(found).toBe(1)
   }, 120_000)
 
-  it('runs the plain scripts ahead of a deferred one written first', async () => {
+  it('keeps both places when the deferred script is written first', async () => {
     const {tags, order} = await build(
       html(
         '<script src="common/translate.js" defer></script><script src="common/global.js"></script>',
@@ -79,32 +96,54 @@ describe('the timing of a page bundle', () => {
       )
     )
 
-    expect(tags).toHaveLength(1)
-    expect(tags[0]).toMatch(/\bdefer\b/)
+    expect(tags).toEqual([
+      {src: '/options/index.deferred.js', waits: true, inHead: true},
+      {src: '/options/index.js', waits: false, inHead: false}
+    ])
+
     expect(order).toEqual(['global', 'main', 'translate'])
   }, 120_000)
 
-  it('waits for the document when a plain script comes before a module', async () => {
+  it('gives a module its own bundle after a plain script', async () => {
     const {tags, order} = await build(
       html(
         '<script src="common/global.js"></script><script type="module" src="mod.js"></script>'
       )
     )
 
-    expect(tags).toHaveLength(1)
-    expect(tags[0]).toMatch(/\bdefer\b/)
+    expect(tags).toEqual([
+      {src: '/options/index.js', waits: false, inHead: true},
+      {src: '/options/index.deferred.js', waits: true, inHead: true}
+    ])
+
     expect(order).toEqual(['global', 'module'])
   }, 120_000)
 
-  it('leaves a page of plain scripts running where it was written', async () => {
+  it('builds one bundle for a page of plain scripts', async () => {
     const {tags, order} = await build(
       html(
         '<script src="common/global.js"></script><script src="main.js"></script>'
       )
     )
 
-    expect(tags).toHaveLength(1)
-    expect(tags[0]).not.toMatch(/\bdefer\b/)
+    expect(tags).toEqual([
+      {src: '/options/index.js', waits: false, inHead: true}
+    ])
+
     expect(order).toEqual(['global', 'main'])
+  }, 120_000)
+
+  it('builds one bundle for a page whose scripts all wait', async () => {
+    const {tags, order} = await build(
+      html(
+        '<script src="common/global.js" defer></script><script src="common/translate.js" defer></script>'
+      )
+    )
+
+    expect(tags).toEqual([
+      {src: '/options/index.js', waits: true, inHead: true}
+    ])
+
+    expect(order).toEqual(['global', 'translate'])
   }, 120_000)
 })

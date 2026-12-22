@@ -26,6 +26,9 @@ interface ParsedHtmlAsset {
   // Subset of `js`: scripts declared `<script type="module">`, the only
   // scripts the browser parses as ES modules
   moduleJs?: string[]
+  // Subset of `js`: scripts the browser runs once the document is parsed,
+  // which is a module script and a script with defer
+  deferredJs?: string[]
   static?: string[]
   // The sheets the page's own style blocks import, left as written
   imports?: string[]
@@ -33,20 +36,30 @@ interface ParsedHtmlAsset {
   authored?: Record<string, string>
 }
 
-// A module script and a script with defer both wait for the parsed document.
+// A module script and a script with defer both wait for the parsed
+// document. With async the browser runs a classic script when it arrives.
 export function runsAfterParsing(
   attrs: Array<{name: string; value: string}> | undefined
 ): boolean {
   const has = (name: string) => (attrs || []).some((a) => a.name === name)
   const type = (attrs || []).find((a) => a.name === 'type')?.value
 
-  return String(type || '').toLowerCase() === 'module' || has('defer')
+  if (String(type || '').toLowerCase() === 'module') return true
+
+  return has('defer') && !has('async')
+}
+
+// The entry that holds the scripts of a page that wait for the document,
+// when the page also has scripts that run where they are written.
+export function deferredEntryName(feature: string): string {
+  return `${feature}.deferred`
 }
 
 const cloneParsedHtmlAsset = (assets: ParsedHtmlAsset): ParsedHtmlAsset => ({
   css: [...(assets.css || [])],
   js: [...(assets.js || [])],
   moduleJs: [...(assets.moduleJs || [])],
+  deferredJs: [...(assets.deferredJs || [])],
   static: [...(assets.static || [])],
   imports: [...(assets.imports || [])],
   authored: {...(assets.authored || {})}
@@ -65,6 +78,7 @@ export function getAssetsFromHtml(
     css: [],
     js: [],
     moduleJs: [],
+    deferredJs: [],
     static: [],
     imports: [],
     authored: {}
@@ -111,8 +125,6 @@ export function getAssetsFromHtml(
       return resolveHtmlRefPath(htmlFilePath, baseHref, cleanPath)
     }
 
-    const afterParsing = new Set<string>()
-
     parseHtml(
       htmlDocument as ReturnType<typeof parse5utilities.createNode>,
       ({filePath, childNode, assetType}) => {
@@ -138,7 +150,7 @@ export function getAssetsFromHtml(
             }
 
             if (runsAfterParsing(childNode?.attrs)) {
-              afterParsing.add(fileAbsolutePath)
+              assets.deferredJs?.push(fileAbsolutePath)
             }
 
             break
@@ -167,13 +179,6 @@ export function getAssetsFromHtml(
         }
       }
     )
-
-    // The browser runs the scripts it meets while parsing first, then the
-    // ones that wait for the document, each group in the page's order.
-    assets.js = [
-      ...(assets.js || []).filter((file) => !afterParsing.has(file)),
-      ...(assets.js || []).filter((file) => afterParsing.has(file))
-    ]
   } catch (error) {
     // A deleted HTML file must error, not report an empty page: callers gate
     // on existsSync when a missing file is a state they expect and handle.

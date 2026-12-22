@@ -35,20 +35,24 @@ function project(files: Record<string, string>) {
   return root
 }
 
-// Runs the page's one bundle and answers the title its scripts set.
+// Runs the page's bundles in the browser's order, the ones that wait for
+// the document last, and answers the title its scripts set.
 async function titleAfterBuild(root: string) {
   const summary = await buildProject(root, {mode: 'production'})
-  const out = path.join(root, 'dist', 'chrome', 'action')
-  const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8')
+  const out = path.join(root, 'dist', 'chrome')
+  const html = fs.readFileSync(path.join(out, 'action/index.html'), 'utf8')
   const context = vm.createContext({document: {title: ''}})
+  const tags = html.match(/<script[^>]*src="[^"]+"[^>]*>/g) || []
+  const src = (tag: string) => /src="([^"]+)"/.exec(tag)?.[1] || ''
+  const waits = (tag: string) => /\bdefer\b|type="module"/.test(tag)
 
-  vm.runInContext(fs.readFileSync(path.join(out, 'index.js'), 'utf8'), context)
+  for (const tag of [...tags.filter((t) => !waits(t)), ...tags.filter(waits)]) {
+    vm.runInContext(fs.readFileSync(path.join(out, src(tag)), 'utf8'), context)
+  }
 
   return {
     errors: summary.errors_count,
-    scripts: [...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(
-      (match) => match[1]
-    ),
+    scripts: tags.map(src),
     title: (context as {document: {title: string}}).document.title
   }
 }

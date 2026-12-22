@@ -67,12 +67,11 @@ describe('getAssetsFromHtml', () => {
     const htmlPath = path.join(dir, 'index.html')
     fs.writeFileSync(htmlPath, html, 'utf8')
     const res = getAssetsFromHtml(htmlPath)
-    // The order the browser runs them in: a module waits for the document.
     expect(res.js).toEqual([
-      path.join(dir, 'classic.js'),
-      path.join(dir, 'legacy.js'),
       path.join(dir, 'main.js'),
-      path.join(dir, 'upper.js')
+      path.join(dir, 'upper.js'),
+      path.join(dir, 'classic.js'),
+      path.join(dir, 'legacy.js')
     ])
 
     expect(res.moduleJs).toEqual([
