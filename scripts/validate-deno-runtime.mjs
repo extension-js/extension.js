@@ -123,7 +123,7 @@ function runBuild(projectDir) {
 
   // A build that never ends is not a build that failed. It is named as a
   // hang, with what it printed, and run once more so one stall is not a red run.
-  if (result.error?.code === 'ETIMEDOUT' || result.signal) {
+  if (result.signal) {
     const printed = `${result.stdout || ''}${result.stderr || ''}`.trim()
     const seconds = BUILD_TIMEOUT_MS / 1000
 
@@ -134,7 +134,7 @@ function runBuild(projectDir) {
     console.log('[deno-runtime] extension build, second try')
     result = spawnBuild(projectDir)
 
-    if (result.error?.code === 'ETIMEDOUT' || result.signal) {
+    if (result.signal) {
       fail(`build did not end in ${seconds} s on Deno, twice in a row.`)
     }
   }
