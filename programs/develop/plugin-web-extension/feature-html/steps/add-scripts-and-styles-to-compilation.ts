@@ -147,13 +147,24 @@ export class AddScriptsAndStylesToCompilation {
             : scripts
         }
 
+        // A plain script in the body sees the elements above it and one in
+        // the head sees none, so each place keeps a bundle of its own.
+        const bodyJs = new Set(htmlAssets?.bodyJs || [])
+        const headScripts = plainScripts.filter((asset) => !bodyJs.has(asset))
+        const bodyScripts = plainScripts.filter((asset) => bodyJs.has(asset))
+        const twoPlaces = headScripts.length > 0 && bodyScripts.length > 0
+        const bodyEntry = htmlUtils.bodyEntryName(feature)
         const deferredEntry = htmlUtils.deferredEntryName(feature)
         const layer = feature.startsWith('sandbox/')
           ? {layer: EXTENSIONJS_SANDBOX_LAYER}
           : {}
 
         const fileAssets = [
-          ...(twoTimings ? timedUnit(feature, plainScripts) : jsImports),
+          ...(twoPlaces
+            ? timedUnit(feature, headScripts)
+            : twoTimings
+              ? timedUnit(feature, plainScripts)
+              : jsImports),
           ...cssAssets
         ]
 
@@ -163,6 +174,14 @@ export class AddScriptsAndStylesToCompilation {
           compiler.options.entry = {
             ...compiler.options.entry,
             [feature]: {import: fileAssets, ...layer},
+            ...(twoPlaces
+              ? {
+                  [bodyEntry]: {
+                    import: timedUnit(bodyEntry, bodyScripts),
+                    ...layer
+                  }
+                }
+              : {}),
             ...(twoTimings
               ? {
                   [deferredEntry]: {

@@ -88,7 +88,7 @@ describe('the timing of a page with plain and waiting scripts', () => {
     expect(found).toBe(1)
   }, 120_000)
 
-  it('keeps both places when the deferred script is written first', async () => {
+  it('builds a bundle for the head, one for the body and one that waits', async () => {
     const {tags, order} = await build(
       html(
         '<script src="common/translate.js" defer></script><script src="common/global.js"></script>',
@@ -98,7 +98,8 @@ describe('the timing of a page with plain and waiting scripts', () => {
 
     expect(tags).toEqual([
       {src: '/options/index.deferred.js', waits: true, inHead: true},
-      {src: '/options/index.js', waits: false, inHead: false}
+      {src: '/options/index.js', waits: false, inHead: true},
+      {src: '/options/index.body.js', waits: false, inHead: false}
     ])
 
     expect(order).toEqual(['global', 'main', 'translate'])
@@ -145,5 +146,21 @@ describe('the timing of a page with plain and waiting scripts', () => {
     ])
 
     expect(order).toEqual(['global', 'translate'])
+  }, 120_000)
+
+  it('keeps a plain script of the head and one of the body each at its place', async () => {
+    const {tags, order} = await build(
+      html(
+        '<script src="common/global.js"></script>',
+        '<script src="main.js"></script>'
+      )
+    )
+
+    expect(tags).toEqual([
+      {src: '/options/index.js', waits: false, inHead: true},
+      {src: '/options/index.body.js', waits: false, inHead: false}
+    ])
+
+    expect(order).toEqual(['global', 'main'])
   }, 120_000)
 })
