@@ -1439,9 +1439,15 @@ export class TraceRuntimeLoadedFiles {
     )
     let shippedByWar: Set<string> | undefined
     const seen = run.seen.getURL
-    const pageSources = new Map(
-      [...surfacePages].map(([sourceRel, output]) => [output, sourceRel])
-    )
+    // One source may feed two manifest keys, and each built page is its own.
+    const pageSources = new Map([
+      ...[...relocatedPages].flatMap(([sourceRel, outputs]) =>
+        outputs.map((output) => [output, sourceRel] as const)
+      ),
+      ...[...surfacePages].map(
+        ([sourceRel, output]) => [output, sourceRel] as const
+      )
+    ])
     const relocatedSurfaceRefs: Array<{
       assetName: string
       literal: string
