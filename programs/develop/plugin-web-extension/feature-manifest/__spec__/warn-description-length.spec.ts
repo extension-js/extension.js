@@ -87,8 +87,35 @@ describe('findDescriptionLimitHit', () => {
     })
 
     expect(
-      findDescriptionLimitHit({description: over(132)}, 'edge')
+      findDescriptionLimitHit({description: over(132)}, 'brave')
     ).toMatchObject({kind: 'over', length: 133, rule: {limit: 132}})
+  })
+
+  it('names no store for an edge build, which goes to another one', () => {
+    expect(findDescriptionLimitHit({description: over(132)}, 'edge')).toBeNull()
+    expect(
+      makeCompiler('edge').runCompilation({name: 'x', description: over(132)})
+    ).toEqual([])
+  })
+
+  it('writes the article the browser name takes', () => {
+    const line = (browser: string) =>
+      messages.manifestDescriptionOverStoreLimit(
+        browser,
+        133,
+        132,
+        'the Chrome Web Store'
+      )
+
+    expect(line('opera')).toContain('refuses an opera build')
+    expect(line('chrome')).toContain('refuses a chrome build')
+    expect(
+      messages.manifestDescriptionMissingForStore(
+        'safari',
+        'App Store Connect',
+        112
+      )
+    ).toContain('refuses a safari build')
   })
 
   it('names a missing description on safari only', () => {
