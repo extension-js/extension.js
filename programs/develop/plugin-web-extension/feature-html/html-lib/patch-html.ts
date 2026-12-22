@@ -33,7 +33,8 @@ import {
   getFilePath,
   htmlStaticAssetOutputName,
   resolveHtmlRefPath,
-  resolveStaticAttributeName
+  resolveStaticAttributeName,
+  runsAfterParsing
 } from './utils'
 
 function warnIfPublicRootAssetMissing(
@@ -335,6 +336,20 @@ export function patchHtml(
         !compilation.getAsset(entryFile)
       ) {
         compilation.emitAsset(entryFile, new sources.RawSource(''))
+      }
+
+      // One bundle has one timing. A script that waits for the document
+      // would find none if the bundle ran where a plain script does.
+      if (
+        firstScriptAttrs &&
+        !runsAfterParsing(firstScriptAttrs) &&
+        bundledScriptNodes.some((node) =>
+          runsAfterParsing(
+            (node as {attrs?: Array<{name: string; value: string}>}).attrs
+          )
+        )
+      ) {
+        firstScriptAttrs = [...firstScriptAttrs, {name: 'defer', value: ''}]
       }
 
       if (bundledScriptNodes.length > 0) {

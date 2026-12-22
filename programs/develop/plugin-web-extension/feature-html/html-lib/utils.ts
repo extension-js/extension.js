@@ -33,6 +33,16 @@ interface ParsedHtmlAsset {
   authored?: Record<string, string>
 }
 
+// A module script and a script with defer both wait for the parsed document.
+export function runsAfterParsing(
+  attrs: Array<{name: string; value: string}> | undefined
+): boolean {
+  const has = (name: string) => (attrs || []).some((a) => a.name === name)
+  const type = (attrs || []).find((a) => a.name === 'type')?.value
+
+  return String(type || '').toLowerCase() === 'module' || has('defer')
+}
+
 const cloneParsedHtmlAsset = (assets: ParsedHtmlAsset): ParsedHtmlAsset => ({
   css: [...(assets.css || [])],
   js: [...(assets.js || [])],
@@ -101,6 +111,8 @@ export function getAssetsFromHtml(
       return resolveHtmlRefPath(htmlFilePath, baseHref, cleanPath)
     }
 
+    const afterParsing = new Set<string>()
+
     parseHtml(
       htmlDocument as ReturnType<typeof parse5utilities.createNode>,
       ({filePath, childNode, assetType}) => {
@@ -123,6 +135,10 @@ export function getAssetsFromHtml(
 
             if (String(scriptType || '').toLowerCase() === 'module') {
               assets.moduleJs?.push(fileAbsolutePath)
+            }
+
+            if (runsAfterParsing(childNode?.attrs)) {
+              afterParsing.add(fileAbsolutePath)
             }
 
             break
@@ -151,6 +167,13 @@ export function getAssetsFromHtml(
         }
       }
     )
+
+    // The browser runs the scripts it meets while parsing first, then the
+    // ones that wait for the document, each group in the page's order.
+    assets.js = [
+      ...(assets.js || []).filter((file) => !afterParsing.has(file)),
+      ...(assets.js || []).filter((file) => afterParsing.has(file))
+    ]
   } catch (error) {
     // A deleted HTML file must error, not report an empty page: callers gate
     // on existsSync when a missing file is a state they expect and handle.
