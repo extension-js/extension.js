@@ -437,6 +437,20 @@ const BASE64 =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
 const CONCAT_UMD_WRAP_OPEN = ';(function (module, exports, define, require) {'
+// For a group that brings its own define and require, which a hidden name
+// would leave undefined at the calls that come after.
+const CONCAT_OWN_LOADER_WRAP_OPEN = ';(function (module, exports) {'
+
+// A script that installs define and require on the global and then calls
+// define by its bare name, the way a packaged AMD build does.
+function hostsItsOwnLoader(source: string): boolean {
+  return (
+    /\.define\s*=/.test(source) &&
+    /\.require\s*=/.test(source) &&
+    /(?:^|[^.\w$])define\s*\(/.test(source)
+  )
+}
+
 const CONCAT_UMD_WRAP_CLOSE =
   '}).call(typeof globalThis !== "undefined" ? globalThis : this, void 0, void 0, void 0, void 0);'
 
@@ -499,7 +513,18 @@ export default function classicConcatLoader(
 
   // Param-shadowing require/module/exports/define stops rspack from statically
   // collecting UMD require() calls and makes UMD guards take the browser branch.
-  outputLines.push(CONCAT_UMD_WRAP_OPEN)
+  const ownLoader = jsFiles.some((file) => {
+    try {
+      return hostsItsOwnLoader(fs.readFileSync(file, 'utf8'))
+    } catch {
+      return false
+    }
+  })
+
+  outputLines.push(
+    ownLoader ? CONCAT_OWN_LOADER_WRAP_OPEN : CONCAT_UMD_WRAP_OPEN
+  )
+
   lineMappings.push(null)
 
   if (feature) {
