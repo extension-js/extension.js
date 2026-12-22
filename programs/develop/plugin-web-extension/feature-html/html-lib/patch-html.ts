@@ -33,7 +33,8 @@ import {
   getFilePath,
   htmlStaticAssetOutputName,
   resolveHtmlRefPath,
-  resolveStaticAttributeName
+  resolveStaticAttributeName,
+  runsAfterParsing
 } from './utils'
 
 function warnIfPublicRootAssetMissing(
@@ -94,6 +95,8 @@ function insertBefore(
 // anchors relative refs. Without it the source file is read from disk.
 // optionsDialogFloor asks for the min-height style Chrome's embedded options
 // dialog needs, decided by the caller from the manifest and browser.
+type ScriptAttrs = Array<{name: string; value: string}>
+
 const SCRIPT_FILE = /\.(?:c|m)?[jt]sx?$/i
 
 // Whether the config gives this page's entry a script file to bundle.
@@ -119,7 +122,11 @@ export function patchHtml(
   manifestDir?: string,
   siblingScripts: string[] = [],
   html?: string,
-  options: {optionsDialogFloor?: boolean; entryScript?: string} = {}
+  options: {
+    optionsDialogFloor?: boolean
+    entryScript?: string
+    deferred?: {entryScript: string; siblingScripts: string[]}
+  } = {}
 ): string {
   const htmlFile = typeof html === 'string' ? html : readHtmlText(htmlEntry)
   const htmlDocument = parse5utilities.parse(htmlFile)
@@ -337,26 +344,59 @@ export function patchHtml(
         compilation.emitAsset(entryFile, new sources.RawSource(''))
       }
 
+      const waits = (node: parse5utilities.ParsedNode) =>
+        runsAfterParsing((node as {attrs?: ScriptAttrs}).attrs)
+      // A page with two timings has a bundle for each, and each takes the
+      // place and the attributes of the scripts it was built from.
+      const bundles = options.deferred
+        ? [
+            {
+              nodes: bundledScriptNodes.filter((node) => !waits(node)),
+              src: entryScript,
+              siblings: siblingScripts
+            },
+            {
+              nodes: bundledScriptNodes.filter(waits),
+              src: options.deferred.entryScript,
+              siblings: options.deferred.siblingScripts
+            }
+          ]
+        : [
+            {
+              nodes: bundledScriptNodes,
+              src: entryScript,
+              siblings: siblingScripts
+            }
+          ]
+
       if (bundledScriptNodes.length > 0) {
-        // Swap the last original tag for the bundle tag in place; drop the rest.
-        // Execution order relative to inline and preserved tags stays the author's.
-        for (const scriptNode of bundledScriptNodes.slice(0, -1)) {
-          parse5utilities.remove(
-            scriptNode as Parameters<typeof parse5utilities.remove>[0]
-          )
+        for (const bundle of bundles) {
+          if (bundle.nodes.length === 0) continue
+
+          const tagAttrs = options.deferred
+            ? [...((bundle.nodes[0] as {attrs?: ScriptAttrs}).attrs || [])]
+            : firstScriptAttrs
+
+          // Swap the last original tag for the bundle tag in place; drop the rest.
+          // Execution order relative to inline and preserved tags stays the author's.
+          for (const scriptNode of bundle.nodes.slice(0, -1)) {
+            parse5utilities.remove(
+              scriptNode as Parameters<typeof parse5utilities.remove>[0]
+            )
+          }
+
+          const lastScriptNode = bundle.nodes[
+            bundle.nodes.length - 1
+          ] as ReturnType<typeof parse5utilities.createNode>
+
+          // Sibling chunks go right before the entry tag so they keep the
+          // author's position relative to inline and preserved scripts.
+          for (const src of bundle.siblings) {
+            insertBefore(lastScriptNode, createScriptTag(src, tagAttrs))
+          }
+
+          lastScriptNode.attrs = scriptTagAttrs(bundle.src, tagAttrs)
         }
-
-        const lastScriptNode = bundledScriptNodes[
-          bundledScriptNodes.length - 1
-        ] as ReturnType<typeof parse5utilities.createNode>
-
-        // Sibling chunks go right before the entry tag so they keep the
-        // author's position relative to inline and preserved scripts.
-        for (const src of siblingScripts) {
-          insertBefore(lastScriptNode, createScriptTag(src, firstScriptAttrs))
-        }
-
-        lastScriptNode.attrs = scriptTagAttrs(entryScript, firstScriptAttrs)
       } else if (bodyNode) {
         injectJsScript(bodyNode, entryScript, firstScriptAttrs, siblingScripts)
       }
