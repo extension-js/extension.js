@@ -1506,7 +1506,10 @@ export class TraceRuntimeLoadedFiles {
         ...sheet
       })),
       // A link in a compiled page is asked for beside that page, once.
-      ...(only ? [] : this.builtPageLinks(run, pageSources, folderPages))
+      ...(only ? [] : this.builtPageLinks(run, pageSources, folderPages)),
+      // The bundler leaves an address spelled with the extension's id as
+      // written, so the file it names is shipped from here.
+      ...extensionIdAddressedSheets(run)
     ]
 
     // A copy written away from its source asks beside the copy for what its
@@ -4489,6 +4492,41 @@ export function extractRuntimeSurfaceReferences(
 // one spelling Chromium reads from the extension in a sheet it injects.
 const EXTENSION_ID_ADDRESS =
   /^(?:chrome|moz)-extension:\/\/__MSG_@@extension_id__\//i
+
+const EXTENSION_ID_URL =
+  /url\(\s*["']?(?:chrome|moz)-extension:\/\/__MSG_@@extension_id__\/[^)"'\s]+["']?\s*\)/gi
+
+// The compiled sheets and scripts that hold such an address, each reduced
+// to those url() alone: every other one the bundler resolved itself.
+const extensionIdSheetsRead = new WeakMap<Compilation, Set<string>>()
+
+function extensionIdAddressedSheets(run: {
+  compilation: Compilation
+  textOf(asset: {name: string; source: {source(): string | Buffer}}): string
+}): Array<{kind: 'css'; content: string; baseRel: string}> {
+  const sheets: Array<{kind: 'css'; content: string; baseRel: string}> = []
+  // Each pass of the trace adds files, and each file is read here once.
+  const read = extensionIdSheetsRead.get(run.compilation) ?? new Set<string>()
+
+  extensionIdSheetsRead.set(run.compilation, read)
+
+  for (const asset of run.compilation.getAssets()) {
+    if (read.has(asset.name) || !/\.(?:css|m?js)$/i.test(asset.name)) continue
+
+    read.add(asset.name)
+
+    const text = run.textOf(asset)
+    if (!text.includes('__MSG_@@extension_id__')) continue
+
+    const urls = text.match(EXTENSION_ID_URL)
+
+    if (urls) {
+      sheets.push({kind: 'css', content: urls.join('\n'), baseRel: asset.name})
+    }
+  }
+
+  return sheets
+}
 
 // Extract url() and @import targets from a stylesheet the build copied as
 // written, so the fonts and images it asks for ship with it.
