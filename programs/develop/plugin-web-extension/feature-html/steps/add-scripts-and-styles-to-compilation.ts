@@ -100,9 +100,28 @@ export class AddScriptsAndStylesToCompilation {
               /\.(js|cjs)$/i.test(asset) &&
               isClassicScript(asset)
           )
+        // Beside a module script a classic one still owns the global scope,
+        // which the module reads, so the classic ones stay one classic unit.
+        const classicBesideModule = jsAssets.some((asset) =>
+          moduleJsAssets.has(asset)
+        )
+          ? jsAssets.filter(
+              (asset) =>
+                !moduleJsAssets.has(asset) &&
+                /\.(js|cjs)$/i.test(asset) &&
+                isClassicScript(asset)
+            )
+          : []
         const jsImports = concatenateClassic
           ? [classicConcatEntry(feature, jsAssets)]
-          : jsAssets
+          : classicBesideModule.length > 0
+            ? [
+                classicConcatEntry(feature, classicBesideModule),
+                ...jsAssets.filter(
+                  (asset) => !classicBesideModule.includes(asset)
+                )
+              ]
+            : jsAssets
 
         const fileAssets = [...jsImports, ...cssAssets]
 
