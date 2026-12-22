@@ -54,6 +54,13 @@ describe('a using declaration in a JavaScript file', () => {
       const context = vm.createContext({chrome: quiet, document: quiet})
 
       context.self = context
+      // A browser that runs `using` has the symbol. A vm realm of an older
+      // Node has none, so the stand-in gets one.
+      vm.runInContext(
+        'if (!Symbol.dispose) Object.defineProperty(Symbol, "dispose", {value: Symbol("dispose")})',
+        context
+      )
+
       context.window = context
       vm.runInContext(
         fs.readFileSync(path.join(root, 'dist', 'chrome', file), 'utf8'),
