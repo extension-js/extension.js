@@ -250,16 +250,16 @@ export class ApplyDevDefaults {
           // An optional permission counts as undeclared here: the shipped
           // build has it only after a runtime request the dev build skips.
           try {
+            const hosts = declaredHostPatterns(canonicalManifest)
             const declared = new Set<string>([
               ...((canonicalManifest.permissions as string[]) || []),
-              ...permissionsGrantedByHosts(
-                declaredHostPatterns(canonicalManifest)
-              )
+              ...permissionsGrantedByHosts(hosts)
             ])
             const uses = findInjectedOnlyPermissionUses(
               compilation as unknown as PermissionScanCompilation,
               declared,
-              injectedPermissions
+              injectedPermissions,
+              hosts
             )
 
             for (const [api, use] of uses) {
