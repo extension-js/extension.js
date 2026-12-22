@@ -33,9 +33,12 @@ describe('a page opened by a template literal url', () => {
       'js/background.js': [
         'const state = {tabId: 1}',
         'chrome.runtime.onMessage.addListener((message) => {',
-        '  if (message === "preview") chrome.tabs.create({url: `preview.html?tabId=${state.tabId}`})',
-        '  if (message === "download") chrome.windows.create({url: `/downloader.html?${new URLSearchParams(message)}`})',
-        '  if (message === "guide") chrome.tabs.create({url: `guide.html#${message}`})',
+        '  if (message === "preview") chrome.tabs.create({url: `preview.html?tabId=$' +
+          '{state.tabId}`})',
+        '  if (message === "download") chrome.windows.create({url: `/downloader.html?$' +
+          '{new URLSearchParams(message)}`})',
+        '  if (message === "guide") chrome.tabs.create({url: `guide.html#$' +
+          '{message}`})',
         '  if (message === "plain") chrome.tabs.create({url: "plain.html?from=" + state.tabId})',
         '})',
         ''

@@ -50,14 +50,16 @@ describe('extractRuntimeSurfaceLiterals', () => {
 
   it('reads a page from a template up to its query or its hash', () => {
     const source = [
-      'chrome.tabs.create({url: `preview.html?tabId=${G.tabId}`})',
-      'chrome.windows.create({url: `/downloader.html?${new URLSearchParams(p)}`})',
-      'chrome.tabs.create({url: `guide.html#${section}`, active: false})',
+      'chrome.tabs.create({url: `preview.html?tabId=$' + '{G.tabId}`})',
+      'chrome.windows.create({url: `/downloader.html?$' +
+        '{new URLSearchParams(p)}`})',
+      'chrome.tabs.create({url: `guide.html#$' + '{section}`, active: false})',
       'chrome.tabs.create({url: `plain.html`})',
-      'chrome.offscreen.createDocument({url: `off.html?mode=${mode}`, reasons: []})',
-      'chrome.tabs.create({url: `${base}/unknown.html`})',
-      'chrome.tabs.create({url: `pages/${name}.html`})',
-      'chrome.tabs.create({url: `half-${name}.html?x=1`})'
+      'chrome.offscreen.createDocument({url: `off.html?mode=$' +
+        '{mode}`, reasons: []})',
+      'chrome.tabs.create({url: `$' + '{base}/unknown.html`})',
+      'chrome.tabs.create({url: `pages/$' + '{name}.html`})',
+      'chrome.tabs.create({url: `half-$' + '{name}.html?x=1`})'
     ].join('\n')
 
     expect(extractRuntimeSurfaceLiterals(source).sort()).toEqual([
