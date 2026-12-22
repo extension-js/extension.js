@@ -17,7 +17,7 @@ import {hasPrivateFileName} from '../../../lib/public-private-files'
 import {isOsPathUnder} from '../../../lib/real-path'
 import type {FilepathList} from '../../../types'
 import {externalAssetOutputPath} from '../../feature-manifest/normalize-manifest-path'
-import {type HtmlStaticAttribute, parseHtml} from './parse-html'
+import {type HtmlStaticAttribute, parseHtml, rewriteCssUrl} from './parse-html'
 import {readHtmlText} from './read-html'
 
 interface ParsedHtmlAsset {
@@ -27,6 +27,8 @@ interface ParsedHtmlAsset {
   // scripts the browser parses as ES modules
   moduleJs?: string[]
   static?: string[]
+  // The sheets the page's own style blocks import, left as written
+  imports?: string[]
   // Resolved path to the reference as the author typed it
   authored?: Record<string, string>
 }
@@ -36,6 +38,7 @@ const cloneParsedHtmlAsset = (assets: ParsedHtmlAsset): ParsedHtmlAsset => ({
   js: [...(assets.js || [])],
   moduleJs: [...(assets.moduleJs || [])],
   static: [...(assets.static || [])],
+  imports: [...(assets.imports || [])],
   authored: {...(assets.authored || {})}
 })
 
@@ -53,6 +56,7 @@ export function getAssetsFromHtml(
     js: [],
     moduleJs: [],
     static: [],
+    imports: [],
     authored: {}
   }
 
@@ -136,6 +140,10 @@ export function getAssetsFromHtml(
             }
 
             assets.static?.push(fileAbsolutePath)
+            keepAuthored()
+            break
+          case 'import':
+            assets.imports?.push(fileAbsolutePath)
             keepAuthored()
             break
           default:
@@ -306,6 +314,32 @@ export function applyRewrittenStaticUrl(
       attributeName,
       rewriteSrcsetCandidate(current, cleanPath, value)
     )
+  }
+
+  if (attributeName === 'style' || attributeName === 'styleText') {
+    // The new address ends with the query and hash its own spelling had.
+    const {search, hash} = cleanAssetUrl(value)
+    const from = cleanPath + search + hash
+
+    if (attributeName === 'style') {
+      const current = parse5utilities.getAttribute(node, 'style') || ''
+
+      return parse5utilities.setAttribute(
+        node,
+        'style',
+        rewriteCssUrl(current, from, value)
+      )
+    }
+
+    for (const child of (node as {childNodes?: unknown[]}).childNodes || []) {
+      const text = child as {nodeName?: string; value?: string}
+
+      if (text.nodeName === '#text' && text.value) {
+        text.value = rewriteCssUrl(text.value, from, value)
+      }
+    }
+
+    return node
   }
 
   return parse5utilities.setAttribute(node, attributeName, value)

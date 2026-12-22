@@ -53,7 +53,12 @@ function javaScriptError(
 function cssError(
   errorSourcePath: string,
   missingFilePath: string,
-  opts?: {publicRootHint?: boolean; deadRefHint?: boolean; copiedPage?: boolean}
+  opts?: {
+    publicRootHint?: boolean
+    deadRefHint?: boolean
+    copiedPage?: boolean
+    imported?: boolean
+  }
 ) {
   const lines: string[] = []
   lines.push(`The page references a stylesheet that doesn't exist.`)
@@ -70,14 +75,16 @@ function cssError(
     // A built page gets one link to its bundled sheet and loses the tags it
     // was written with. A copied page keeps its tags, so its browser asks.
     lines.push(
-      opts.copiedPage
+      opts.copiedPage || opts.imported
         ? `Chrome loads the page anyway and 404s this reference silently, so it is likely dead code.`
         : `The build leaves this reference out of the page, so the page loads and no 404 appears in DevTools (likely dead code).`
     )
   }
 
   lines.push(
-    `Update the ${colors.blue('<link>')} href to point to a file that exists.`
+    opts?.imported
+      ? `Update the ${colors.blue('@import')} in the page's style block to point to a file that exists.`
+      : `Update the ${colors.blue('<link>')} href to point to a file that exists.`
   )
 
   if (opts?.deadRefHint) {
@@ -157,6 +164,8 @@ export function fileNotFound(
     copiedPage?: boolean
     // The tag that named the file, which says more than an ending does.
     kind?: 'script' | 'style'
+    // A sheet a style block of the page imports, which stays as written.
+    imported?: boolean
   }
 ) {
   if (!errorSourcePath) {
