@@ -1505,7 +1505,10 @@ export class TraceRuntimeLoadedFiles {
         ...sheet
       })),
       // A link in a compiled page is asked for beside that page, once.
-      ...(only ? [] : this.builtPageLinks(run, pageSources, folderPages))
+      ...(only ? [] : this.builtPageLinks(run, pageSources, folderPages)),
+      // The bundler leaves an address spelled with the extension's id as
+      // written, so the file it names is shipped from here.
+      ...(only ? [] : extensionIdAddressedSheets(run.compilation))
     ]
 
     // A copy written away from its source asks beside the copy for what its
@@ -4478,6 +4481,32 @@ export function extractRuntimeSurfaceReferences(
 // one spelling Chromium reads from the extension in a sheet it injects.
 const EXTENSION_ID_ADDRESS =
   /^(?:chrome|moz)-extension:\/\/__MSG_@@extension_id__\//i
+
+const EXTENSION_ID_URL =
+  /url\(\s*["']?(?:chrome|moz)-extension:\/\/__MSG_@@extension_id__\/[^)"'\s]+["']?\s*\)/gi
+
+// The compiled sheets and scripts that hold such an address, each reduced
+// to those url() alone: every other one the bundler resolved itself.
+function extensionIdAddressedSheets(
+  compilation: Compilation
+): Array<{kind: 'css'; content: string; baseRel: string}> {
+  const sheets: Array<{kind: 'css'; content: string; baseRel: string}> = []
+
+  for (const asset of compilation.getAssets()) {
+    if (!/\.(?:css|m?js)$/i.test(asset.name)) continue
+
+    const text = asset.source.source().toString()
+    if (!text.includes('__MSG_@@extension_id__')) continue
+
+    const urls = text.match(EXTENSION_ID_URL)
+
+    if (urls) {
+      sheets.push({kind: 'css', content: urls.join('\n'), baseRel: asset.name})
+    }
+  }
+
+  return sheets
+}
 
 // Extract url() and @import targets from a stylesheet the build copied as
 // written, so the fonts and images it asks for ship with it.
