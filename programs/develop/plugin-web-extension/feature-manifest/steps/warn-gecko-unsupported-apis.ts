@@ -123,7 +123,7 @@ export const webkitMissingApis: WebkitMissingApis = {
 // @mdn/browser-compat-data (webextensions/api, firefox version_added false).
 // Firefox resolves chrome.storage and each storage area, so only the call
 // throws, as a TypeError that stops whatever awaited it.
-export const geckoUnsupportedMembers = [
+const geckoUnsupportedMembers = [
   {api: 'storage', member: 'local.setAccessLevel', kind: 'call'},
   {api: 'storage', member: 'session.setAccessLevel', kind: 'call'},
   {api: 'storage', member: 'sync.setAccessLevel', kind: 'call'}
