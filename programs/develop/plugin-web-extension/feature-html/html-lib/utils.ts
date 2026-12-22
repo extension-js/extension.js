@@ -27,6 +27,8 @@ interface ParsedHtmlAsset {
   // scripts the browser parses as ES modules
   moduleJs?: string[]
   static?: string[]
+  // The sheets the page's own style blocks import, left as written
+  imports?: string[]
   // Resolved path to the reference as the author typed it
   authored?: Record<string, string>
 }
@@ -36,6 +38,7 @@ const cloneParsedHtmlAsset = (assets: ParsedHtmlAsset): ParsedHtmlAsset => ({
   js: [...(assets.js || [])],
   moduleJs: [...(assets.moduleJs || [])],
   static: [...(assets.static || [])],
+  imports: [...(assets.imports || [])],
   authored: {...(assets.authored || {})}
 })
 
@@ -53,6 +56,7 @@ export function getAssetsFromHtml(
     js: [],
     moduleJs: [],
     static: [],
+    imports: [],
     authored: {}
   }
 
@@ -136,6 +140,10 @@ export function getAssetsFromHtml(
             }
 
             assets.static?.push(fileAbsolutePath)
+            keepAuthored()
+            break
+          case 'import':
+            assets.imports?.push(fileAbsolutePath)
             keepAuthored()
             break
           default:

@@ -147,6 +147,7 @@ function checkMissingLocalEntries(params: {
   projectRoot: string
   js?: string[]
   css?: string[]
+  imports?: string[]
   authored?: Record<string, string>
 }) {
   const {
@@ -157,6 +158,7 @@ function checkMissingLocalEntries(params: {
     projectRoot,
     js,
     css,
+    imports,
     authored
   } = params
 
@@ -164,7 +166,7 @@ function checkMissingLocalEntries(params: {
   // warns by default; EXTENSION_STRICT_REFS=true restores the failure for CI.
   const strictRefs = process.env.EXTENSION_STRICT_REFS === 'true'
 
-  const check = (url: string, kind: 'script' | 'style') => {
+  const check = (url: string, kind: 'script' | 'style', imported = false) => {
     if (!url || isHttpLike(url) || isSpecialScheme(url)) return
 
     // Treat root URLs as public-root references (handled elsewhere): a root ref is
@@ -190,7 +192,8 @@ function checkMissingLocalEntries(params: {
             )
           : messages.fileNotFound(displayFile, url, {
               deadRefHint: !strictRefs,
-              kind
+              kind,
+              imported
             }),
         strictRefs ? 'error' : 'warning',
         displayFile,
@@ -201,6 +204,7 @@ function checkMissingLocalEntries(params: {
 
   for (const url of js || []) check(url, 'script')
   for (const url of css || []) check(url, 'style')
+  for (const url of imports || []) check(url, 'style', true)
 }
 
 // A script a copied page names, shipped as written under `output`.
@@ -497,6 +501,7 @@ export class AddAssetsToCompilation {
               projectRoot,
               js: parsedAssets?.js,
               css: parsedAssets?.css,
+              imports: parsedAssets?.imports,
               authored: parsedAssets?.authored
             })
 

@@ -48,6 +48,25 @@ const CSS_COMMENT = /\/\*[\s\S]*?\*\//g
 const CSS_URL =
   /(?<!@import\s*)\burl\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^)'"\s]*))\s*\)/gi
 
+const CSS_IMPORT =
+  /@import\s+(?:url\(\s*)?(?:"([^"\n]+)"|'([^'\n]+)'|([^"'()\s;]+))/gi
+
+// The local sheets a run of CSS imports, each spelling once.
+function cssImportTargets(css: string): string[] {
+  const targets = new Set<string>()
+
+  for (const match of css.replace(CSS_COMMENT, '').matchAll(CSS_IMPORT)) {
+    const target = (match[1] ?? match[2] ?? match[3]).trim()
+    const {cleanPath} = cleanAssetUrl(target)
+
+    if (cleanPath && !isUrl(cleanPath) && !cleanPath.startsWith('//')) {
+      targets.add(target)
+    }
+  }
+
+  return [...targets]
+}
+
 // The local files a run of CSS names by url(), each spelling once.
 function cssUrlTargets(css: string): string[] {
   const targets = new Set<string>()
@@ -88,7 +107,9 @@ function styleText(node: ReturnType<typeof parse5utilities.createNode>) {
 interface OnResourceFoundOptions {
   filePath: string
   childNode: ReturnType<typeof parse5utilities.createNode>
-  assetType: 'script' | 'css' | 'staticSrc' | 'staticHref'
+  // An import is a sheet a style block of the page asks for by @import,
+  // which stays as written and ships beside the page.
+  assetType: 'script' | 'css' | 'staticSrc' | 'staticHref' | 'import'
   // Which attribute this path came from. Static rewrites must touch this
   // attribute only: video poster must not overwrite src, and a srcset
   // candidate must not replace the whole list or invent an href.
@@ -115,6 +136,10 @@ export function parseHtml(
   }
 
   if (node.nodeName === 'style') {
+    for (const target of cssImportTargets(styleText(node))) {
+      onResourceFound({filePath: target, childNode: node, assetType: 'import'})
+    }
+
     for (const target of cssUrlTargets(styleText(node))) {
       onResourceFound({
         filePath: target,

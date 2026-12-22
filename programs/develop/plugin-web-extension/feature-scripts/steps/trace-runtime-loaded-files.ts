@@ -1578,36 +1578,47 @@ export class TraceRuntimeLoadedFiles {
                 })
               ]
             : item.kind === 'html' && item.links
-              ? extractPageLinkLiterals(item.content).flatMap((literal) => {
-                  const sourceRel = resolveExtensionPath(
-                    literal,
-                    item.sourceBase ?? item.baseRel
-                  )
-
-                  // A page the build compiles is served, any other is copied.
-                  if (
-                    !sourceRel ||
-                    !(
-                      declaredSurfaces.has(sourceRel) ||
-                      folderPages.has(sourceRel) ||
-                      run.stringNamedSource(sourceRel, true)
-                    )
-                  ) {
-                    return []
-                  }
-
-                  return [
-                    {
+              ? [
+                  ...extractInlineImportLiterals(item.content).map(
+                    (literal) => ({
                       literal,
                       baseRel: item.baseRel,
-                      distRel: resolveExtensionPath(literal, item.baseRel),
-                      sourceRels: [sourceRel],
-                      moved: true,
-                      named: true,
-                      serves: true
+                      ...besideCopy(literal, item.baseRel, item.sourceBase)
+                    })
+                  ),
+                  ...extractPageLinkLiterals(item.content).flatMap(
+                    (literal) => {
+                      const sourceRel = resolveExtensionPath(
+                        literal,
+                        item.sourceBase ?? item.baseRel
+                      )
+
+                      // A page the build compiles is served, any other is copied.
+                      if (
+                        !sourceRel ||
+                        !(
+                          declaredSurfaces.has(sourceRel) ||
+                          folderPages.has(sourceRel) ||
+                          run.stringNamedSource(sourceRel, true)
+                        )
+                      ) {
+                        return []
+                      }
+
+                      return [
+                        {
+                          literal,
+                          baseRel: item.baseRel,
+                          distRel: resolveExtensionPath(literal, item.baseRel),
+                          sourceRels: [sourceRel],
+                          moved: true,
+                          named: true,
+                          serves: true
+                        }
+                      ]
                     }
-                  ]
-                })
+                  )
+                ]
               : (item.kind === 'html'
                   ? [
                       ...new Set([
@@ -1941,7 +1952,7 @@ export class TraceRuntimeLoadedFiles {
       if (!asset || !source) continue
 
       const content = withoutHtmlComments(asset.source.source().toString())
-      if (!PAGE_LINK_GATE.test(content) || /<base\b/i.test(content)) continue
+      if (!hasFollowedMarkup(content)) continue
 
       pages.push({
         kind: 'html',
@@ -1980,7 +1991,7 @@ export class TraceRuntimeLoadedFiles {
       const content = withoutHtmlComments(asset.source.source().toString())
 
       // A base element moves what every link of the page means.
-      if (!PAGE_LINK_GATE.test(content) || /<base\b/i.test(content)) continue
+      if (!hasFollowedMarkup(content)) continue
 
       pages.push({
         kind: 'html',
@@ -4516,6 +4527,36 @@ interface StringNamedRef {
 const PAGE_LINK_GATE = /<(?:a|area|form)\s/i
 const PAGE_LINK =
   /<(?:(?:a|area)\s[^>]*?(?<![\w-])href|form\s[^>]*?(?<![\w-])action)\s*=\s*(["'])([^"']+)\1/gi
+
+const INLINE_IMPORT =
+  /@import\s+(?:url\(\s*)?(?:"([^"\n]+)"|'([^'\n]+)'|([^"'()\s;]+))/gi
+
+// A compiled page is read for its links and for the sheets its own style
+// blocks import. A base element moves what each of them means.
+function hasFollowedMarkup(html: string): boolean {
+  return (
+    (PAGE_LINK_GATE.test(html) || /@import\s/i.test(html)) &&
+    !/<base\b/i.test(html)
+  )
+}
+
+// The local sheets the style blocks of a page import, which the page asks
+// for beside itself and the build leaves as written.
+function extractInlineImportLiterals(html: string): string[] {
+  const literals = new Set<string>()
+
+  for (const block of withoutHtmlComments(html).matchAll(INLINE_STYLE_BLOCK)) {
+    const css = block[1].replace(/\/\*[\s\S]*?\*\//g, '')
+
+    for (const match of css.matchAll(INLINE_IMPORT)) {
+      const literal = (match[1] ?? match[2] ?? match[3]).trim()
+
+      if (!/^(?:[a-z][\w+.-]*:|\/\/)/i.test(literal)) literals.add(literal)
+    }
+  }
+
+  return [...literals]
+}
 
 // The local pages a page links to. A link to its own address, to another
 // site or to a file that is no page is left to the browser.
