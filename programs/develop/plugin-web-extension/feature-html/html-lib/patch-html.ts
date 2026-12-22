@@ -136,6 +136,8 @@ export function patchHtml(
   let firstLinkedNode: parse5utilities.ParsedNode | undefined
   // Removed last: the first of them may be where the page's own link goes.
   const deadLinkedNodes: parse5utilities.ParsedNode[] = []
+  // The authored links the page's own sheet bundles, removed last as well.
+  const bundledLinkNodes: parse5utilities.ParsedNode[] = []
   let headNode: Parameters<typeof parse5utilities.append>[0] | undefined
 
   const entryScript = options.entryScript || getFilePath(feature, '.js', true)
@@ -245,11 +247,7 @@ export function patchHtml(
                       : []
                   }
 
-                  thisChildNode = parse5utilities.remove(
-                    thisChildNode as Parameters<
-                      typeof parse5utilities.remove
-                    >[0]
-                  )
+                  bundledLinkNodes.push(thisChildNode)
                 }
 
                 break
@@ -286,10 +284,6 @@ export function patchHtml(
       if (htmlChildNode.nodeName === 'head') {
         headNode = htmlChildNode as Parameters<typeof parse5utilities.append>[0]
 
-        if (hasCssEntry && !linkedSheets) {
-          injectCssLink(htmlChildNode, feature, firstLinkAttrs, cssHrefOverride)
-        }
-
         if (options.optionsDialogFloor) {
           injectOptionsDialogFloor(
             htmlChildNode as Parameters<typeof parse5utilities.prepend>[0]
@@ -302,18 +296,28 @@ export function patchHtml(
       }
     }
 
-    // The page's own sheets come before the first one it links as a file.
-    if (hasCssEntry && linkedSheets && headNode) {
+    // The page's own sheet takes the place of the last sheet its head
+    // linked, so a style block the author wrote after it still wins.
+    const lastHeadLink = bundledLinkNodes
+      .filter(
+        (link) =>
+          (link as {parentNode?: {nodeName?: string}}).parentNode?.nodeName ===
+          'head'
+      )
+      .pop()
+
+    // Without one it comes before the first sheet the page links as a file.
+    if (hasCssEntry && headNode) {
       injectCssLink(
         headNode,
         feature,
         firstLinkAttrs,
         cssHrefOverride,
-        firstLinkedNode
+        lastHeadLink || firstLinkedNode
       )
     }
 
-    for (const dead of deadLinkedNodes) {
+    for (const dead of [...bundledLinkNodes, ...deadLinkedNodes]) {
       parse5utilities.remove(
         dead as Parameters<typeof parse5utilities.remove>[0]
       )
