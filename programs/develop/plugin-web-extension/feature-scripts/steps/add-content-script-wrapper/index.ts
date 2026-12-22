@@ -191,6 +191,9 @@ export class AddContentScriptWrapper {
     compiler.options.module.rules.push({
       test: /\.(js|cjs|mjs|jsx|mjsx|ts|mts|tsx|mtsx)$/,
       resourceQuery: /__extensionjs_classic_concat__/,
+      // A package of "type": "module" makes every .js file a strict module,
+      // and a classic script may assign a name it never declared.
+      type: 'javascript/auto',
       include: [includeMatcher],
       exclude: [/([\\/])node_modules\1/],
       use: [

@@ -32,6 +32,7 @@ import {
   getExtname,
   getFilePath,
   htmlStaticAssetOutputName,
+  isInBody,
   resolveHtmlRefPath,
   resolveStaticAttributeName,
   runsAfterParsing
@@ -126,6 +127,7 @@ export function patchHtml(
     optionsDialogFloor?: boolean
     entryScript?: string
     deferred?: {entryScript: string; siblingScripts: string[]}
+    body?: {entryScript: string; siblingScripts: string[]}
   } = {}
 ): string {
   const htmlFile = typeof html === 'string' ? html : readHtmlText(htmlEntry)
@@ -348,34 +350,49 @@ export function patchHtml(
         runsAfterParsing((node as {attrs?: ScriptAttrs}).attrs)
       // A page with two timings has a bundle for each, and each takes the
       // place and the attributes of the scripts it was built from.
-      const bundles = options.deferred
-        ? [
-            {
-              nodes: bundledScriptNodes.filter((node) => !waits(node)),
-              src: entryScript,
-              siblings: siblingScripts
-            },
-            {
-              nodes: bundledScriptNodes.filter(waits),
-              src: options.deferred.entryScript,
-              siblings: options.deferred.siblingScripts
-            }
-          ]
-        : [
-            {
-              nodes: bundledScriptNodes,
-              src: entryScript,
-              siblings: siblingScripts
-            }
-          ]
+      const {deferred, body} = options
+      const inDeferred = (node: parse5utilities.ParsedNode) =>
+        Boolean(deferred) && waits(node)
+      // A plain script of the body has a bundle of its own when the head
+      // has plain scripts too, so each runs where it was written.
+      const inBodyBundle = (node: parse5utilities.ParsedNode) =>
+        Boolean(body) && !inDeferred(node) && isInBody(node)
+      const bundles = [
+        {
+          nodes: bundledScriptNodes.filter(
+            (node) => !inDeferred(node) && !inBodyBundle(node)
+          ),
+          src: entryScript,
+          siblings: siblingScripts
+        },
+        ...(body
+          ? [
+              {
+                nodes: bundledScriptNodes.filter(inBodyBundle),
+                src: body.entryScript,
+                siblings: body.siblingScripts
+              }
+            ]
+          : []),
+        ...(deferred
+          ? [
+              {
+                nodes: bundledScriptNodes.filter(inDeferred),
+                src: deferred.entryScript,
+                siblings: deferred.siblingScripts
+              }
+            ]
+          : [])
+      ]
 
       if (bundledScriptNodes.length > 0) {
         for (const bundle of bundles) {
           if (bundle.nodes.length === 0) continue
 
-          const tagAttrs = options.deferred
-            ? [...((bundle.nodes[0] as {attrs?: ScriptAttrs}).attrs || [])]
-            : firstScriptAttrs
+          const tagAttrs =
+            bundles.length > 1
+              ? [...((bundle.nodes[0] as {attrs?: ScriptAttrs}).attrs || [])]
+              : firstScriptAttrs
 
           // Swap the last original tag for the bundle tag in place; drop the rest.
           // Execution order relative to inline and preserved tags stays the author's.
