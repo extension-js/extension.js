@@ -28,6 +28,7 @@ import {hasFrameworkDependency} from '../../lib/project-manifest'
 import type {DevOptions, JsFramework} from '../../types'
 import {
   loadLoaderOptions,
+  loadSvelteConfigPreprocess,
   mergeLoaderOptions
 } from '../js-frameworks-lib/load-loader-options'
 import * as messages from '../js-frameworks-lib/messages'
@@ -200,6 +201,14 @@ export async function maybeUseSvelte(
     notices?.customLoader
   )
 
+  const namesPreprocess =
+    typeof customOptions === 'object' &&
+    customOptions !== null &&
+    'preprocess' in customOptions
+  const configPreprocess = namesPreprocess
+    ? undefined
+    : await loadSvelteConfigPreprocess(projectPath)
+
   const svelteLoader = {
     loader: ownLoaderPath ?? resolveDevelopDistFile('svelte-component-loader'),
     options: mergeLoaderOptions(
@@ -209,7 +218,9 @@ export async function maybeUseSvelte(
         compilerOptions: {
           dev: mode === 'development'
         },
-        // Do not use svelte-preprocess; rely on Svelte 5 built-in TS support.
+        // Svelte 5 reads TypeScript itself. An older one needs the
+        // preprocessor the project's svelte.config.js names.
+        ...(configPreprocess ? {preprocess: configPreprocess} : {}),
         hotReload: mode === 'development' && hotReload
       },
       customOptions
