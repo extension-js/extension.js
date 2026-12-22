@@ -123,19 +123,54 @@ export class AddScriptsAndStylesToCompilation {
               ]
             : jsAssets
 
-        const fileAssets = [...jsImports, ...cssAssets]
+        // A page has two timings when some scripts run where they are
+        // written and others wait for the document: one bundle for each.
+        const deferredJs = new Set(htmlAssets?.deferredJs || [])
+        const plainScripts = jsAssets.filter((asset) => !deferredJs.has(asset))
+        const waitingScripts = jsAssets.filter((asset) => deferredJs.has(asset))
+        const twoTimings = plainScripts.length > 0 && waitingScripts.length > 0
+
+        // Each bundle bridges its classic names to the global for the other.
+        const timedUnit = (name: string, scripts: string[]) => {
+          const classic = scripts.filter(
+            (asset) =>
+              !moduleJsAssets.has(asset) &&
+              /\.(js|cjs)$/i.test(asset) &&
+              isClassicScript(asset)
+          )
+
+          return classic.length > 0
+            ? [
+                classicConcatEntry(name, classic),
+                ...scripts.filter((asset) => !classic.includes(asset))
+              ]
+            : scripts
+        }
+
+        const deferredEntry = htmlUtils.deferredEntryName(feature)
+        const layer = feature.startsWith('sandbox/')
+          ? {layer: EXTENSIONJS_SANDBOX_LAYER}
+          : {}
+
+        const fileAssets = [
+          ...(twoTimings ? timedUnit(feature, plainScripts) : jsImports),
+          ...cssAssets
+        ]
 
         if (fs.existsSync(resource as string)) {
           pageSheets.set(feature, cssAssets)
 
           compiler.options.entry = {
             ...compiler.options.entry,
-            [feature]: {
-              import: fileAssets,
-              ...(feature.startsWith('sandbox/')
-                ? {layer: EXTENSIONJS_SANDBOX_LAYER}
-                : {})
-            }
+            [feature]: {import: fileAssets, ...layer},
+            ...(twoTimings
+              ? {
+                  [deferredEntry]: {
+                    import: timedUnit(deferredEntry, waitingScripts),
+                    ...layer
+                  }
+                }
+              : {})
           }
 
           this.pages.push({
