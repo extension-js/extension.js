@@ -14,6 +14,7 @@ import {
   type Compiler,
   DefinePlugin,
   EntryPlugin,
+  ExternalsPlugin,
   javascript as rspackJavascript,
   library as rspackLibrary,
   sources,
@@ -3837,7 +3838,16 @@ async function compileTracedFile(
       library: isModule ? {type: 'module'} : undefined,
       clean: false
     } as unknown as Parameters<Compilation['createChildCompiler']>[1],
-    [entry, importMetaUrl]
+    [
+      entry,
+      importMetaUrl,
+      // A child takes no externals from its parent, and a require() that
+      // names no module has to stay as written here as it does in an entry.
+      new ExternalsPlugin(
+        compiler.options.externalsType || 'var',
+        compiler.options.externals || []
+      )
+    ]
   )
 
   // Applied after the inherited builtins: the module library marks the
