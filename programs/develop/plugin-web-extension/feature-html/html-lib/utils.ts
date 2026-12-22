@@ -17,7 +17,7 @@ import {hasPrivateFileName} from '../../../lib/public-private-files'
 import {isOsPathUnder} from '../../../lib/real-path'
 import type {FilepathList} from '../../../types'
 import {externalAssetOutputPath} from '../../feature-manifest/normalize-manifest-path'
-import {type HtmlStaticAttribute, parseHtml} from './parse-html'
+import {type HtmlStaticAttribute, parseHtml, rewriteCssUrl} from './parse-html'
 import {readHtmlText} from './read-html'
 
 interface ParsedHtmlAsset {
@@ -306,6 +306,32 @@ export function applyRewrittenStaticUrl(
       attributeName,
       rewriteSrcsetCandidate(current, cleanPath, value)
     )
+  }
+
+  if (attributeName === 'style' || attributeName === 'styleText') {
+    // The new address ends with the query and hash its own spelling had.
+    const {search, hash} = cleanAssetUrl(value)
+    const from = cleanPath + search + hash
+
+    if (attributeName === 'style') {
+      const current = parse5utilities.getAttribute(node, 'style') || ''
+
+      return parse5utilities.setAttribute(
+        node,
+        'style',
+        rewriteCssUrl(current, from, value)
+      )
+    }
+
+    for (const child of (node as {childNodes?: unknown[]}).childNodes || []) {
+      const text = child as {nodeName?: string; value?: string}
+
+      if (text.nodeName === '#text' && text.value) {
+        text.value = rewriteCssUrl(text.value, from, value)
+      }
+    }
+
+    return node
   }
 
   return parse5utilities.setAttribute(node, attributeName, value)
