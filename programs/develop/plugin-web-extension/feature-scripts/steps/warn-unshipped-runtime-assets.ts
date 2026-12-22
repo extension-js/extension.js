@@ -18,6 +18,7 @@ import {
 } from './source-literals'
 
 const ASSET_EXTENSIONS = new Set([
+  '.less',
   '.png',
   '.jpg',
   '.jpeg',
