@@ -317,7 +317,7 @@ export function inspectSnapshotExpression(
   const wantHtml = include.includes('html')
   const outline =
     include.includes('outline') && outlineExpression
-      ? `var made = ${outlineExpression}; for (var key in made) out[key] = made[key];`
+      ? `try { var made = ${outlineExpression}; for (var key in made) out[key] = made[key]; } catch (e) { out.outlineError = String((e && e.message) || e); }`
       : ''
   const cap = Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : 262144
 
