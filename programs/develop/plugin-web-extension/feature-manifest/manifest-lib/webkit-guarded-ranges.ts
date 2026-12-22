@@ -111,7 +111,13 @@ function namesMissingApi(path: string[], missing: WebkitMissingApis) {
   if (path.length < 2) return false
   if (missing.namespaces.has(path[1])) return true
 
-  return path.length >= 3 && missing.members.has(`${path[1]}.${path[2]}`)
+  if (path.length >= 3 && missing.members.has(`${path[1]}.${path[2]}`)) {
+    return true
+  }
+
+  return (
+    path.length >= 4 && missing.members.has(`${path[1]}.${path[2]}.${path[3]}`)
+  )
 }
 
 function readsMissingApi(value: AstNode, missing: WebkitMissingApis) {

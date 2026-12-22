@@ -119,6 +119,23 @@ export const webkitMissingApis: WebkitMissingApis = {
   members: new Set(webkitMemberByKey.keys())
 }
 
+// Members Firefox lacks while shipping their namespace, from
+// @mdn/browser-compat-data (webextensions/api, firefox version_added false).
+// Firefox resolves chrome.storage and each storage area, so only the call
+// throws, as a TypeError that stops whatever awaited it.
+export const geckoUnsupportedMembers = [
+  {api: 'storage', member: 'local.setAccessLevel', kind: 'call'},
+  {api: 'storage', member: 'session.setAccessLevel', kind: 'call'},
+  {api: 'storage', member: 'sync.setAccessLevel', kind: 'call'}
+] as const satisfies readonly WebkitUnsupportedMember[]
+
+const geckoMemberByKey = new Map<string, WebkitUnsupportedMember>(
+  geckoUnsupportedMembers.map((entry) => [
+    `${entry.api}.${entry.member}`,
+    entry
+  ])
+)
+
 interface GeckoPromiseOnlyMethod {
   api: 'action' | 'tabs'
   member: string
@@ -316,7 +333,7 @@ export function usesWebkitUnsupportedMember(
 ): boolean {
   const tail = entry.kind === 'call' ? '\\s*\\(' : '\\s*\\.\\s*[A-Za-z_$]'
   const memberRe = new RegExp(
-    `\\b(?:chrome|browser)\\s*\\.\\s*${entry.api}\\s*\\.\\s*${entry.member}(?![\\w$])${tail}`
+    `\\b(?:chrome|browser)\\s*\\.\\s*${entry.api}\\s*\\.\\s*${entry.member.split('.').join('\\s*\\.\\s*')}(?![\\w$])${tail}`
   )
 
   return guarded?.length
@@ -362,7 +379,7 @@ function scanTargets(
   const rangesOf = guardedRangesOf(
     engine === 'webkit'
       ? webkitMissingApis
-      : {namespaces: new Set(apis), members: new Set()}
+      : {namespaces: new Set(apis), members: new Set(geckoMemberByKey.keys())}
   )
   const targets: ScanTarget[] = apis.map((api) => ({
     key: api,
@@ -382,6 +399,17 @@ function scanTargets(
         api: entry.api,
         member: entry.member,
         test: (text: string) => usesGeckoCallbackForm(text, entry)
+      })
+    }
+
+    for (const entry of geckoUnsupportedMembers) {
+      targets.push({
+        key: `${entry.api}.${entry.member}`,
+        api: entry.api,
+        member: entry.member,
+        test: (text: string) =>
+          usesWebkitUnsupportedMember(text, entry) &&
+          usesWebkitUnsupportedMember(text, entry, rangesOf(text))
       })
     }
 
@@ -578,7 +606,12 @@ export function reportGeckoUnsupportedApis(
 
       // A member hit names a namespace Safari has, so it never reaches the
       // namespace table below and the two can't both speak for one line.
-      const callbackForm = engine === 'gecko' && Boolean(use.member)
+      const geckoMember =
+        engine === 'gecko' && use.member
+          ? geckoMemberByKey.get(`${use.api}.${use.member}`)
+          : undefined
+      const callbackForm =
+        engine === 'gecko' && Boolean(use.member) && !geckoMember
       const memberEntry =
         use.member && !callbackForm
           ? webkitMemberByKey.get(`${use.api}.${use.member}`)
@@ -589,24 +622,30 @@ export function reportGeckoUnsupportedApis(
         engine === 'webkit' && !memberEntry
           ? webkitUnsupportedApis[use.api as WebkitUnsupportedApi]
           : undefined
-      const text = callbackForm
-        ? messages.geckoCallbackFormUnsupported(
+      const text = geckoMember
+        ? messages.geckoMemberUnsupported(
             label,
-            use.api,
-            String(use.member)
+            geckoMember.api,
+            geckoMember.member
           )
-        : memberEntry
-          ? messages.safariMemberUnsupported(
+        : callbackForm
+          ? messages.geckoCallbackFormUnsupported(
               label,
-              memberEntry.api,
-              memberEntry.member,
-              memberEntry.kind
+              use.api,
+              String(use.member)
             )
-          : webkitMessage
-            ? webkitMessage(label)
-            : use.api === 'sidePanel'
-              ? messages.geckoSidePanelUnsupported(label)
-              : messages.geckoActionUnsupportedOnMv2(label)
+          : memberEntry
+            ? messages.safariMemberUnsupported(
+                label,
+                memberEntry.api,
+                memberEntry.member,
+                memberEntry.kind
+              )
+            : webkitMessage
+              ? webkitMessage(label)
+              : use.api === 'sidePanel'
+                ? messages.geckoSidePanelUnsupported(label)
+                : messages.geckoActionUnsupportedOnMv2(label)
       const warn = new WebpackError(text) as Error & {
         file?: string
         name?: string
