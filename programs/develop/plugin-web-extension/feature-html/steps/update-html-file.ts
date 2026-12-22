@@ -28,7 +28,7 @@ import {
   OPTIONS_DIALOG_FLOOR_FILE
 } from '../html-lib/options-dialog-floor'
 import {patchHtml} from '../html-lib/patch-html'
-import {getFilePath} from '../html-lib/utils'
+import {deferredEntryName, getFilePath} from '../html-lib/utils'
 
 // The chunk files a page entry loads besides its own bundle, root-absolute
 // and in load order. Read from the final chunk graph, so a shared cache
@@ -172,6 +172,11 @@ export class UpdateHtmlFile {
               )
             }
 
+            const deferredEntry = deferredEntryName(feature)
+            const hasDeferredEntry =
+              typeof compilation.entrypoints?.get === 'function' &&
+              !!compilation.entrypoints.get(deferredEntry)
+
             const updated = patchHtml(
               compilation as unknown as Compilation,
               feature,
@@ -185,7 +190,22 @@ export class UpdateHtmlFile {
                 entryScript: entryScriptFor(
                   compilation as unknown as Compilation,
                   feature
-                )
+                ),
+                ...(hasDeferredEntry
+                  ? {
+                      deferred: {
+                        entryScript:
+                          entryScriptFor(
+                            compilation as unknown as Compilation,
+                            deferredEntry
+                          ) || getFilePath(deferredEntry, '.js', true),
+                        siblingScripts: siblingScriptsFor(
+                          compilation as unknown as Compilation,
+                          deferredEntry
+                        )
+                      }
+                    }
+                  : {})
               }
             )
 
