@@ -2418,50 +2418,65 @@ export class TraceRuntimeLoadedFiles {
   private traceInjectedFilePayloads(run: TraceRun, only?: Set<string>) {
     const seen = run.seen.injected
 
+    const inject = (assetName: string, literal: string) => {
+      const distRel = resolveExtensionPath(literal, '')
+      if (!distRel || seen.has(distRel)) return
+
+      seen.add(distRel)
+
+      const plan = run.plan({
+        sourceRel: distRel,
+        distRel,
+        loadsAs: 'classic'
+      })
+
+      run.injectedPlans.set(distRel, plan)
+
+      const copied = run.apply(plan, {
+        context: 'injected',
+        onMissing: () =>
+          run.warn(
+            'InjectedScriptFilesMissing',
+            assetName,
+            messages.injectedFileDependencyMissing(assetName, literal, distRel)
+          ),
+        // The literal spells the source of a file this build compiles, so
+        // the browser would request a path that is not in the output.
+        onSourceSpelling: (emitPath) =>
+          run.warn(
+            'InjectedScriptCompiledSource',
+            assetName,
+            messages.injectedCompiledSourceLiteral(assetName, literal, emitPath)
+          )
+      })
+
+      run.noteInjectedSheet(distRel, copied, plan)
+    }
+
     for (const asset of run.jsAssets(only)) {
       for (const literal of run.scan(asset, 'injected', (text) =>
         extractInjectedFileLiterals(text)
       )) {
-        const distRel = resolveExtensionPath(literal, '')
-        if (!distRel || seen.has(distRel)) continue
+        inject(asset.name, literal)
+      }
+    }
 
-        seen.add(distRel)
+    // A path with a computed folder and a fixed file name stands for that
+    // file in each folder of the project, once some script injects files.
+    const injects = run
+      .jsAssets()
+      .some((asset) =>
+        run.scan(asset, 'injects', (text) => INJECTION_CALL.test(text))
+      )
 
-        const plan = run.plan({
-          sourceRel: distRel,
-          distRel,
-          loadsAs: 'classic'
-        })
+    for (const asset of injects ? run.jsAssets(only) : []) {
+      for (const tail of run.scan(asset, 'injectedTails', (text) =>
+        extractComputedFolderFileTails(text)
+      )) {
+        const folders = foldersHolding(run.manifestDir, tail)
+        if (folders.length > MAX_FOLDERS_OF_A_FIXED_NAME) continue
 
-        run.injectedPlans.set(distRel, plan)
-
-        const copied = run.apply(plan, {
-          context: 'injected',
-          onMissing: () =>
-            run.warn(
-              'InjectedScriptFilesMissing',
-              asset.name,
-              messages.injectedFileDependencyMissing(
-                asset.name,
-                literal,
-                distRel
-              )
-            ),
-          // The literal spells the source of a file this build compiles, so
-          // the browser would request a path that is not in the output.
-          onSourceSpelling: (emitPath) =>
-            run.warn(
-              'InjectedScriptCompiledSource',
-              asset.name,
-              messages.injectedCompiledSourceLiteral(
-                asset.name,
-                literal,
-                emitPath
-              )
-            )
-        })
-
-        run.noteInjectedSheet(distRel, copied, plan)
+        for (const folder of folders) inject(asset.name, `${folder}/${tail}`)
       }
     }
 
@@ -5214,6 +5229,48 @@ function collectInjectedFiles(
   }
 
   return entries
+}
+
+// A fixed name in more folders than this is no list of injected files.
+const MAX_FOLDERS_OF_A_FIXED_NAME = 200
+const COMPUTED_FOLDER_FILE =
+  /`\$\{[^`{}]*\}\/([\w@.-]+\.(?:m?js|css))`|\+\s*(["'])\/([\w@.-]+\.(?:m?js|css))\2/g
+
+// The fixed file names of paths whose folder is computed, as a template
+// (`${tool}/content-script.js`) or as the string a minifier turns it into.
+export function extractComputedFolderFileTails(source: string): string[] {
+  if (!/\.(?:m?js|css)[`"']/.test(source)) return []
+
+  const tails = new Set<string>()
+
+  for (const match of blankComments(source).matchAll(COMPUTED_FOLDER_FILE)) {
+    tails.add(match[1] ?? match[3])
+  }
+
+  return [...tails]
+}
+
+// The folders at the top of the project that hold a file of this name.
+function foldersHolding(manifestDir: string, fileName: string): string[] {
+  let entries: fs.Dirent[]
+
+  try {
+    entries = fs.readdirSync(manifestDir, {withFileTypes: true})
+  } catch {
+    return []
+  }
+
+  return entries
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        !entry.name.startsWith('.') &&
+        entry.name !== 'node_modules' &&
+        entry.name !== 'dist' &&
+        isFile(path.join(manifestDir, entry.name, fileName))
+    )
+    .map((entry) => entry.name)
+    .sort()
 }
 
 // Extract the file paths a runtime injection call ships to the browser. JS and
