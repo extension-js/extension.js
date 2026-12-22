@@ -107,6 +107,22 @@ describe('findTabFieldReads', () => {
     [
       'a url filter on the query',
       "chrome.tabs.query({url: 'https://*.example.com/*'})\n",
+      [{line: 1, field: 'url', patterns: ['https://*.example.com/*']}]
+    ],
+    [
+      'a url filter named by a const list',
+      "const HOSTS = ['https://a.test/*', 'https://b.test/*']\nchrome.tabs.query({url: HOSTS})\n",
+      [
+        {
+          line: 2,
+          field: 'url',
+          patterns: ['https://a.test/*', 'https://b.test/*']
+        }
+      ]
+    ],
+    [
+      'a url filter whose patterns the source does not spell',
+      'chrome.tabs.query({url: patternsFromStorage})\n',
       [{line: 1, field: 'url'}]
     ],
     [
