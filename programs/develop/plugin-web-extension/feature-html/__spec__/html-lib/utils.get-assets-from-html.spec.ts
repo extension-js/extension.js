@@ -268,5 +268,33 @@ describe('getAssetsFromHtml', () => {
 
     expect(res.css).toEqual([])
     expect(res.js).toEqual([])
+    expect(res.imports).toEqual([path.join(dir, 'sheets/imported.css')])
+  })
+
+  it('collects the local sheets a style block imports, apart from the files it compiles', () => {
+    const dir = path.join(tmp, 'inline-imports')
+    const res = getAssetsFromHtml(
+      path.join(dir, 'popup.html'),
+      [
+        '<html><head><link rel="stylesheet" href="linked.css"><style>',
+        '/* @import "commented.css"; */',
+        '@import url("a.css") screen;',
+        "@import 'my sheet.css';",
+        '@import url(bare.css);',
+        '@import "a.css";',
+        '@import url(https://example.com/remote.css);',
+        '@import "//example.com/host.css";',
+        '</style></head><body></body></html>'
+      ].join('\n')
+    )
+
+    expect(res.imports).toEqual([
+      path.join(dir, 'a.css'),
+      path.join(dir, 'my sheet.css'),
+      path.join(dir, 'bare.css')
+    ])
+
+    expect(res.css).toEqual([path.join(dir, 'linked.css')])
+    expect(res.static).toEqual([])
   })
 })
