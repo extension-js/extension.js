@@ -6,6 +6,7 @@
 //  ╚══╝╚══╝ ╚══════╝╚═════╝       ╚══════╝╚═╝  ╚═╝   ╚═╝   ╚══════╝╚═╝  ╚═══╝╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═══╝
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
+import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {isWebkitBasedBrowser} from '../../lib/constants'
 import {readManifest} from '../../lib/manifest/source-manifest'
@@ -48,15 +49,42 @@ function openedPageLiterals(source: string): string[] {
   ]
 }
 
+const NAMED_PAGE =
+  /(["'`])((?:\.{0,2}\/)?[\w@.\-/]+\.html?)(?:[?#][^"'`\n]*)?(?:\1|\$\{)/g
+const SOURCE_ONLY_SCRIPT =
+  /<script\b[^>]*\ssrc\s*=\s*["']?[^"'\s>]+\.(?:jsx|tsx|ts|mts|cts|vue|svelte)(?:[?#][^"'\s>]*)?["'\s>]/i
+
+// Every string that reads as the path of a page, held in a constant or
+// handed to a function of the project's own.
+function namedPageLiterals(source: string): string[] {
+  return [
+    ...extractGetURLLiterals(source, true),
+    ...[...source.matchAll(NAMED_PAGE)].map((match) => match[2])
+  ]
+}
+
+// A page whose script is source no browser runs: copied as written it
+// would load nothing.
+function needsCompiling(page: string): boolean {
+  try {
+    return SOURCE_ONLY_SCRIPT.test(fs.readFileSync(page, 'utf8'))
+  } catch {
+    return false
+  }
+}
+
 // Pages opened only at runtime (setPopup, setOptions, createDocument) never
 // appear in the manifest, so they are found from the scripts it names.
 export function discoverRuntimeSurfacePages(
   manifestPath: string,
   manifestScripts: FilepathList,
-  manifestPages: FilepathList
+  manifestPages: FilepathList,
+  folderPages: FilepathList = {}
 ): FilepathList {
   const projectDir = path.dirname(manifestPath)
   const declared = new Set(seedFiles(manifestPages).map((p) => path.resolve(p)))
+  // A pages/ folder page is compiled under the folder's own name already.
+  const inFolder = new Set(seedFiles(folderPages).map((p) => path.resolve(p)))
   const pages: Record<string, string> = {}
   const visited = new Set<string>()
   let frontier = [...seedFiles(manifestScripts), ...seedFiles(manifestPages)]
@@ -70,7 +98,20 @@ export function discoverRuntimeSurfacePages(
 
       visited.add(abs)
 
-      const found = rootRelativePages(literalsFrom(abs, projectDir), projectDir)
+      const found = {
+        ...Object.fromEntries(
+          Object.entries(
+            rootRelativePages(
+              literalsFrom(abs, projectDir, namedPageLiterals),
+              projectDir
+            )
+          ).filter(
+            ([, page]) =>
+              !inFolder.has(path.resolve(page)) && needsCompiling(page)
+          )
+        ),
+        ...rootRelativePages(literalsFrom(abs, projectDir), projectDir)
+      }
 
       for (const [key, page] of Object.entries(found)) {
         if (declared.has(path.resolve(page)) || pages[key]) continue
