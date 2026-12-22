@@ -56,6 +56,7 @@
 - A production build keeps minified scripts in ASCII, and a page that names no charset gets `<meta charset="utf-8">`, so text written as `\uXXXX` escapes no longer breaks a popup.
 - A popup that moves in the build keeps finding the images its scripts name, also when the script sits in another folder.
 - A file under `public/` is listed as web accessible at both of its addresses.
+- A file at the extension root that a script names by a plain string now ships.
 - A companion extension that the browser refuses no longer ends the session. `extensions: []` turns companions off.
 - The last line of `extension build` says how to load the build, and a created project's README has the same steps.
 - A file that a page reads is shipped once, and the duplicate warning skips the copies the build made itself.
