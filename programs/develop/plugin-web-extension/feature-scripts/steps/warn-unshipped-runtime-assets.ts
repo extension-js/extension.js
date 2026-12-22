@@ -107,6 +107,18 @@ function isDataFileName(name: string): boolean {
   return /^\.[a-z0-9]{1,8}$/.test(extension) && !CODE_EXTENSIONS.has(extension)
 }
 
+// Neither code, which the build compiles, nor a note or a dotfile, which no
+// script loads.
+function isOddlyNamedAsset(name: string): boolean {
+  const extension = path.posix.extname(name).toLowerCase()
+
+  return (
+    !name.startsWith('.') &&
+    !CODE_EXTENSIONS.has(extension) &&
+    !['.md', '.markdown'].includes(extension)
+  )
+}
+
 function stripLeadingNavigation(literal: string): string {
   let rel = literal
 
@@ -280,10 +292,18 @@ function listAssetFiles(dir: string, cache: Map<string, string[]>): string[] {
   let names: string[] = []
 
   try {
-    names = fs
+    const files = fs
       .readdirSync(dir, {withFileTypes: true})
-      .filter((entry) => entry.isFile() && hasAssetExtension(entry.name))
+      .filter((entry) => entry.isFile())
       .map((entry) => entry.name)
+    // In a folder of assets a file is one of them whatever its name ends
+    // on: an icon named for its site, sentry.io, is a PNG.
+    const holdsAssets = files.some(hasAssetExtension)
+
+    names = files.filter(
+      (name) =>
+        hasAssetExtension(name) || (holdsAssets && isOddlyNamedAsset(name))
+    )
   } catch {
     names = []
   }
