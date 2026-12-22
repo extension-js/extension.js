@@ -34,15 +34,54 @@ interface PermissionUse {
   field?: string
 }
 
+function patternParts(pattern: string) {
+  const parts = /^(\*|https?|wss?|ftp|file):\/\/([^/]*)(\/.*)$/.exec(pattern)
+
+  return parts ? {scheme: parts[1], host: parts[2], path: parts[3]} : undefined
+}
+
+// Whether a declared host grants every address one url filter pattern can
+// match. The browser answers such a filter from the host grant alone.
+function hostCoversPattern(host: string, pattern: string): boolean {
+  if (host === pattern || host === '<all_urls>') return true
+
+  const granted = patternParts(host)
+  const asked = patternParts(pattern)
+  if (!granted || !asked) return false
+
+  const scheme =
+    granted.scheme === asked.scheme ||
+    (granted.scheme === '*' && /^https?$/.test(asked.scheme))
+  const name =
+    granted.host === '*' ||
+    granted.host === asked.host ||
+    (granted.host.startsWith('*.') &&
+      !asked.host.includes('*') &&
+      (asked.host === granted.host.slice(2) ||
+        asked.host.endsWith(granted.host.slice(1))))
+
+  return scheme && name && granted.path === '/*'
+}
+
 function gatedUse(
   api: string,
   source: string,
-  resource: string
+  resource: string,
+  hosts: readonly string[]
 ): Omit<PermissionUse, 'file'> | undefined {
   if (api !== 'tabs') return usesGatedPart(api, source) ? {} : undefined
 
-  const reads = findTabFieldReads(source, resource)
-  if (reads === undefined) return usesGatedPart(api, source) ? {} : undefined
+  const found = findTabFieldReads(source, resource)
+  if (found === undefined) return usesGatedPart(api, source) ? {} : undefined
+
+  // A url filter whose patterns the declared hosts all cover loses no tab.
+  const reads = found.filter(
+    (read) =>
+      !read.patterns?.length ||
+      !read.patterns.every((pattern) =>
+        hosts.some((host) => hostCoversPattern(host, pattern))
+      )
+  )
   if (!reads.length) return undefined
 
   return {line: reads[0].line, field: reads[0].field}
@@ -51,7 +90,8 @@ function gatedUse(
 export function findInjectedOnlyPermissionUses(
   compilation: PermissionScanCompilation,
   declared: Set<string>,
-  injected: readonly string[]
+  injected: readonly string[],
+  hosts: readonly string[] = []
 ): Map<string, PermissionUse> {
   const firstOffenderByApi = new Map<string, PermissionUse>()
   const candidates = injected.filter((api) => !declared.has(api))
@@ -92,7 +132,7 @@ export function findInjectedOnlyPermissionUses(
         const useRe = new RegExp(`\\b(?:chrome|browser)\\s*\\.\\s*${api}\\b`)
         if (!useRe.test(source)) continue
 
-        const use = gatedUse(api, source, resource)
+        const use = gatedUse(api, source, resource, hosts)
         if (!use) continue
 
         const files = emittedFilesOf(compilation, outer)

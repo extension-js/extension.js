@@ -8,11 +8,14 @@ import {trackTempFolders} from './helpers/temp-folders'
 
 const tempFolder = trackTempFolders()
 
-function project(background: string): string {
+function project(background: string, hosts: string[] = []): string {
   const root = tempFolder('extjs-tabs-by-read-')
   writeExtensionProject(root, {
     name: 'tabsbyread',
-    manifest: {background: {service_worker: 'background.ts'}}
+    manifest: {
+      background: {service_worker: 'background.ts'},
+      ...(hosts.length ? {host_permissions: hosts} : {})
+    }
   })
 
   fs.writeFileSync(path.join(root, 'background.ts'), background)
@@ -110,5 +113,38 @@ describe('the "tabs" warning of a production build follows field reads', () => {
     const warnings = tabsWarnings(summary)
     expect(warnings).toHaveLength(1)
     expect(warnings[0]).toContain('background.ts:2 reads the url of a tab')
+  }, 180_000)
+
+  const filteredQuery = [
+    "const PATTERNS = ['https://example.com/*', 'https://docs.example.com/*']",
+    'function focusOpenTab(): void {',
+    '  chrome.tabs.query({url: PATTERNS}, (tabs) => {',
+    '    const id = tabs[0]?.id',
+    '    if (id !== undefined) void chrome.tabs.update(id, {active: true})',
+    '  })',
+    '}',
+    'chrome.action.onClicked.addListener(focusOpenTab)',
+    ''
+  ].join('\n')
+
+  it('stays silent for a url filter that names the declared hosts', async () => {
+    const summary = await build(
+      project(filteredQuery, [
+        'https://example.com/*',
+        'https://docs.example.com/*'
+      ])
+    )
+
+    expect(summary.errors_count).toBe(0)
+    expect(tabsWarnings(summary)).toEqual([])
+  }, 180_000)
+
+  it('warns for the same url filter when a host it names is not declared', async () => {
+    const warnings = tabsWarnings(
+      await build(project(filteredQuery, ['https://example.com/*']))
+    )
+
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('background.ts:3')
   }, 180_000)
 })

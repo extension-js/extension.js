@@ -120,6 +120,66 @@ describe('WarnUndeclaredPermissions', () => {
     ).toHaveLength(1)
   })
 
+  it('stays quiet for a url filter the declared hosts cover', () => {
+    const filtered = (patterns: string) =>
+      fs.writeFileSync(
+        file,
+        `const PATTERNS = ${patterns}\nchrome.tabs.query({url: PATTERNS}, (t) => console.log(t[0].id))\n`
+      )
+    const hosts = (host_permissions: string[]) =>
+      buildWarnings({manifest_version: 3, name: 'x', host_permissions})
+
+    filtered("['https://example.com/*', 'https://docs.example.com/*']")
+    expect(
+      hosts(['https://example.com/*', 'https://docs.example.com/*'])
+    ).toHaveLength(0)
+
+    expect(hosts(['*://*.example.com/*'])).toHaveLength(0)
+
+    filtered("'https://example.com/issues/*'")
+    expect(hosts(['https://example.com/*'])).toHaveLength(0)
+  })
+
+  it('still warns for a url filter wider than the declared hosts', () => {
+    const filtered = (patterns: string) =>
+      fs.writeFileSync(
+        file,
+        `chrome.tabs.query({url: ${patterns}}, (t) => console.log(t[0].id))\n`
+      )
+    const hosts = (host_permissions: string[]) =>
+      buildWarnings({manifest_version: 3, name: 'x', host_permissions})
+
+    filtered("['https://example.com/*', 'https://other.test/*']")
+    expect(hosts(['https://example.com/*'])).toHaveLength(1)
+
+    filtered("'https://*.example.com/*'")
+    expect(hosts(['https://example.com/*'])).toHaveLength(1)
+
+    filtered("'http://example.com/*'")
+    expect(hosts(['https://example.com/*'])).toHaveLength(1)
+
+    filtered("'https://example.com/*'")
+    expect(hosts(['https://example.com/issues/*'])).toHaveLength(1)
+
+    filtered('somePatterns()')
+    expect(hosts(['https://example.com/*'])).toHaveLength(1)
+  })
+
+  it('still warns when a covered url filter comes with a read of tab.url', () => {
+    fs.writeFileSync(
+      file,
+      "chrome.tabs.query({url: 'https://example.com/*'}, (t) => console.log(t[0].url))\n"
+    )
+
+    expect(
+      buildWarnings({
+        manifest_version: 3,
+        name: 'x',
+        host_permissions: ['https://example.com/*']
+      })
+    ).toHaveLength(1)
+  })
+
   it('says what activeTab already grants and when "tabs" is still needed', () => {
     const [warning] = buildWarnings({
       manifest_version: 3,
