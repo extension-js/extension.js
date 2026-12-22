@@ -4459,8 +4459,11 @@ export function extractCssSubresourceLiterals(css: string): string[] {
   return literals
 }
 
-// Extract src/href attribute values from an HTML file copied through by
-// getURL tracing, so the page's subresource closure ships with it.
+const INLINE_STYLE_BLOCK = /<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi
+const STYLE_ATTRIBUTE = /\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
+
+// Extract src/href attribute values and the files its own styles name from
+// an HTML file copied through by getURL tracing, so its closure ships too.
 function extractHtmlSubresourceLiterals(html: string): string[] {
   const literals: string[] = []
   const attrRe = /\b(?:src|href)\s*=\s*(["'])([^"']+)\1/gi
@@ -4472,6 +4475,18 @@ function extractHtmlSubresourceLiterals(html: string): string[] {
 
   while ((match = attrRe.exec(markup))) {
     literals.push(match[2])
+  }
+
+  for (const block of markup.matchAll(INLINE_STYLE_BLOCK)) {
+    literals.push(...extractCssSubresourceLiterals(block[1]))
+  }
+
+  for (const attribute of markup.matchAll(STYLE_ATTRIBUTE)) {
+    const css = (attribute[1] ?? attribute[2] ?? '')
+      .replace(/&quot;/gi, '"')
+      .replace(/&(?:#39|apos);/gi, "'")
+
+    literals.push(...extractCssSubresourceLiterals(css))
   }
 
   return literals

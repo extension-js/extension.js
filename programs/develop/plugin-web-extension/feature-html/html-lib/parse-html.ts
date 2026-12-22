@@ -39,6 +39,51 @@ export type HtmlStaticAttribute =
   | 'poster'
   | 'srcset'
   | 'imagesrcset'
+  | 'style'
+  | 'styleText'
+
+const CSS_COMMENT = /\/\*[\s\S]*?\*\//g
+// An @import is left as written: a sheet copied under another name would
+// lose the files its own url() spells from where it sits.
+const CSS_URL =
+  /(?<!@import\s*)\burl\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^)'"\s]*))\s*\)/gi
+
+// The local files a run of CSS names by url(), each spelling once.
+function cssUrlTargets(css: string): string[] {
+  const targets = new Set<string>()
+
+  for (const match of css.replace(CSS_COMMENT, '').matchAll(CSS_URL)) {
+    const target = (match[1] ?? match[2] ?? match[3] ?? '').trim()
+    const {cleanPath} = cleanAssetUrl(target)
+
+    if (cleanPath && !isUrl(cleanPath) && !cleanPath.startsWith('//')) {
+      targets.add(target)
+    }
+  }
+
+  return [...targets]
+}
+
+// Point every url() that spells one target at another, quotes kept.
+export function rewriteCssUrl(css: string, from: string, to: string): string {
+  return css.replace(CSS_URL, (whole, double, single, bare) => {
+    const target = String(double ?? single ?? bare ?? '').trim()
+
+    if (target !== from) return whole
+    if (double !== undefined) return `url("${to}")`
+    if (single !== undefined) return `url('${to}')`
+
+    return /[\s()'"]/.test(to) ? `url("${to}")` : `url(${to})`
+  })
+}
+
+function styleText(node: ReturnType<typeof parse5utilities.createNode>) {
+  return (node.childNodes || [])
+    .map((child) =>
+      child.nodeName === '#text' ? (child as {value?: string}).value || '' : ''
+    )
+    .join('')
+}
 
 interface OnResourceFoundOptions {
   filePath: string
@@ -55,6 +100,30 @@ export function parseHtml(
   onResourceFound: (options: OnResourceFoundOptions) => void
 ): void {
   if (node.nodeName === '#comment' || node.nodeName === '#text') {
+    return
+  }
+
+  const inlineStyle = node.attrs?.find((attr) => attr.name === 'style')?.value
+
+  for (const target of inlineStyle ? cssUrlTargets(inlineStyle) : []) {
+    onResourceFound({
+      filePath: target,
+      childNode: node,
+      assetType: 'staticSrc',
+      attributeName: 'style'
+    })
+  }
+
+  if (node.nodeName === 'style') {
+    for (const target of cssUrlTargets(styleText(node))) {
+      onResourceFound({
+        filePath: target,
+        childNode: node,
+        assetType: 'staticSrc',
+        attributeName: 'styleText'
+      })
+    }
+
     return
   }
 

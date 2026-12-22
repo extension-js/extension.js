@@ -232,4 +232,41 @@ describe('getAssetsFromHtml', () => {
       path.join(dir, 'hero.jpg')
     ])
   })
+
+  it('collects the local files a style block and a style attribute name by url()', () => {
+    const dir = path.join(tmp, 'inline-styles')
+    const htmlPath = path.join(dir, 'popup.html')
+    const res = getAssetsFromHtml(
+      htmlPath,
+      [
+        '<html><head><style>',
+        '/* url(old/commented.png) */',
+        '@import url("sheets/imported.css");',
+        '.a{background: URL( "img/sprite.svg#a" )}',
+        ".b{background: url('img/sprite.svg#b')}",
+        '.c{background: url(img/plain.png?v=2), url(img/plain.png?v=2)}',
+        '.d{background: url(data:image/png;base64,AAAA)}',
+        '.e{background: url(https://example.com/remote.png)}',
+        '.f{background: url(//example.com/host.png)}',
+        '.g{fill: url(#gradient)}',
+        '.h{background: url()}',
+        '</style></head>',
+        `<body style='background:url("img/body.png")'>`,
+        '<p style="background-image: url(img/p.png)">p</p>',
+        '<script>const s = "url(img/in-script.png)"</script>',
+        '</body></html>'
+      ].join('\n')
+    )
+
+    expect(res.static).toEqual([
+      path.join(dir, 'img/sprite.svg'),
+      path.join(dir, 'img/sprite.svg'),
+      path.join(dir, 'img/plain.png'),
+      path.join(dir, 'img/body.png'),
+      path.join(dir, 'img/p.png')
+    ])
+
+    expect(res.css).toEqual([])
+    expect(res.js).toEqual([])
+  })
 })
