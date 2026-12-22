@@ -69,7 +69,7 @@ describe('a templated page with content-hashed scripts', () => {
       expect(html.replace(/\.[0-9a-f]{8}\./g, '.HASH.')).toBe(
         [
           `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Hello &amp; &lt;b&gt; "q" it's</title><link rel="stylesheet" href="/action/index.css"></head>`,
-          `<body><div title="Hello &amp; <b> &quot;q&quot; it's" data-mode="production">Hello &amp; &lt;b&gt; "q" it's</div>`,
+          `<body><div title="Hello &amp; &lt;b&gt; &quot;q&quot; it's" data-mode="production">Hello &amp; &lt;b&gt; "q" it's</div>`,
           `<img src="/assets/logo.HASH.png">`,
           `<script src="/shared-big.HASH.js"></script><script src="/action/index.HASH.js"></script>`,
           '',

@@ -103,7 +103,7 @@
     "fflate": "^0.8.3",
     "go-git-it": "^5.1.5",
     "ignore": "^7.0.5",
-    "parse5-utilities": "^1.0.0",
+    "parse5-utilities": "^1.0.4",
     "pintor": "0.3.0",
     "postcss": "8.5.23",
     "postcss-loader": "8.2.1",
