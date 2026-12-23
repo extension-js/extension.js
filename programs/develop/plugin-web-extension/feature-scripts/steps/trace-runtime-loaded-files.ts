@@ -2428,6 +2428,15 @@ export class TraceRuntimeLoadedFiles {
             )
           }
 
+          // A script kept in a folder of its own never read the root's
+          // files by a relative path, so the move owes it no copy of them.
+          if (
+            entryDir &&
+            path.resolve(entryDir) !== path.resolve(manifestDir)
+          ) {
+            continue
+          }
+
           for (const name of names) {
             ship(
               path.join(manifestDir, reference.folder, name),
