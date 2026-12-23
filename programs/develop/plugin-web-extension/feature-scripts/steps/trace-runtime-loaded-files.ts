@@ -485,6 +485,7 @@ export class TraceRuntimeLoadedFiles {
             try {
               for (let round = 0; round <= MAX_TRACE_DEPTH; round++) {
                 if (!only) this.traceManifestNamedFiles(run)
+                if (!only) this.traceDeclaredResourceScripts(run)
 
                 this.traceWorkerImportScripts(run, only)
                 this.traceInjectedFilePayloads(run, only)
@@ -591,6 +592,46 @@ export class TraceRuntimeLoadedFiles {
             'manifest.json',
             messages.manifestNamedFileNotShipped(key, literal, distRel)
           )
+      })
+    }
+  }
+
+  // A page fetches a listed resource by its address alone, so no import
+  // reaches a script the project keeps as TypeScript or JSX. It builds here.
+  private traceDeclaredResourceScripts(run: TraceRun) {
+    const declared = this.manifestOf(run)?.web_accessible_resources
+    if (!Array.isArray(declared)) return
+
+    const seen = run.seen.getURL
+    const resources = declared.flatMap((entry) =>
+      typeof entry === 'string'
+        ? [entry]
+        : Array.isArray(entry?.resources)
+          ? entry.resources
+          : []
+    )
+
+    for (const resource of resources) {
+      if (typeof resource !== 'string' || /[*?[\]{}]/.test(resource)) continue
+
+      const distRel = resolveExtensionPath(
+        resource.replace(/\.(?:[cm]?tsx?|jsx)$/i, '.js'),
+        ''
+      )
+      if (!distRel || !/\.js$/i.test(distRel) || seen.has(distRel)) continue
+      if (run.hasAsset(distRel)) continue
+
+      const plan = run.plan({sourceRel: distRel, distRel, loadsAs: 'by-shape'})
+      // A file already there is the copy step's, which reports a missing one.
+      if (plan.kind !== 'compile') continue
+
+      seen.add(distRel)
+
+      run.apply(plan, {
+        context: 'getURL',
+        onMissing: () => {},
+        onSourceSpelling: () => {},
+        onWithheld: () => {}
       })
     }
   }
