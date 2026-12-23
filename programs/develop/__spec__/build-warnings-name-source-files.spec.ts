@@ -98,6 +98,9 @@ describe('a warning about a call names the file the author wrote', () => {
     )
 
     expect(callbacks).toHaveLength(1)
-    expect(callbacks[0]).toContain('src/background/background.ts passes')
+    // The file is named with the separator of the machine that builds.
+    expect(callbacks[0].replace(/\\/g, '/')).toContain(
+      'src/background/background.ts passes'
+    )
   }, 180_000)
 })
