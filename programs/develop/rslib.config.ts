@@ -192,6 +192,10 @@ export const nodeEntries = {
     __dirname,
     './plugin-web-extension/feature-scripts/steps/classic-traced-globals-loader.ts'
   ),
+  'umd-global-import-loader': path.resolve(
+    __dirname,
+    './plugin-compilation/umd-global-import-loader.ts'
+  ),
   'css-parse-guard-loader': path.resolve(
     __dirname,
     './plugin-css/css-parse-guard-loader.ts'
