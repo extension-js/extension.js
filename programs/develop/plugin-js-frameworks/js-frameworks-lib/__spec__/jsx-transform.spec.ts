@@ -63,19 +63,22 @@ describe('swcParserForFile', () => {
     expect(swcParserForFile('/p/a.jsx', false)).toEqual({
       syntax: 'ecmascript',
       jsx: true,
-      dynamicImport: true
+      dynamicImport: true,
+      explicitResourceManagement: true
     })
 
     expect(swcParserForFile('/p/a.js', false)).toEqual({
       syntax: 'ecmascript',
       jsx: false,
-      dynamicImport: true
+      dynamicImport: true,
+      explicitResourceManagement: true
     })
 
     expect(swcParserForFile('/p/a.mjs', true)).toEqual({
       syntax: 'ecmascript',
       jsx: true,
-      dynamicImport: true
+      dynamicImport: true,
+      explicitResourceManagement: true
     })
   })
 })
