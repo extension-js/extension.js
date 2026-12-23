@@ -59,10 +59,29 @@ export const GECKO_UNSUPPORTED_PERMISSIONS: ReadonlySet<string> =
     'webAuthenticationProxy'
   ])
 
+// Strings that grant no namespace of their own, or one part of a namespace
+// Firefox ships, so no call can be said to throw for want of them.
+const PERMISSIONS_WITHOUT_NAMESPACE: ReadonlySet<string> = new Set<string>([
+  'background',
+  'experimental',
+  'favicon'
+])
+
+// The chrome.* namespaces Firefox leaves undefined, one per dropped permission
+// that names a whole namespace, so the notice and the call scan agree.
+export const GECKO_MISSING_NAMESPACES: readonly string[] = [
+  ...GECKO_UNSUPPORTED_PERMISSIONS
+].filter(
+  (permission) =>
+    !permission.includes('.') && !PERMISSIONS_WITHOUT_NAMESPACE.has(permission)
+)
+
 interface GeckoDroppedKey {
   // Dotted location of what was dropped, like permissions.sidePanel
   path: string
   reason: string
+  // The namespace the permission stood for, which Firefox leaves undefined
+  api?: string
 }
 
 interface GeckoReinterpretedKey {
@@ -107,7 +126,8 @@ export function dropGeckoUnsupportedKeys(
 
       dropped.push({
         path: `${listName}.${entry}`,
-        reason: `Firefox has no ${entry} permission`
+        reason: `Firefox has no ${entry} permission`,
+        ...(GECKO_MISSING_NAMESPACES.includes(entry) ? {api: entry} : {})
       })
 
       return false

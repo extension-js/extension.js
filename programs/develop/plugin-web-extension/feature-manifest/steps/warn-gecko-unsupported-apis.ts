@@ -19,6 +19,7 @@ import {
 } from '../../../lib/emitted-evidence'
 import type {DevOptions, Manifest} from '../../../types'
 import {scannableSourcePath} from '../../shared/scannable-source-path'
+import {GECKO_MISSING_NAMESPACES} from '../manifest-lib/filter-keys-gecko'
 import {
   matchesOutside,
   type Range,
@@ -48,7 +49,8 @@ const webkitUnsupportedApis = {
 
 type WebkitUnsupportedApi = keyof typeof webkitUnsupportedApis
 
-type GeckoUnsupportedApi = WebkitUnsupportedApi | 'action'
+// The string arm is a namespace only Firefox lacks, read from its permission list
+type GeckoUnsupportedApi = WebkitUnsupportedApi | 'action' | string
 
 interface WebkitUnsupportedMember {
   api: string
@@ -289,7 +291,13 @@ export function geckoUnsupportedApis(
     return Object.keys(webkitUnsupportedApis) as GeckoUnsupportedApi[]
   }
 
-  return manifestVersion === 2 ? ['sidePanel', 'action'] : ['sidePanel']
+  const versioned =
+    manifestVersion === 2 ? ['sidePanel', 'action'] : ['sidePanel']
+
+  return [
+    ...versioned,
+    ...GECKO_MISSING_NAMESPACES.filter((api) => !versioned.includes(api))
+  ]
 }
 
 // The scan reads emitted assets, so WHEN it runs is load bearing. It runs from
@@ -645,7 +653,9 @@ export function reportGeckoUnsupportedApis(
               ? webkitMessage(label)
               : use.api === 'sidePanel'
                 ? messages.geckoSidePanelUnsupported(label)
-                : messages.geckoActionUnsupportedOnMv2(label)
+                : use.api === 'action'
+                  ? messages.geckoActionUnsupportedOnMv2(label)
+                  : messages.geckoNamespaceUnsupported(label, use.api)
       const warn = new WebpackError(text) as Error & {
         file?: string
         name?: string

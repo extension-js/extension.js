@@ -429,9 +429,24 @@ describe('webkitUnsupportedMembers', () => {
 
 describe('geckoUnsupportedApis', () => {
   it('adds action only when the resolved manifest is Manifest V2', () => {
-    expect(geckoUnsupportedApis(2)).toEqual(['sidePanel', 'action'])
-    expect(geckoUnsupportedApis(3)).toEqual(['sidePanel'])
-    expect(geckoUnsupportedApis(undefined)).toEqual(['sidePanel'])
+    expect(geckoUnsupportedApis(2).slice(0, 2)).toEqual(['sidePanel', 'action'])
+    expect(geckoUnsupportedApis(3)).not.toContain('action')
+    expect(geckoUnsupportedApis(undefined)).not.toContain('action')
+    expect(geckoUnsupportedApis(3)[0]).toBe('sidePanel')
+  })
+
+  it('checks the namespaces behind the permissions Firefox drops', () => {
+    for (const version of [2, 3]) {
+      const list = geckoUnsupportedApis(version)
+
+      expect(list).toContain('offscreen')
+      expect(list).toContain('debugger')
+      expect(list.filter((api) => api === 'sidePanel')).toHaveLength(1)
+      // These strings name no namespace, so no call can be pinned on them.
+      expect(list).not.toContain('background')
+      expect(list).not.toContain('favicon')
+      expect(list.some((api) => api.includes('.'))).toBe(false)
+    }
   })
 
   it('checks every namespace Safari lacks, on either manifest version', () => {

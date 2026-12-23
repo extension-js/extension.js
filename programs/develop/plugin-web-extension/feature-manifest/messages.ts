@@ -565,6 +565,25 @@ export function geckoSidePanelUnsupported(file: string) {
   return lines.join('\n')
 }
 
+// Firefox leaves the namespace undefined, so the first read through it throws
+// a TypeError, and at the top level that stops the whole script.
+export function geckoNamespaceUnsupported(file: string, api: string) {
+  const lines: string[] = []
+  lines.push(
+    `${prefix('warn')} ${colors.underline(file)} uses chrome.${api}, which Firefox does not have.`
+  )
+
+  lines.push(
+    `Firefox leaves chrome.${api} undefined, so the call throws a TypeError and stops the code after it, and addons-linter flags it as UNSUPPORTED_API.`
+  )
+
+  lines.push(
+    `${runtimeGuardAdvice(api)} Only the build-time branch drops the call from the Firefox bundle, which is what clears the linter.`
+  )
+
+  return lines.join('\n')
+}
+
 // The guards the scan accepts, spelled the same for every engine it reads.
 function runtimeGuardAdvice(api: string) {
   return `Move the call behind a build-time branch on ${colors.blue('import.meta.env.EXTENSION_PUBLIC_BROWSER')}, guard it with ${colors.yellow(`chrome.${api}?.`)}, or keep it inside an ${colors.yellow(`if (chrome.${api})`)} branch.`
@@ -900,7 +919,7 @@ export function webkitUnsupportedKeysDropped(
 // voice for it is addons-linter, which a slow run never gets to raise.
 export function geckoUnsupportedKeysDropped(
   browser: string,
-  dropped: Array<{path: string; reason: string}>
+  dropped: Array<{path: string; reason: string; api?: string}>
 ) {
   return unsupportedKeysDropped(
     'Firefox',
@@ -917,18 +936,28 @@ function unsupportedKeysDropped(
   product: string,
   vendorPrefix: string,
   browser: string,
-  dropped: Array<{path: string; reason: string}>
+  dropped: Array<{path: string; reason: string; api?: string}>
 ) {
   const count = dropped.length
   const target = colors.blue(browser)
   const replacement = `Declare a ${engine}-only replacement with the ${colors.yellow(vendorPrefix)} prefix if you have one.`
+  const apis = [
+    ...new Set(dropped.flatMap((entry) => (entry.api ? [entry.api] : [])))
+  ].map((api) => colors.yellow(`chrome.${api}`))
+  // The key was inert, the code is not: a call into a namespace the engine
+  // lacks still throws, so the notice never promises that nothing was lost.
+  const calls = apis.length
+    ? `${engine} has no ${joinWithOr(apis)}, so code that calls ${apis.length === 1 ? 'it' : apis.length === 2 ? 'either' : 'any of them'} throws there, and a production build warns on each call it finds. `
+    : ''
 
   if (count === 1) {
     const [entry] = dropped
 
     return (
       `${prefix('warn')} ${engine} has no support for ${colors.yellow(entry.path)} (${entry.reason}), ` +
-      `so the ${target} build dropped it, and nothing the ${product} could have run was lost. ${replacement}`
+      (calls
+        ? `so the ${target} build dropped it. ${calls}${replacement}`
+        : `so the ${target} build dropped it, and nothing the ${product} could have run was lost. ${replacement}`)
     )
   }
 
@@ -944,10 +973,18 @@ function unsupportedKeysDropped(
   }
 
   lines.push(
-    `${bar}These ${String(count)} keys are inert on ${engine}, so the built ${product} lost nothing it could have run. ${replacement}`
+    calls
+      ? `${bar}These ${String(count)} keys are inert on ${engine}, so the manifest lost nothing ${engine} reads. ${calls}${replacement}`
+      : `${bar}These ${String(count)} keys are inert on ${engine}, so the built ${product} lost nothing it could have run. ${replacement}`
   )
 
   return lines.join('\n')
+}
+
+function joinWithOr(items: string[]) {
+  if (items.length < 3) return items.join(' or ')
+
+  return `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`
 }
 
 // The value is kept because Firefox acts on it: dropping the key would turn
