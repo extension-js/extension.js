@@ -490,8 +490,10 @@ export function findGeckoUnsupportedApiUses(
 
       for (const target of targets) {
         const key = `${target.key}\0${resource}`
-        if (uses.has(key) || !target.test(source)) continue
+        if (!target.test(source)) continue
 
+        // A source shared by several scripts is met once per script, and each
+        // script it explains has to be marked, or the pass below repeats it.
         const files = emittedFilesOf(compilation, outer)
 
         if (files) {
@@ -505,6 +507,8 @@ export function findGeckoUnsupportedApiUses(
           // the call ships is unproven and warning on it would be a guess.
           continue
         }
+
+        if (uses.has(key)) continue
 
         uses.set(key, {
           api: target.api,
