@@ -3362,6 +3362,10 @@ class TraceRun {
   ): string {
     if (isExcludedEntry(abs, this.excluded)) return ''
 
+    // The manifest the browser reads is the built one at the root. The
+    // source file names sources, so it is no copy for a page folder.
+    if (abs === path.join(this.manifestDir, 'manifest.json')) return ''
+
     if (!this.mayShip(abs)) {
       this.withhold(distRel, onWithheld)
 
@@ -4322,7 +4326,7 @@ export function extractGetURLLiterals(
   const code = blankComments(source)
   const lookup = constants ? literalLookup(code) : undefined
   const literals: string[] = []
-  const callRe = /\bruntime\s*\.\s*getURL\s*\(/g
+  const callRe = /\bruntime\s*\??\.\s*getURL\s*\(/g
 
   let match: RegExpExecArray | null
 
@@ -5600,7 +5604,7 @@ function everyMentionOpensGetURL(text: string, literal: string): boolean {
   const mentions = text.match(new RegExp(`["'\`]${spelled}`, 'g')) ?? []
   const handed =
     text.match(
-      new RegExp(`\\bruntime\\s*\\.\\s*getURL\\(\\s*["'\`]${spelled}`, 'g')
+      new RegExp(`\\bruntime\\s*\\??\\.\\s*getURL\\(\\s*["'\`]${spelled}`, 'g')
     ) ?? []
 
   return handed.length > 0 && handed.length === mentions.length
