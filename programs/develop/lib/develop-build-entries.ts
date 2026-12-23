@@ -34,6 +34,7 @@ export const DEVELOP_BUILD_ENTRIES: readonly string[] = [
   'svelte-component-loader',
   'solid-jsx-gate-loader',
   'ambient-const-enum-loader',
+  'written-node-name-loader',
   'env-write-loader',
   'minimum-script-file',
   'page-socket-client',

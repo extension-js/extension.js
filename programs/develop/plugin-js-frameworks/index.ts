@@ -609,6 +609,12 @@ export class JsFrameworksPlugin {
         loader: resolveDevelopDistFile('ambient-const-enum-loader')
       },
       {
+        test: swcRuleBase.test,
+        resourceQuery: NOT_RAW_RESOURCE_QUERY,
+        enforce: 'pre',
+        loader: resolveDevelopDistFile('written-node-name-loader')
+      },
+      {
         ...swcRuleBase,
         layer: EXTENSIONJS_CONTENT_SCRIPT_LAYER,
         include: (resourcePath: string) =>
