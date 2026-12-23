@@ -62,6 +62,7 @@ import {
 } from './js-tools/react'
 import {maybeUseSolid} from './js-tools/solid'
 import {maybeUseSvelte} from './js-tools/svelte'
+import {resolverTsConfig} from './js-tools/tsconfig-paths'
 import {ensureTypeScriptConfig} from './js-tools/typescript'
 import {maybeUseVue, vueTwoRefusal} from './js-tools/vue'
 
@@ -706,8 +707,12 @@ export class JsFrameworksPlugin {
     })
 
     if (resolveConfigPath) {
-      compiler.options.resolve.tsConfig = {
-        configFile: resolveConfigPath
+      const {configFile, alias} = resolverTsConfig(resolveConfigPath)
+
+      compiler.options.resolve.tsConfig = {configFile}
+      compiler.options.resolve.alias = {
+        ...alias,
+        ...compiler.options.resolve.alias
       }
     }
 
