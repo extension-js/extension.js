@@ -97,6 +97,51 @@ export function projectBabelOptions(input: ProjectBabelInput) {
     // Every file parses as a module so an import a plugin adds stays one,
     // and sloppy mode keeps a classic content script with octal escapes valid.
     sourceType: 'module' as const,
-    parserOpts: {strictMode: false, plugins: babelParserPlugins(input)}
+    parserOpts: {strictMode: false, plugins: babelParserPlugins(input)},
+    plugins: [oneDecoratorsSyntax]
+  }
+}
+
+type ParserPlugin = string | [string, unknown]
+
+const isDecoratorsSyntax = (plugin: ParserPlugin) =>
+  ['decorators', 'decorators-legacy'].includes(
+    Array.isArray(plugin) ? plugin[0] : plugin
+  )
+
+// Babel refuses a parse that asks for both decorators syntaxes. A project
+// preset that names one, as react-app does, replaces the one set above.
+function oneDecoratorsSyntax() {
+  return {
+    name: 'extension-js-one-decorators-syntax',
+    manipulateOptions(
+      _options: unknown,
+      parserOpts: {plugins: ParserPlugin[]}
+    ) {
+      const plugins = parserOpts.plugins
+
+      const dropEarlier = () => {
+        let kept = false
+
+        for (let at = plugins.length - 1; at >= 0; at--) {
+          if (!isDecoratorsSyntax(plugins[at])) continue
+
+          if (kept) plugins.splice(at, 1)
+
+          kept = true
+        }
+      }
+
+      dropEarlier()
+
+      // A preset adds its syntax after every plugin has run.
+      plugins.push = (...added: ParserPlugin[]) => {
+        const length = Array.prototype.push.apply(plugins, added)
+
+        dropEarlier()
+
+        return Math.min(length, plugins.length)
+      }
+    }
   }
 }
