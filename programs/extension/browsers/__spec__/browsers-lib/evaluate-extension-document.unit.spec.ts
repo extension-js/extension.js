@@ -751,6 +751,77 @@ describe('the Gecko extension-document evaluator', () => {
       }
     })
   }
+
+  // After the greeting each request has a 30 s clock of its own. A debugger
+  // that greets and then stalls has to be named inside --timeout all the same.
+  for (const [label, answers, request, actor] of [
+    ['goes silent after the greeting', {}, 'listAddons', 'root'],
+    [
+      'lists the add-on and then goes silent',
+      {listAddons: {addons: [{id: ADDON_ID, actor: 'addon7'}]}},
+      'getWatcher',
+      'addon7'
+    ]
+  ] as const) {
+    it(`names the stalled request when the debugger ${label}`, async () => {
+      const sockets: net.Socket[] = []
+
+      const frame = (packet: unknown) => {
+        const body = JSON.stringify(packet)
+
+        return `${Buffer.byteLength(body)}:${body}`
+      }
+
+      const server = net.createServer((socket) => {
+        sockets.push(socket)
+        socket.write(
+          frame({from: 'root', applicationType: 'browser', traits: {}})
+        )
+
+        socket.on('data', (chunk) => {
+          const text = chunk.toString()
+          const asked = JSON.parse(text.slice(text.indexOf(':') + 1)) as {
+            to: string
+            type: keyof typeof answers
+          }
+          const answer = answers[asked.type]
+
+          if (answer) socket.write(frame({from: asked.to, ...answer}))
+        })
+      })
+
+      await new Promise<void>((resolve) =>
+        server.listen(0, '127.0.0.1', resolve)
+      )
+
+      const port = (server.address() as net.AddressInfo).port
+
+      try {
+        const started = Date.now()
+        const outcome = await evaluateExtensionDocument({
+          rdpPort: port,
+          extensionId: ADDON_ID,
+          context: 'background',
+          expression: '1 + 1',
+          timeoutMs: 400
+        })
+        const elapsed = Date.now() - started
+
+        expect(outcome).toMatchObject({
+          ok: false,
+          error: {
+            name: 'Timeout',
+            message: `the Firefox debugger on port ${port} did not answer the "${request}" request to the actor "${actor}" within 400ms`
+          }
+        })
+
+        expect(elapsed).toBeLessThan(3000)
+      } finally {
+        for (const socket of sockets) socket.destroy()
+        await new Promise<void>((resolve) => server.close(() => resolve()))
+      }
+    })
+  }
 })
 
 describe('the inspect snapshot built in the document', () => {
