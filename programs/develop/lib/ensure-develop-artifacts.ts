@@ -213,6 +213,8 @@ export async function ensureUserProjectDependencies(
     warnLine(messages.projectInstallInWorkspaceRoot(target.cwd, pm.name))
   }
 
+  const lockfilesBefore = lockfilesIn(target.cwd)
+
   await installWithRegistryRetry(
     pm.name,
     cmd,
@@ -224,7 +226,33 @@ export async function ensureUserProjectDependencies(
     retry
   )
 
+  // The author asked for a build, so a file the install added is named.
+  for (const lockfile of lockfilesIn(target.cwd)) {
+    if (!lockfilesBefore.includes(lockfile)) {
+      warnLine(
+        messages.projectInstallWroteLockfile(
+          pm.name,
+          path.join(target.cwd, lockfile)
+        )
+      )
+    }
+  }
+
   return true
+}
+
+const LOCKFILE_NAMES = [
+  'package-lock.json',
+  'npm-shrinkwrap.json',
+  'pnpm-lock.yaml',
+  'yarn.lock',
+  'bun.lock',
+  'bun.lockb',
+  'deno.lock'
+]
+
+function lockfilesIn(dir: string): string[] {
+  return LOCKFILE_NAMES.filter((name) => fs.existsSync(path.join(dir, name)))
 }
 
 // The CLI reads the config for its browser before the engine runs. A config

@@ -520,6 +520,14 @@ export function projectInstallScriptsDisabled(pmName: string) {
   )
 }
 
+export function projectInstallWroteLockfile(pmName: string, lockfile: string) {
+  return (
+    `${getLoggingPrefix('info')} ${pmName} wrote a new lockfile, since the project had none.\n` +
+    `${colors.gray('PATH')} ${colors.underline(lockfile)}\n` +
+    'Commit it to pin the versions, or delete it to leave the project as it was.'
+  )
+}
+
 export function anotherDevSessionActive(
   browser: string,
   pid: number,
