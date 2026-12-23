@@ -3560,7 +3560,45 @@ class TraceRun {
 
     if (FONT_FILE.test(distRel)) this.emitLicensesBeside(abs, distRel)
 
+    if (/\.html?$/i.test(distRel)) {
+      this.emitPartialFiles(abs, distRel, buffer.toString())
+    }
+
     return read ? buffer.toString() : ''
+  }
+
+  // Markup with no document of its own is put into the page that loads it,
+  // so a file it names is asked for from where that page stands.
+  private emitPartialFiles(abs: string, distRel: string, text: string) {
+    if (/<!doctype|<html[\s>]/i.test(text)) return
+
+    const sourceRel = unixify(path.relative(this.manifestDir, abs))
+    if (sourceRel.startsWith('..') || !distRel.endsWith(sourceRel)) return
+
+    const base = distRel.slice(0, distRel.length - sourceRel.length)
+
+    for (const match of withoutHtmlComments(text).matchAll(
+      PARTIAL_FILE_REF_RE
+    )) {
+      const ref = match[2].trim().split(/[?#]/)[0]
+      if (!ref || /^(?:[a-z][\w+.-]*:|\/)|[{}<>]/i.test(ref)) continue
+      if (!isShippableNamedFile(ref)) continue
+
+      const rootRel = path.posix.normalize(ref)
+      if (rootRel.startsWith('..')) continue
+
+      const target = base + rootRel
+      const source = path.join(this.manifestDir, rootRel)
+      if (this.compilation.getAsset(target) || !isFile(source)) continue
+      if (isFile(path.join(this.manifestDir, 'public', target))) continue
+
+      this.emitCopy(
+        source,
+        target,
+        this.sayNotShipped(distRel, ref, target),
+        false
+      )
+    }
   }
 
   // A font's license ties redistribution to its notice, and no code names
@@ -4655,6 +4693,9 @@ function fileBeforeQuery(argument: string): string | null {
     ? text.slice(0, cut)
     : null
 }
+
+// The files plain markup loads: src, poster and a link's href.
+const PARTIAL_FILE_REF_RE = /\s(?:src|poster|href)\s*=\s*(["'])([^"'\n]+)\1/gi
 
 const IMAGE_LITERAL_RE =
   /(['"])((?:\\.|(?!\1)[^\\])*\.(?:png|jpe?g|gif|svg|webp|ico))\1/gi
