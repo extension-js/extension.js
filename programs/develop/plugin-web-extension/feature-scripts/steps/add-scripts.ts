@@ -10,6 +10,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type {Compiler} from '@rspack/core'
 import {isGeckoBasedBrowser} from '../../../lib/constants'
+import {resolveDevelopDistFile} from '../../../lib/develop-context'
 import {readManifest} from '../../../lib/manifest/source-manifest'
 import {filterKeysForThisBrowser} from '../../../lib/manifest-utils'
 import type {DevOptions, FilepathList, PluginInterface} from '../../../types'
@@ -165,6 +166,24 @@ export class AddScripts {
       issuerLayer: exactly(EXTENSIONJS_BACKGROUND_LAYER),
       parser: {dynamicImportMode: 'eager'}
     })
+
+    // On Chromium this layer runs in a worker, where no document exists, so
+    // a module an author split off behind that test stays out of the file.
+    if (!isGeckoBasedBrowser(String(this.browser))) {
+      compiler.options.module?.rules?.push({
+        issuerLayer: exactly(EXTENSIONJS_BACKGROUND_LAYER),
+        test: /\.[cm]?[jt]sx?$/,
+        exclude: /[\\/]node_modules[\\/]/,
+        enforce: 'pre',
+        use: [
+          {
+            loader: resolveDevelopDistFile(
+              'feature-scripts-worker-document-guard-loader'
+            )
+          }
+        ]
+      })
+    }
 
     const bridgeScripts = AddContentScriptWrapper.getBridgeScripts(
       this.manifestPath,
