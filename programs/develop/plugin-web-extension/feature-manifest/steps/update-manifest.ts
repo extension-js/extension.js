@@ -48,7 +48,10 @@ import {
   findMistypedManifestFields,
   sanitizeFatalManifestShapes
 } from '../manifest-lib/sanitize-fatal-shapes'
-import {hasMv3StringPolicy} from '../manifest-overrides/common/content_security_policy'
+import {
+  hasMv3StringPolicy,
+  unreadMv3PolicyKeys
+} from '../manifest-overrides/common/content_security_policy'
 import {hasMv2SandboxPolicy} from '../manifest-overrides/mv2/content_security_policy'
 import * as messages from '../messages'
 import {
@@ -230,6 +233,21 @@ export class UpdateManifest {
                 compilation,
                 compiler,
                 messages.mv3StringPolicyRewritten(String(this.browser)),
+                'warning',
+                'manifest.json'
+              )
+            }
+
+            const unreadPolicyKeys = unreadMv3PolicyKeys(forBrowser)
+
+            if (unreadPolicyKeys.length > 0) {
+              reportToCompilation(
+                compilation,
+                compiler,
+                messages.mv3PolicyKeysUnread(
+                  String(this.browser),
+                  unreadPolicyKeys
+                ),
                 'warning',
                 'manifest.json'
               )
