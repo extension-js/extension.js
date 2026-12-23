@@ -303,7 +303,7 @@ describe('a page a constant path names', () => {
     expect(compilation.warnings).toHaveLength(0)
   })
 
-  it('ships nothing for a path with no file, a bare name or a source', async () => {
+  it('ships nothing for a path with no file or a source, and the page a bare name holds', async () => {
     const dir = createTempProject({
       'privacy.html': '',
       'package.json': '{}',
@@ -331,7 +331,8 @@ describe('a page a constant path names', () => {
       ].join('\n')
     })
 
-    expect(shipped).toEqual([])
+    // A helper of the project may open the bare name, which proves no call.
+    expect(shipped).toEqual(['privacy.html'])
     expect(compilation.warnings).toHaveLength(0)
   })
 
