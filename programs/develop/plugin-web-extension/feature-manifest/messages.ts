@@ -772,6 +772,14 @@ export function safariMemberUnsupported(
 
 // Firefox declares these methods promise only in its own schemas, so the
 // extra argument fails its argument check before the call does anything.
+export function geckoExecuteScriptFunctionKey(file: string) {
+  return [
+    `${prefix('warn')} ${colors.underline(file)} passes ${colors.yellow('function')} to chrome.scripting.executeScript, a key Firefox does not know.`,
+    'Firefox rejects the call with "Unexpected property", where Chrome still runs it.',
+    `Rename the key to ${colors.yellow('func')}, which both browsers take.`
+  ].join('\n')
+}
+
 export function geckoCallbackFormUnsupported(
   file: string,
   api: string,

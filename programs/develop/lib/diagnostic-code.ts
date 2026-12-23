@@ -158,6 +158,7 @@ export const NAMED_CODES: Record<string, ErrorCode> = {
   DevPromotedOptionalHostWarning: CODES.W_PERMISSION_MISMATCH,
   GeckoUnsupportedApiWarning: CODES.W_API_UNSUPPORTED,
   GeckoCallbackFormWarning: CODES.W_API_UNSUPPORTED,
+  GeckoExecuteScriptFunctionKey: CODES.W_API_UNSUPPORTED,
   SafariUnsupportedApiWarning: CODES.W_API_UNSUPPORTED,
   BrowserGlobalWithoutPolyfillWarning: CODES.W_API_UNSUPPORTED,
   UnreachableWebAccessibleResourceWarning: CODES.W_WAR_EXPOSURE,
