@@ -62,8 +62,8 @@ import {
   pageServedAtAuthoredPath
 } from '../../shared/kept-page-paths'
 import {getResolvedManifestFieldsData} from '../../shared/manifest-fields'
-import {scannableSourcePath} from '../../shared/scannable-source-path'
 import {afterRootAbsoluteRefs} from '../../shared/root-absolute-refs-emitter'
+import {scannableSourcePath} from '../../shared/scannable-source-path'
 import {
   collectModuleSpecifiers,
   createLocalImportResolver,
@@ -2456,18 +2456,17 @@ export class TraceRuntimeLoadedFiles {
       // Set as an element's address in a page whose own address is known,
       // a prefix is read from that page alone.
       const fromPage = run.scan(asset, 'pagePrefixes', (text) => {
-          const set = new Set(
-            pathsEveryMentionFollows(text, literals, SETS_ELEMENT_ADDRESS)
-          )
-          const written = new Set(
-            pathsEveryMentionFollows(text, literals, WRITES_MARKUP_ADDRESS)
-          )
+        const set = new Set(
+          pathsEveryMentionFollows(text, literals, SETS_ELEMENT_ADDRESS)
+        )
+        const written = new Set(
+          pathsEveryMentionFollows(text, literals, WRITES_MARKUP_ADDRESS)
+        )
 
-          return literals.filter(
-            (literal) => set.has(literal) || written.has(literal)
-          )
-        }
-      )
+        return literals.filter(
+          (literal) => set.has(literal) || written.has(literal)
+        )
+      })
       const loaders = pages.get(asset.name)
       const pageAddressKnown =
         !inWebPage &&
