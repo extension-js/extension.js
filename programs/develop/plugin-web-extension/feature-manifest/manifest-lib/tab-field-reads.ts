@@ -839,7 +839,7 @@ function lower(source: string, filename: string): Lowered | undefined {
 }
 
 const COMPONENT_FILE = /\.(?:svelte|vue|astro)$/i
-const SCRIPT_BLOCK = /(<script\b[^>]*>)([\s\S]*?)<\/script\s*>/gi
+const SCRIPT_BLOCK = /(<script\b[^>]*>)([\s\S]*?)<\/script\b[^>]*>/gi
 
 // A component file is markup around its script. Everything but the script
 // is blanked line for line, so a read keeps the line the author sees.
