@@ -23,6 +23,10 @@ import {
   rootAbsoluteClimbsOut,
   sourceFileMayShip
 } from '../../../lib/public-private-files'
+import {
+  excludedFiles,
+  isExcludedEntry
+} from '../../../lib/special-folders/folders-config'
 import type {DevOptions, Manifest} from '../../../types'
 import {webAccessibleResources} from '../../feature-manifest/manifest-overrides/common/web_accessible_resources'
 import {normalizeManifestOutputPath} from '../../feature-manifest/normalize-manifest-path'
@@ -102,6 +106,15 @@ function warnCopiedSheetsWithUnshippedTargets(compilation: Compilation) {
   }
 }
 
+// A pattern or a folder names files nobody listed one by one, so a file
+// the config excludes stays out of what it copies.
+function isLeftOutByConfig(compilation: Compilation, abs: string): boolean {
+  return isExcludedEntry(
+    abs,
+    excludedFiles(compilation.options?.context as string | undefined)
+  )
+}
+
 function isPublicRootLike(possiblePath: string) {
   const normalizedPath = unixify(possiblePath || '')
 
@@ -146,6 +159,8 @@ function emitDirectoryAsAssets(
 
     for (const entry of entries) {
       const full = path.join(dir, entry.name)
+
+      if (isLeftOutByConfig(compilation, full)) continue
 
       if (!mayShip(full)) {
         onWithheld(full)
@@ -242,6 +257,7 @@ function emitGlobMatches(
 
       const outName = unixify(path.relative(manifestDir, full))
       if (!matcher.test(outName) || GLOB_SKIP_SOURCES.test(outName)) continue
+      if (isLeftOutByConfig(compilation, full)) continue
 
       if (!mayShip(full)) {
         onWithheld(full)
