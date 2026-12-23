@@ -1056,18 +1056,19 @@ export class TraceRuntimeLoadedFiles {
 
         // Only extensioned paths warn: a bare "/v1/users"-style literal is far
         // likelier an API route than a file the author expected in the package.
-        const missing = /\.[a-zA-Z0-9]{1,8}$/.test(distRel)
-          ? () =>
-              run.warn(
-                'RuntimeFetchedFileMissing',
-                asset.name,
-                messages.fetchedFileDependencyMissing(
+        const missing =
+          /\.[a-zA-Z0-9]{1,8}$/.test(distRel) && !SERVER_ENDPOINT.test(distRel)
+            ? () =>
+                run.warn(
+                  'RuntimeFetchedFileMissing',
                   asset.name,
-                  literal,
-                  distRel
+                  messages.fetchedFileDependencyMissing(
+                    asset.name,
+                    literal,
+                    distRel
+                  )
                 )
-              )
-          : undefined
+            : undefined
 
         if (abs) {
           run.shipCopy(
@@ -5513,6 +5514,10 @@ function isOwnLocationBase(expression: string): boolean {
     base === 'import.meta.url'
   )
 }
+
+// A name a server runs is a route of some site, never a file an extension
+// ships, so a miss on one is no missing file.
+const SERVER_ENDPOINT = /\.(?:php\d?|aspx?|ashx|asmx|jspx?|cgi|do|action|cfm)$/i
 
 // Extract string-literal URLs loaded via same-origin request APIs: fetch(),
 // xhr.open(method, url), new URL(url, own-location base). Computed args skip.
