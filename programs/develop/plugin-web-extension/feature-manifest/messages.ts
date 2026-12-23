@@ -464,6 +464,18 @@ export function mv3StringPolicyRewritten(browser: string) {
   )
 }
 
+export function mv3PolicyKeysUnread(browser: string, keys: string[]) {
+  const one = keys.length === 1
+  const named = keys.map((key) => colors.yellow(key)).join(', ')
+  const example = `"extension_pages": "script-src 'self'; object-src 'self'"`
+
+  return (
+    `${prefix('warn')} ${colors.yellow('content_security_policy')} writes ${named} as ${one ? 'a key' : 'keys'}, and ${colors.blue(browser)} reads only ${colors.yellow('extension_pages')} and ${colors.yellow('sandbox')} there.\n` +
+    `${one ? 'That key is' : 'Those keys are'} ignored, so the pages run under the default policy of the browser and not the one written. ` +
+    `Write the directives as one string under a slot it reads, like ${colors.yellow(example)}.`
+  )
+}
+
 export function mv3BrowserActionFoldedIntoAction(browser: string) {
   return (
     `${prefix('warn')} ${colors.blue(browser)} replaced ${colors.yellow('browser_action')} with ${colors.yellow('action')} in Manifest V3, so the toolbar button never opens under the old key.\n` +
