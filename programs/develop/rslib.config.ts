@@ -244,6 +244,10 @@ export const nodeEntries = {
     __dirname,
     './plugin-js-frameworks/js-tools/solid-jsx-gate-loader.ts'
   ),
+  'ambient-const-enum-loader': path.resolve(
+    __dirname,
+    './plugin-js-frameworks/js-tools/ambient-const-enum-loader.ts'
+  ),
   'env-write-loader': path.resolve(
     __dirname,
     './plugin-compilation/env-write-loader.ts'
