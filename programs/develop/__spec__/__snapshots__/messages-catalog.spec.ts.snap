@@ -334,6 +334,7 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "publicFolderShadowed: function(3)",
     "publicLinkedFilesLeftOut: function(2)",
     "publicMustBeAtProjectRoot: function(3)",
+    "publicPageFilesMissing: function(2)",
     "scriptsEntriesOnlyImported: function(2)",
     "serverRestartRequiredFromSpecialFolderMessageOnly: function(3)",
     "specialFolderChangeDetected: function(3)",

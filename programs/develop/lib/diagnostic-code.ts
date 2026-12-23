@@ -54,6 +54,7 @@ export const NAMED_CODES: Record<string, ErrorCode> = {
   IconsMissingFile: CODES.E_ASSET_MISSING,
   HtmlAssetMissing: CODES.E_ASSET_MISSING,
   HtmlPublicAssetMissing: CODES.E_ASSET_MISSING,
+  PublicPageFileMissing: CODES.E_ASSET_MISSING,
   WARRelativeAssetMissing: CODES.E_ASSET_MISSING,
   PublicFolderOffRef: CODES.E_ASSET_MISSING,
   RootAbsoluteRefCompiledSource: CODES.E_ASSET_MISSING,

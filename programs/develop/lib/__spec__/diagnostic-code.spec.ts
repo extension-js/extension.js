@@ -42,6 +42,7 @@ describe('diagnosticCode', () => {
     ['IconsMissingFile', 'E_ASSET_MISSING'],
     ['HtmlAssetMissing', 'E_ASSET_MISSING'],
     ['HtmlPublicAssetMissing', 'E_ASSET_MISSING'],
+    ['PublicPageFileMissing', 'E_ASSET_MISSING'],
     ['WARRelativeAssetMissing', 'E_ASSET_MISSING'],
     ['PublicFolderOffRef', 'E_ASSET_MISSING'],
     ['RootAbsoluteRefCompiledSource', 'E_ASSET_MISSING'],

@@ -292,9 +292,32 @@ export function entryNameCollision(
   )
 }
 
+export function publicPageFilesMissing(
+  page: string,
+  refs: Array<{written: string; output: string}>
+) {
+  const one = refs.length === 1
+  const folder = page.slice(0, page.indexOf('/') + 1)
+
+  return (
+    `${colors.yellow(page)} loads ${one ? 'a file' : `${refs.length} files`} that the build does not ship.\n` +
+    refs
+      .map(
+        (ref) =>
+          `NOT FOUND ${colors.underline(ref.output)}` +
+          (ref.written === ref.output
+            ? ''
+            : ` ${colors.gray(`(written as ${ref.written})`)}`)
+      )
+      .join('\n') +
+    `\nA page in ${colors.yellow(folder)} is copied as written and nothing compiles what it loads, so the browser answers ${one ? 'this request' : 'each of these'} with a 404.\n` +
+    `Add the ${one ? 'file' : 'files'} to ${colors.yellow(folder)}, or move the page out of it and name it in ${colors.yellow('manifest.json')} so the build compiles its scripts.`
+  )
+}
+
 export function manifestInPublicFolder(relativePath: string) {
   return (
-    `${colors.yellow(relativePath)} is left out of the build: the manifest ` +
+    `${colors.yellow(relativePath)} stops the build: the manifest ` +
     'the build writes comes from the manifest.json the project names, and ' +
     'only one file can claim that output path.\n' +
     'Move it out of the public folder, or delete it.'

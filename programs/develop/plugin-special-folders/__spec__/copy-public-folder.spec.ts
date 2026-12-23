@@ -121,7 +121,7 @@ describe('SpecialFoldersPlugin copies public/ in a real compile', () => {
     ).toContainEqual({
       name: 'ManifestInPublicFolder',
       message:
-        'public/manifest.json is left out of the build: the manifest the build writes comes from the manifest.json the project names, and only one file can claim that output path.\n' +
+        'public/manifest.json stops the build: the manifest the build writes comes from the manifest.json the project names, and only one file can claim that output path.\n' +
         'Move it out of the public folder, or delete it.'
     })
 

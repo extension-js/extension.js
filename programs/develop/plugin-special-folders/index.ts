@@ -50,6 +50,7 @@ import {
   explainPublicOutputCollision,
   publicFilesShadowedByEntries
 } from './check-public-output-collision'
+import {publicPageRefsMissing} from './check-public-page-refs'
 import {HintImportOnlyScripts} from './hint-import-only-scripts'
 import {IncludeFiles} from './include-files'
 import * as messages from './messages'
@@ -72,6 +73,9 @@ const saidLeftOutScripts = new Map<string, string>()
 // The same for the entry folders in another letter case and the entry names
 // two files claim.
 const saidEntryLayout = new Map<string, string>()
+
+// The same for the files a public/ page loads that nothing ships.
+const saidPublicPageRefs = new Map<string, string>()
 
 interface SpecialFoldersPluginOptions {
   manifestPath: string
@@ -421,6 +425,33 @@ export class SpecialFoldersPlugin {
             },
             () => {
               explainPublicOutputCollision(compilation, publicDir)
+            }
+          )
+
+          // After every step that writes files, so a script an entry or a
+          // traced path ships beside the page is not reported.
+          compilation.hooks.processAssets.tap(
+            {
+              name: `${SpecialFoldersPlugin.name}:public-page-refs`,
+              stage: Compilation.PROCESS_ASSETS_STAGE_REPORT
+            },
+            () => {
+              const misses = publicPageRefsMissing(compilation, publicDir)
+              const key = JSON.stringify(misses)
+              const said =
+                compiler.watchMode && saidPublicPageRefs.get(publicDir) === key
+
+              if (compiler.watchMode) saidPublicPageRefs.set(publicDir, key)
+              if (said) return
+
+              for (const miss of misses) {
+                pushLayoutWarning(
+                  compiler,
+                  compilation,
+                  'PublicPageFileMissing',
+                  messages.publicPageFilesMissing(miss.page, miss.refs)
+                )
+              }
             }
           )
 
