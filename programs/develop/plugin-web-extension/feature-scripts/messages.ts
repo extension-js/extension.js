@@ -74,8 +74,11 @@ export function injectedFileDependencyMissing(
     return lines.join('\n')
   }
 
+  // dist/ is where the build writes, so a file is never moved into it.
   lines.push(
-    `Move the file to ${colors.blue(expectedPath)} or ${colors.blue('public/')} so it ships with the extension.`
+    /^dist\//.test(expectedPath)
+      ? `${colors.blue('dist/')} is the folder this build writes, so no source file belongs there. Name the script by its path in the project, with the .js extension, or put a finished file in ${colors.blue('public/')}.`
+      : `Move the file to ${colors.blue(expectedPath)} or ${colors.blue('public/')} so it ships with the extension.`
   )
 
   return lines.join('\n')

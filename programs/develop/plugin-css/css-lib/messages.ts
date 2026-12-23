@@ -80,7 +80,13 @@ export function cssParseErrorShippedVerbatim(
   resourcePath: string,
   error: unknown
 ) {
-  const errObj = error as {reason?: unknown; message?: unknown} | undefined
+  const errObj = error as
+    | {reason?: unknown; message?: unknown; line?: unknown; column?: unknown}
+    | undefined
+  const at =
+    typeof errObj?.line === 'number'
+      ? `:${errObj.line}${typeof errObj.column === 'number' ? `:${errObj.column}` : ''}`
+      : ''
   const reason =
     error && typeof error === 'object' && 'reason' in error
       ? String(errObj?.reason)
@@ -88,7 +94,7 @@ export function cssParseErrorShippedVerbatim(
 
   return [
     `${prefix('warn')} The CSS in this file doesn't parse, so it was copied as-is.`,
-    `${colors.gray('PATH')} ${colors.underline(resourcePath)}`,
+    `${colors.gray('PATH')} ${colors.underline(`${resourcePath}${at}`)}`,
     `${colors.gray('REASON')} ${reason}`,
     `Browsers skip rules they can't parse, so the build kept going.`,
     `PostCSS and Tailwind processing wasn't applied to this file.`,

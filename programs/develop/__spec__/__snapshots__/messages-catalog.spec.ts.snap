@@ -444,6 +444,8 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "manifestNamesExcludedFile: function(2)",
     "manifestOverridesSummary: function(1)",
     "manifestPersistFailed: function(1)",
+    "manifestPlaceholderValue: function(2)",
+    "manifestPlaceholderValues: function(1)",
     "manifestVersionLostForBrowser: function(3)",
     "missingGeckoAddonId: function(1)",
     "missingGeckoDataCollectionPermissions: function(0)",
