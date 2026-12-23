@@ -467,7 +467,7 @@ export function mv3StringPolicyRewritten(browser: string) {
 export function mv3PolicyKeysUnread(browser: string, keys: string[]) {
   const one = keys.length === 1
   const named = keys.map((key) => colors.yellow(key)).join(', ')
-  const example = `"extension_pages": "script-src 'self'; object-src 'self'"`
+  const example = `"extension_pages": "script-src 'self'"`
 
   return (
     `${prefix('warn')} ${colors.yellow('content_security_policy')} writes ${named} as ${one ? 'a key' : 'keys'}, and ${colors.blue(browser)} reads only ${colors.yellow('extension_pages')} and ${colors.yellow('sandbox')} there.\n` +
