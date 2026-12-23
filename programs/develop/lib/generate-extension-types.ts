@@ -20,6 +20,7 @@ import {
 import {readManifest} from './manifest/source-manifest'
 import * as messages from './messages'
 import {CODES, humanLine, humanLineAt} from './messaging'
+import {ensureTypesFileInProjectGitignore} from './session-paths'
 import {tsconfigCanIncludeFile} from './tsconfig-includes-file'
 import {getUserTypeScriptConfigFile} from './user-tsconfig'
 
@@ -103,6 +104,7 @@ export async function generateExtensionTypes(
 
     try {
       await fs.writeFile(extensionEnvFile, fileContent)
+      ensureTypesFileInProjectGitignore(packageJsonDir)
     } catch (writeErr) {
       recordCodedWarning(
         CODES.W_TYPES_EMIT,

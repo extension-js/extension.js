@@ -261,6 +261,40 @@ describe('generate-extension-types', () => {
     expect(content).toContain('reference types="extension/types/polyfill"')
   })
 
+  it('adds the file it creates to a gitignore the project already has', async () => {
+    const root = makeTempDir('extjs-gen-ignore-')
+    fs.writeFileSync(
+      path.join(root, 'manifest.json'),
+      JSON.stringify({name: 'x'})
+    )
+
+    fs.writeFileSync(path.join(root, '.gitignore'), 'dist\n')
+
+    const printed: string[] = []
+    const logSpy = vi
+      .spyOn(console, 'log')
+      .mockImplementation((...args: unknown[]) => {
+        printed.push(args.map(String).join(' '))
+      })
+
+    try {
+      await generateExtensionTypes(root, root, {mode: 'production'})
+      await generateExtensionTypes(root, root, {mode: 'production'})
+    } finally {
+      logSpy.mockRestore()
+    }
+
+    expect(
+      fs
+        .readFileSync(path.join(root, '.gitignore'), 'utf8')
+        .match(/^extension-env\.d\.ts$/gm)
+    ).toHaveLength(1)
+
+    expect(
+      printed.filter((line) => line.includes('Added extension-env.d.ts'))
+    ).toHaveLength(1)
+  })
+
   it('leaves an up to date extension-env.d.ts alone and says when it changes one', async () => {
     const root = makeTempDir('extjs-gen-rewrite-')
     fs.writeFileSync(

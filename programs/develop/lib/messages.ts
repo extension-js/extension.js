@@ -243,6 +243,10 @@ export function sessionStateIgnoreAdded(gitignorePath: string) {
   return `${getLoggingPrefix('info')} Added .extension-js to ${gitignorePath} so the local session state stays out of commits.`
 }
 
+export function typesFileIgnoreAdded(gitignorePath: string) {
+  return `${getLoggingPrefix('info')} Added extension-env.d.ts to ${gitignorePath} so the generated types file stays out of commits.`
+}
+
 export function previewingSourceFallback(
   browser: DevOptions['browser'],
   distDir: string
