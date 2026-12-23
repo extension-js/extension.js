@@ -141,14 +141,16 @@ describe('JsFrameworksPlugin aliases and framework rules', () => {
       syntax: 'ecmascript',
       jsx: false,
       dynamicImport: true,
-      decorators: true
+      decorators: true,
+      explicitResourceManagement: true
     })
 
     expect(swcOptionsFor(reactRule, '/x/a.js').jsc.parser).toEqual({
       syntax: 'ecmascript',
       jsx: true,
       dynamicImport: true,
-      decorators: true
+      decorators: true,
+      explicitResourceManagement: true
     })
   })
 
@@ -226,7 +228,8 @@ describe('JsFrameworksPlugin SWC rules', () => {
       syntax: 'ecmascript',
       jsx: true,
       dynamicImport: true,
-      decorators: true
+      decorators: true,
+      explicitResourceManagement: true
     })
 
     expect(pages?.test).toEqual(/\.(js|cjs|mjs|jsx|mjsx|ts|mts|cts|tsx|mtsx)$/)
