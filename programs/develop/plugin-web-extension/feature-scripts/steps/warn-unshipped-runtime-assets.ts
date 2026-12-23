@@ -278,11 +278,39 @@ export function toRuntimePathReference(
 // before the part it builds at runtime.
 export function assetFilesNamedBy(
   extensionRoot: string,
-  reference: {folder: string; namePrefix: string}
+  reference: {folder: string; namePrefix: string},
+  options: {foldersToo?: boolean} = {}
 ): string[] {
-  return listAssetFiles(path.join(extensionRoot, reference.folder), new Map())
-    .filter((name) => name.startsWith(reference.namePrefix))
-    .sort()
+  const dir = path.join(extensionRoot, reference.folder)
+  const cache = new Map<string, string[]>()
+  const named = listAssetFiles(dir, cache).filter((name) =>
+    name.startsWith(reference.namePrefix)
+  )
+
+  if (!options.foldersToo) return named.sort()
+
+  // The part a script builds holds a folder too, so the files one folder
+  // down whose folder starts the same way are named as well.
+  for (const folder of subfoldersOf(dir)) {
+    if (!folder.startsWith(reference.namePrefix)) continue
+
+    for (const name of listAssetFiles(path.join(dir, folder), cache)) {
+      named.push(`${folder}/${name}`)
+    }
+  }
+
+  return named.sort()
+}
+
+function subfoldersOf(dir: string): string[] {
+  try {
+    return fs
+      .readdirSync(dir, {withFileTypes: true})
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+      .map((entry) => entry.name)
+  } catch {
+    return []
+  }
 }
 
 function listAssetFiles(dir: string, cache: Map<string, string[]>): string[] {

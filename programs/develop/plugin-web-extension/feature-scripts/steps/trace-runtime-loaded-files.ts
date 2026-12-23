@@ -2270,8 +2270,18 @@ export class TraceRuntimeLoadedFiles {
       const bases = inWebPage
         ? []
         : (pages.get(asset.name) ?? [ownAddressOf(asset.name)])
+      // A prefix a markup string holds is cut out of a longer string, so
+      // the walk over whole strings never meets it.
+      const inMarkup = inWebPage
+        ? []
+        : run.scan(asset, 'markupPrefixes', extractMarkupAttributePrefixes)
       const literals = run.scan(asset, 'namedPrefixes', () =>
-        run.scan(asset, 'paths', pathLiteralsOf).filter((literal) => {
+        [
+          ...new Set([
+            ...run.scan(asset, 'paths', pathLiteralsOf),
+            ...inMarkup.map((prefix) => prefix.literal)
+          ])
+        ].filter((literal) => {
           const reference = toRuntimePathReference(literal)
 
           return Boolean(reference && !reference.file && reference.folder)
@@ -2285,8 +2295,10 @@ export class TraceRuntimeLoadedFiles {
       // Set as an element's address in a page whose own address is known,
       // a prefix is read from that page alone.
       const fromPage = run.scan(asset, 'pagePrefixes', (text) =>
-        literals.filter((literal) =>
-          everyMentionOpensElementAddress(text, literal)
+        literals.filter(
+          (literal) =>
+            everyMentionOpensElementAddress(text, literal) ||
+            everyMentionOpensMarkupAddress(text, literal)
         )
       )
       const loaders = pages.get(asset.name)
@@ -2312,7 +2324,10 @@ export class TraceRuntimeLoadedFiles {
         const reference = toRuntimePathReference(literal)
         if (!reference || reference.file) continue
 
-        const names = assetFilesNamedBy(manifestDir, reference)
+        const foldersToo = inMarkup.some(
+          (prefix) => prefix.literal === literal && prefix.foldersToo
+        )
+        const names = assetFilesNamedBy(manifestDir, reference, {foldersToo})
         // A prefix that takes in this many files is left to the warning.
         if (names.length > MAX_PREFIX_NAMED_FILES) continue
 
@@ -2345,10 +2360,14 @@ export class TraceRuntimeLoadedFiles {
             : ''
           const nearby =
             besideSource && !besideSource.startsWith('..')
-              ? assetFilesNamedBy(manifestDir, {
-                  folder: unixify(besideSource),
-                  namePrefix: reference.namePrefix
-                })
+              ? assetFilesNamedBy(
+                  manifestDir,
+                  {
+                    folder: unixify(besideSource),
+                    namePrefix: reference.namePrefix
+                  },
+                  {foldersToo}
+                )
               : []
 
           if (nearby.length > MAX_PREFIX_NAMED_FILES) continue
@@ -4734,6 +4753,42 @@ export function extractMarkupAttributePaths(source: string): string[] {
   return [...literals]
 }
 
+const MARKUP_ATTRIBUTE_PREFIX =
+  /\s(?:src|href|poster)\s*=\s*\\?(["'])([\w@.%-][\w@./% -]*?)(?:\$\{([^"'\n]*)|(?!\1)["'`]\s*\+([^\n]*))/g
+
+interface MarkupAttributePrefix {
+  literal: string
+  // The part built at runtime goes on into a folder below.
+  foldersToo: boolean
+}
+
+// What a src, href or poster in a markup string spells before the part an
+// expression builds: `<img src="flags/${code}.png">` names flags/.
+export function extractMarkupAttributePrefixes(
+  source: string
+): MarkupAttributePrefix[] {
+  if (!MARKUP_ATTRIBUTE_GATE.test(source)) return []
+
+  const code = withoutHtmlComments(blankComments(source))
+  const prefixes = new Map<string, MarkupAttributePrefix>()
+
+  for (const match of code.matchAll(MARKUP_ATTRIBUTE_PREFIX)) {
+    const literal = match[2]
+    if (literal.startsWith('//') || !literal.includes('/')) continue
+
+    const built = match[3] ?? match[4] ?? ''
+    const foldersToo = /^[^"'`]*\}\/|^[^\n]*?\+\s*["'`]\//.test(built)
+    const seen = prefixes.get(literal)
+
+    prefixes.set(literal, {
+      literal,
+      foldersToo: foldersToo || Boolean(seen?.foldersToo)
+    })
+  }
+
+  return [...prefixes.values()]
+}
+
 // Extract module specifiers a raw (unbundled) ES module resolves against its
 // own URL: static/dynamic imports and re-exports of ./ ../ or /-anchored files.
 function extractStaticImportLiterals(
@@ -5591,6 +5646,22 @@ function everyMentionOpensElementAddress(
     ) ?? []
 
   return set.length > 0 && set.length === mentions.length
+}
+
+// True when a script spells the start of a path only inside the src, href
+// or poster of a tag it writes, which the browser reads from the page.
+function everyMentionOpensMarkupAddress(
+  text: string,
+  literal: string
+): boolean {
+  const spelled = literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const mentions = text.match(new RegExp(`["'\`]${spelled}`, 'g')) ?? []
+  const written =
+    text.match(
+      new RegExp(`\\s(?:src|href|poster)\\s*=\\s*\\\\?["']${spelled}`, 'g')
+    ) ?? []
+
+  return written.length > 0 && written.length === mentions.length
 }
 
 // True when a script spells the start of a path only as what opens a
