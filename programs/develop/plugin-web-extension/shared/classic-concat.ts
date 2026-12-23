@@ -28,11 +28,22 @@ function hasImportOrExport(src: string): boolean {
   }
 }
 
+const REQUIRE_CALL = /(?:^|[^.\w$])require\s*\(\s*(['"])[^'"\n]+\1\s*\)/
+const MODULE_SYSTEM_GUARD = /typeof\s+(?:exports|module|define|require)\b/
+
+// A file that calls require() with no guard around it is a CommonJS module
+// the bundler has to link. A UMD header asks first and runs fine without.
+function requiresAPackage(source: string): boolean {
+  return REQUIRE_CALL.test(source) && !MODULE_SYSTEM_GUARD.test(source)
+}
+
 // Classic side-by-side scripts share one global scope in the browser; when a
 // group is all-classic it is concatenated by the classic-concat loader to match.
 export function isClassicScript(filePath: string): boolean {
   try {
-    return !hasImportOrExport(fs.readFileSync(filePath, 'utf8'))
+    const source = fs.readFileSync(filePath, 'utf8')
+
+    return !hasImportOrExport(source) && !requiresAPackage(source)
   } catch {
     return false
   }

@@ -25,7 +25,10 @@ import {
   parseCanonicalContentScriptEntryIndex
 } from '../contracts'
 import * as messages from '../messages'
-import {classicEntryRequest} from '../scripts-lib/classic-shared-names'
+import {
+  classicEntryRequest,
+  classicListRequest
+} from '../scripts-lib/classic-shared-names'
 import {exactly} from '../scripts-lib/path-conditions'
 import {
   getCssEntries,
@@ -143,7 +146,7 @@ export function createSequentialEntryModule(
       (entryImport) =>
         `import ${JSON.stringify(
           concatEligible(entryImport) && isClassicScript(entryImport)
-            ? classicEntryRequest(entryImport)
+            ? classicListRequest(entryImport)
             : String(entryImport)
         )};`
     )
