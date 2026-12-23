@@ -4337,9 +4337,31 @@ export function extractGetURLLiterals(
     else if (lookup && first != null) {
       literals.push(...(constantStrings(lookup, first, match.index) ?? []))
     }
+
+    const file =
+      literal == null && first != null ? fileBeforeQuery(first) : null
+
+    if (file) literals.push(file)
   }
 
   return literals
+}
+
+const OPENING_STRING =
+  /^\s*(?:(["'])((?:\\.|(?!\1)[^\\\n])*)\1\s*\+|`([^`$\\]*)\$\{)/
+
+// "viewer.html?key=" + key names the whole file before the part that is
+// computed, so the file is known though the address is not.
+function fileBeforeQuery(argument: string): string | null {
+  const opening = OPENING_STRING.exec(argument)
+  const text = opening?.[2] ?? opening?.[3]
+  if (!text) return null
+
+  const cut = text.search(/[?#]/)
+
+  return cut > 0 && /\.\w+$/.test(text.slice(0, cut))
+    ? text.slice(0, cut)
+    : null
 }
 
 const IMAGE_LITERAL_RE =
