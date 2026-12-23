@@ -288,7 +288,10 @@ export function entryNameCollision(
     `More than one file builds under the same entry name, so only one of them is in the ${colors.blue(browser)} build.\n` +
     `${list}\n` +
     'An entry is named by its path without the extension, and a page named index stands for its folder. The file that sorts last wins.\n' +
-    `Rename or delete the ${one ? 'ignored file' : 'ignored files'}.`
+    `Rename or delete the ${one ? 'ignored file' : 'ignored files'}.` +
+    (collisions.every(({name}) => name.startsWith('scripts/'))
+      ? `\nIf scripts/ holds the repository's own tooling and no extension script, set ${colors.blue('folders: {scripts: false}')} in extension.config.js and none of it is built.`
+      : '')
   )
 }
 

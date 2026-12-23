@@ -196,9 +196,22 @@ export function isNodeToolingScript(
 }
 
 function filterNodeToolingScripts(
-  list: FilepathList | undefined
+  list: FilepathList | undefined,
+  projectRoot: string
 ): FilepathList {
   const next: FilepathList = {}
+  const tooling = Object.values(list || {})
+    .flatMap((value) => (Array.isArray(value) ? value : value ? [value] : []))
+    .map(String)
+    .filter((abs) => path.isAbsolute(abs) && isNodeToolingScript(abs))
+  // Beside a Node helper, a file is the extension's when the extension
+  // names it. Anything else there is the repository's own tooling.
+  const corpus = tooling.length > 0 ? collectReferenceCorpus(projectRoot) : ''
+  const namedByExtension = (abs: string) =>
+    corpus === '' ||
+    referenceSpellings(
+      path.relative(projectRoot, abs).split(path.sep).join('/')
+    ).some((spelling) => corpus.includes(spelling))
 
   for (const [key, value] of Object.entries(list || {})) {
     const paths = Array.isArray(value) ? value : value ? [value] : []
@@ -206,7 +219,9 @@ function filterNodeToolingScripts(
       const abs = String(entry)
       if (!path.isAbsolute(abs)) return true
 
-      return !isNodeToolingScript(abs)
+      if (tooling.includes(abs)) return false
+
+      return tooling.length === 0 || namedByExtension(abs)
     })
     if (kept.length === 0) continue
 
@@ -516,8 +531,19 @@ export function walkedEntryCollisions(
   const fromRoot = (file: string) =>
     path.relative(projectRoot, file).split(path.sep).join('/')
 
+  const built = getSpecialFoldersDataForProjectRoot(
+    projectRoot,
+    folders,
+    undefined,
+    {scan}
+  )
+
+  // A scripts/ name the build leaves out as tooling collides with nothing.
   return scanSpecialFolders(projectRoot, folders, scan)
-    .collisions.map(({name, used, dropped}) => ({
+    .collisions.filter(
+      ({name}) => !name.startsWith('scripts/') || name in (built.scripts || {})
+    )
+    .map(({name, used, dropped}) => ({
       name,
       used: fromRoot(used),
       dropped: dropped.map(fromRoot)
@@ -603,7 +629,7 @@ function finalizeSpecialFoldersData(
     scripts: forThisBuild(
       filterPublicEntrypoints(
         filterPackageToolingScripts(
-          filterNodeToolingScripts(data.scripts),
+          filterNodeToolingScripts(data.scripts, projectRoot),
           projectRoot
         ),
         projectRoot,
