@@ -69,7 +69,8 @@ function session(projectDir: string, watching = true) {
           {name, source: {source: () => text}}
         ])
       )
-      let done: unknown
+      // Every stage the plugin taps, so a report said after an await is in.
+      const done: unknown[] = []
       const compilation = {
         hash,
         warnings: [] as Error[],
@@ -88,7 +89,7 @@ function session(projectDir: string, watching = true) {
         hooks: {
           processAssets: {
             tapPromise: (_options: unknown, fn: TapCallback) => {
-              done = fn()
+              done.push(fn())
             }
           }
         }
@@ -96,7 +97,7 @@ function session(projectDir: string, watching = true) {
 
       scanned.length = 0
       start?.(compilation)
-      await done
+      await Promise.all(done)
 
       return {
         scans: [...scanned],
