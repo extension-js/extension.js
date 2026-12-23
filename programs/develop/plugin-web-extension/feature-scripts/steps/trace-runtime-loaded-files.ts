@@ -1622,6 +1622,31 @@ export class TraceRuntimeLoadedFiles {
                         }
                       ]
                     }
+                  ),
+                  // A link to a file that is no page is asked for beside the
+                  // page as well, and the file ships there as written.
+                  ...extractFileLinkLiterals(item.content).flatMap(
+                    (literal) => {
+                      const sourceRel = resolveExtensionPath(
+                        literal,
+                        item.sourceBase ?? item.baseRel
+                      )
+
+                      if (!sourceRel || !run.stringNamedSource(sourceRel)) {
+                        return []
+                      }
+
+                      return [
+                        {
+                          literal,
+                          baseRel: item.baseRel,
+                          distRel: resolveExtensionPath(literal, item.baseRel),
+                          sourceRels: [sourceRel],
+                          moved: true,
+                          named: true
+                        }
+                      ]
+                    }
                   )
                 ]
               : (item.kind === 'html'
@@ -4657,8 +4682,8 @@ function extractInlineImportLiterals(html: string): string[] {
   return [...literals]
 }
 
-// The local pages a page links to. A link to its own address, to another
-// site or to a file that is no page is left to the browser.
+// The local pages a page links to. A link to its own address or to another
+// site is left to the browser, and a file that is no page has its own reader.
 export function extractPageLinkLiterals(html: string): string[] {
   const literals = new Set<string>()
 
@@ -4667,6 +4692,25 @@ export function extractPageLinkLiterals(html: string): string[] {
 
     if (
       /^[^?#]+\.html?(?:[?#]|$)/i.test(literal) &&
+      !/^(?:[a-z][\w+.-]*:|\/\/)/i.test(literal)
+    ) {
+      literals.add(literal)
+    }
+  }
+
+  return [...literals]
+}
+
+// The local files a page links to that are no page: a text file, a PDF.
+function extractFileLinkLiterals(html: string): string[] {
+  const literals = new Set<string>()
+
+  for (const match of withoutHtmlComments(html).matchAll(PAGE_LINK)) {
+    const literal = match[2].trim()
+
+    if (
+      /^[^?#]+\.\w+(?:[?#]|$)/.test(literal) &&
+      !/^[^?#]+\.html?(?:[?#]|$)/i.test(literal) &&
       !/^(?:[a-z][\w+.-]*:|\/\/)/i.test(literal)
     ) {
       literals.add(literal)
