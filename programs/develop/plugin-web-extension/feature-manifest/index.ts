@@ -21,6 +21,7 @@ import {WarnContentScriptHostAccess} from './steps/warn-content-script-host-acce
 import {WarnDescriptionLength} from './steps/warn-description-length'
 import {WarnIgnoredHostPermissions} from './steps/warn-ignored-host-permissions'
 import {WarnPrefixedPermissionItems} from './steps/warn-prefixed-permission-items'
+import {WarnRefusedShortcuts} from './steps/warn-refused-shortcuts'
 import {WarnUnbuildablePageRefs} from './steps/warn-unbuildable-page-refs'
 import {WarnUndeclaredPermissions} from './steps/warn-undeclared-permissions'
 import {WarnWebAssembly} from './steps/warn-webassembly'
@@ -86,6 +87,8 @@ export class ManifestPlugin {
     new WarnIgnoredHostPermissions().apply(compiler)
 
     new WarnPrefixedPermissionItems({browser: this.browser}).apply(compiler)
+
+    new WarnRefusedShortcuts({browser: this.browser}).apply(compiler)
 
     new WarnContentScriptHostAccess({browser: this.browser}).apply(compiler)
 

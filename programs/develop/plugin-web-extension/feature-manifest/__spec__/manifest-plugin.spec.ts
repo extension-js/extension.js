@@ -54,6 +54,10 @@ vi.mock('../steps/warn-prefixed-permission-items', () => ({
   WarnPrefixedPermissionItems: recorder('WarnPrefixedPermissionItems')
 }))
 
+vi.mock('../steps/warn-refused-shortcuts', () => ({
+  WarnRefusedShortcuts: recorder('WarnRefusedShortcuts')
+}))
+
 vi.mock('../steps/warn-content-script-host-access', () => ({
   WarnContentScriptHostAccess: recorder('WarnContentScriptHostAccess')
 }))
@@ -100,6 +104,7 @@ describe('ManifestPlugin', () => {
       'WarnDescriptionLength',
       'WarnIgnoredHostPermissions',
       'WarnPrefixedPermissionItems',
+      'WarnRefusedShortcuts',
       'WarnContentScriptHostAccess',
       'WarnWebAssembly',
       'AddDependencies',
