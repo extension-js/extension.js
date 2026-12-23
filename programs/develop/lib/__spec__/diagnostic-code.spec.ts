@@ -111,6 +111,7 @@ describe('diagnosticCode', () => {
     ['PublicEnvFilesWarning', 'W_PROJECT_LAYOUT'],
     ['PublicLinkedFilesWarning', 'W_PROJECT_LAYOUT'],
     ['EntryFolderCaseWarning', 'W_PROJECT_LAYOUT'],
+    ['PagesFolderBesideManifestWarning', 'W_PROJECT_LAYOUT'],
     ['EntryNameCollisionWarning', 'W_PROJECT_LAYOUT'],
     ['NamespaceImportReadAsValue', 'E_ASSET_IMPORT_SHAPE'],
     ['ManifestV2OnChromiumWarning', 'W_MANIFEST_COMPAT'],

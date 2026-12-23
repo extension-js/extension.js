@@ -21,7 +21,12 @@ import {rememberPublicRoots} from '../lib/public-roots'
 import {isInsidePath} from '../lib/real-path'
 import {requestSessionRestart} from '../lib/session-restart-signal'
 import {
+  isEntryFolderFile,
+  walkEntryFolder
+} from '../lib/special-folders/entry-folders'
+import {
   excludedFiles,
+  foldersRoots,
   miscasedEntryFolders,
   publicFolderSetting,
   rememberExcludedFiles,
@@ -72,6 +77,9 @@ const saidLeftOutScripts = new Map<string, string>()
 // The same for the entry folders in another letter case and the entry names
 // two files claim.
 const saidEntryLayout = new Map<string, string>()
+
+// The same for the pages a folder beside the manifest holds unbuilt.
+const saidPagesBesideManifest = new Map<string, string>()
 
 interface SpecialFoldersPluginOptions {
   manifestPath: string
@@ -197,6 +205,66 @@ export class SpecialFoldersPlugin {
         }
       }
     )
+
+    const manifestDir = path.dirname(manifestPath)
+    const pagesBesideManifest = path.join(manifestDir, 'pages')
+    const pagesRoot = foldersRoots(context).pages
+
+    // Locales and icons resolve beside a manifest in a subfolder, so a
+    // pages/ folder there reads like the entry folder, and it is not one.
+    if (
+      pagesRoot &&
+      path.resolve(manifestDir) !== path.resolve(context) &&
+      path.resolve(pagesRoot) !== path.resolve(pagesBesideManifest)
+    ) {
+      compiler.hooks.thisCompilation.tap(
+        SpecialFoldersPlugin.name,
+        (compilation: Compilation) => {
+          compilation.hooks.processAssets.tap(
+            {
+              name: `${SpecialFoldersPlugin.name}:pages-beside-manifest`,
+              // Late enough that every page the build reached is known.
+              stage: Compilation.PROCESS_ASSETS_STAGE_REPORT
+            },
+            () => {
+              const unbuilt = walkEntryFolder(pagesBesideManifest, (file) =>
+                isEntryFolderFile('pages', file)
+              )
+                .filter(
+                  (file) =>
+                    !compilation.fileDependencies.has(file) &&
+                    !compilation.getAsset(
+                      path.relative(manifestDir, file).split(path.sep).join('/')
+                    )
+                )
+                .map((file) =>
+                  path.relative(context, file).split(path.sep).join('/')
+                )
+              const key = unbuilt.join('\n')
+              const alreadySaid =
+                compiler.watchMode &&
+                saidPagesBesideManifest.get(context) === key
+
+              if (compiler.watchMode) saidPagesBesideManifest.set(context, key)
+              if (unbuilt.length === 0 || alreadySaid) return
+
+              pushLayoutWarning(
+                compiler,
+                compilation,
+                'PagesFolderBesideManifestWarning',
+                messages.pagesFolderBesideManifest(
+                  path
+                    .relative(context, pagesBesideManifest)
+                    .split(path.sep)
+                    .join('/'),
+                  unbuilt
+                )
+              )
+            }
+          )
+        }
+      )
+    }
 
     const excluded = excludedFiles(context)
 
