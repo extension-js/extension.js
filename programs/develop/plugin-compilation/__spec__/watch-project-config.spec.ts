@@ -50,6 +50,7 @@ function createFakeCompiler(projectRoot: string, watch = true) {
           thisCompilation.push(cb)
       },
       beforeRun: noop,
+      normalModuleFactory: noop,
       done: noop,
       watchClose: noop,
       invalid: noop,

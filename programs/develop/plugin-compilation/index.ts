@@ -16,6 +16,7 @@ import {BoringPlugin} from './boring'
 import * as messages from './compilation-lib/messages'
 import {setupCompilerDoneDiagnostics} from './done-diagnostics'
 import {EnvPlugin} from './env'
+import {PackageFileAsNamedPlugin} from './package-file-as-named'
 import {FileRequestsPlugin} from './resolve-file-requests'
 import {WarmAncestorWatchersPlugin} from './warm-ancestor-watchers'
 import {WatchProjectConfigPlugin} from './watch-project-config'
@@ -120,6 +121,7 @@ export class CompilationPlugin {
     }).apply(compiler)
 
     new FileRequestsPlugin().apply(compiler)
+    new PackageFileAsNamedPlugin().apply(compiler)
 
     // The config file is read before the compiler exists and its values are a
     // session-scoped snapshot, so a watch run can only report the edit. Each
