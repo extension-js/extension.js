@@ -1995,6 +1995,8 @@ export class TraceRuntimeLoadedFiles {
 
       const content = withoutHtmlComments(asset.source.source().toString())
 
+      this.noteAttributeNamedPages(run, page, source, content)
+
       // A base element moves what every link of the page means.
       if (!hasFollowedMarkup(content)) continue
 
@@ -2008,6 +2010,41 @@ export class TraceRuntimeLoadedFiles {
     }
 
     return pages
+  }
+
+  // An attribute of the author's own that holds the path of a page beside
+  // this one is a link only a script knows, so the build can name it at most.
+  private noteAttributeNamedPages(
+    run: TraceRun,
+    page: string,
+    source: string,
+    content: string
+  ) {
+    for (const match of content.matchAll(ATTRIBUTE_NAMED_PAGE_RE)) {
+      const [, attribute, , value] = match
+      if (LINK_ATTRIBUTES.has(attribute.toLowerCase())) continue
+
+      const sourceRel = path.posix.normalize(
+        path.posix.join(path.posix.dirname(source), value)
+      )
+      const target = resolveExtensionPath(value, page)
+
+      if (
+        !target ||
+        sourceRel.startsWith('..') ||
+        !isFile(path.join(run.manifestDir, sourceRel))
+      ) {
+        continue
+      }
+
+      run.attributeNamedPages.set(`${page}\0${target}`, {
+        page,
+        attribute,
+        value,
+        target,
+        sourceRel
+      })
+    }
   }
 
   // The files a script names in a plain string: a page spelled as a path,
@@ -3438,6 +3475,16 @@ class TraceRun {
   // A file shipped under a content hash is renamed once the output is final,
   // so a report about one waits and is said with the name on disk.
   readonly heldReports: HeldReport[] = []
+  readonly attributeNamedPages = new Map<
+    string,
+    {
+      page: string
+      attribute: string
+      value: string
+      target: string
+      sourceRel: string
+    }
+  >()
 
   warn(name: string, file: string, message: string) {
     this.say('warnings', name, file, message)
@@ -3465,6 +3512,22 @@ class TraceRun {
   }
 
   sayHeldReports() {
+    // Asked last, so a page another rule shipped in the end is not named.
+    for (const named of this.attributeNamedPages.values()) {
+      if (this.compilation.getAsset(named.target)) continue
+      if (isFile(path.join(this.manifestDir, 'public', named.target))) continue
+
+      this.compilation.warnings.push(
+        this.report(
+          'AttributeNamedPageNotShipped',
+          named.page,
+          messages.attributeNamedPageNotShipped(named)
+        )
+      )
+    }
+
+    this.attributeNamedPages.clear()
+
     const assets = this.compilation.getAssets()
 
     for (const held of this.heldReports.splice(0)) {
@@ -4341,6 +4404,20 @@ export function extractGetURLLiterals(
 
   return literals
 }
+
+// name="page.html", for any attribute, with the query or hash left out.
+const ATTRIBUTE_NAMED_PAGE_RE =
+  /\s([\w:-]+)\s*=\s*(["'])([^"'<>{}\s?#:]+\.html?)(?:[?#][^"']*)?\2/gi
+// The attributes whose page the other rules already follow or leave alone.
+const LINK_ATTRIBUTES = new Set([
+  'href',
+  'src',
+  'action',
+  'formaction',
+  'data',
+  'content',
+  'srcdoc'
+])
 
 const IMAGE_LITERAL_RE =
   /(['"])((?:\\.|(?!\1)[^\\])*\.(?:png|jpe?g|gif|svg|webp|ico))\1/gi

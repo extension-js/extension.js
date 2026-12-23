@@ -60,6 +60,7 @@ export const NAMED_CODES: Record<string, ErrorCode> = {
   RuntimeLoadedFileCompileFailed: CODES.E_SCRIPT_DEP_MISSING,
   RuntimeSetSurfaceFileMissing: CODES.E_ASSET_MISSING,
   CodeNamedFileNotShipped: CODES.E_SCRIPT_DEP_MISSING,
+  AttributeNamedPageNotShipped: CODES.E_SCRIPT_DEP_MISSING,
   RuntimeFetchedFileMissing: CODES.E_SCRIPT_DEP_MISSING,
   ImportScriptsDependencyMissing: CODES.E_SCRIPT_DEP_MISSING,
   InjectedScriptFilesMissing: CODES.E_SCRIPT_DEP_MISSING,

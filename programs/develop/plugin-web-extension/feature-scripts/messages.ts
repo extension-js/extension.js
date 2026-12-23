@@ -260,6 +260,21 @@ function neverCopiedLines(expectedPath: string) {
 
 // The same finding for a path found in code, where a missing file of that
 // kind is not worth a word and one the build withholds is.
+export function attributeNamedPageNotShipped(named: {
+  page: string
+  attribute: string
+  value: string
+  target: string
+  sourceRel: string
+}) {
+  return [
+    `${named.page} holds ${named.attribute}="${named.value}", the path of a page of this project, but the page isn't in the output.`,
+    `NOT SHIPPED ${named.sourceRel}`,
+    `Only a script knows what ${named.attribute} means, so the build does not follow it. A script that opens it at runtime asks for ${named.target} and finds nothing.`,
+    `Name the page where the build reads it: an <a href="${named.value}"> in the page, or the full path as a string in the script that opens it.`
+  ].join('\n')
+}
+
 export function codeNamedFileNotShipped(
   assetName: string,
   literal: string,
