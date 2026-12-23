@@ -414,6 +414,7 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "geckoEmptyBackgroundScriptsDropped: function(1)",
     "geckoIncognitoSplitNotAllowed: function(1)",
     "geckoMemberUnsupported: function(3)",
+    "geckoNamespaceUnsupported: function(2)",
     "geckoServiceWorkerTranslated: function(1)",
     "geckoSidePanelUnsupported: function(1)",
     "geckoUnsupportedKeysDropped: function(2)",

@@ -41,7 +41,20 @@ const GUARDED = [
   ''
 ].join('\n')
 
-function project(background: string) {
+const DROPPED_PERMISSION_CALLS = [
+  'chrome.debugger.onDetach.addListener(() => {})',
+  'async function ensureDocument() {',
+  '  await chrome.offscreen.createDocument({',
+  "    url: 'offscreen.html',",
+  "    reasons: ['DOM_PARSER'],",
+  "    justification: 'parse'",
+  '  })',
+  '}',
+  'ensureDocument()',
+  ''
+].join('\n')
+
+function project(background: string, permissions?: string[]) {
   const root = tempFolder('extjs-gecko-apis-')
   fs.writeFileSync(
     path.join(root, 'package.json'),
@@ -57,7 +70,8 @@ function project(background: string) {
       'chromium:manifest_version': 3,
       'firefox:manifest_version': 2,
       browser_specific_settings: {gecko: {id: 'panel@example.com'}},
-      background: {service_worker: 'background.js'}
+      background: {service_worker: 'background.js'},
+      ...(permissions ? {permissions} : {})
     })
   )
 
@@ -147,5 +161,41 @@ describe('Chromium-only API use on a Firefox build', () => {
     )
     expect(script).not.toContain('sidePanel')
     expect(script).toContain('browserAction')
+  }, 180_000)
+
+  it('firefox: names the calls behind a dropped permission and never says nothing was lost', async () => {
+    const {summary, output} = await build(
+      project(DROPPED_PERMISSION_CALLS, ['offscreen', 'debugger', 'storage']),
+      'firefox'
+    )
+
+    expect(output).toContain('permissions.offscreen')
+    expect(output).toContain('permissions.debugger')
+    expect(output).not.toContain('lost nothing it could have run')
+    expect(output).toContain(
+      'Firefox has no chrome.offscreen or chrome.debugger, so code that calls either throws there'
+    )
+
+    expect(count(output, 'background.js uses chrome.offscreen')).toBe(1)
+    expect(count(output, 'background.js uses chrome.debugger')).toBe(1)
+
+    const warnings = summary.warnings || []
+    expect(
+      warnings.filter((w) => w.includes('uses chrome.offscreen'))
+    ).toHaveLength(1)
+
+    expect(
+      warnings.filter((w) => w.includes('uses chrome.debugger'))
+    ).toHaveLength(1)
+  }, 180_000)
+
+  it('chromium: says nothing about a namespace it ships', async () => {
+    const {output} = await build(
+      project(DROPPED_PERMISSION_CALLS, ['offscreen', 'debugger', 'storage']),
+      'chrome'
+    )
+
+    expect(output).not.toContain('uses chrome.offscreen')
+    expect(output).not.toContain('uses chrome.debugger')
   }, 180_000)
 })
