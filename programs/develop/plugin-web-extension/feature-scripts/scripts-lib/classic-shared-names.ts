@@ -250,6 +250,18 @@ export function classicEntryRequest(file: string): string {
   }
 }
 
+// The request for a classic file of a list that also holds a module: the
+// names it declares have to reach the files listed after it.
+export function classicListRequest(file: string): string {
+  try {
+    return readClassicShape(fs.readFileSync(file, 'utf8'), file)
+      ? `${file}?${CLASSIC_ENTRY_QUERY}`
+      : file
+  } catch {
+    return file
+  }
+}
+
 export function isClassicEntryRequest(resourceQuery: unknown): boolean {
   return String(resourceQuery || '').includes(CLASSIC_ENTRY_QUERY)
 }

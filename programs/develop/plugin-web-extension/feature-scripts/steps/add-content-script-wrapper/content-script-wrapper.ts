@@ -430,10 +430,12 @@ export default function contentScriptWrapper(
   ) {
     const shape = readClassicShape(rewrittenSource, this.resourcePath)
 
-    if (shape?.asksForModuleSystem) {
-      const classic = asClassicScript(
-        `${rewrittenSource}${shareTopLevelNames(shape.names)}`
-      )
+    if (shape) {
+      const shared = `${rewrittenSource}${shareTopLevelNames(shape.names)}`
+      // The names it declares are read by the module listed after it.
+      const classic = shape.asksForModuleSystem
+        ? asClassicScript(shared)
+        : shared
 
       if (inputSourceMap) {
         this.callback(null, classic, inputSourceMap)
