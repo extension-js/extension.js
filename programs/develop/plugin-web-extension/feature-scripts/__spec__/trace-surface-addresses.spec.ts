@@ -142,6 +142,18 @@ describe('what a runtime surface call reads', () => {
       'panelPage panel.html'
     ])
   })
+
+  it('reads no file from the tail of a path the script joins', () => {
+    const source = [
+      'chrome.action.setIcon({path: WAIT + n + ".png"})',
+      'chrome.action.setIcon({path: {16: "img/" + name + "_16.png", 32: "img/on_32.png"}})',
+      'chrome.action.setIcon({path: on ? "on.png" : "off.png"})'
+    ].join('\n')
+
+    expect(
+      extractRuntimeSurfaceReferences(source).map((ref) => ref.literal)
+    ).toEqual(['img/on_32.png', 'on.png', 'off.png'])
+  })
 })
 
 describe('an icon a moved script sets, on chrome', () => {

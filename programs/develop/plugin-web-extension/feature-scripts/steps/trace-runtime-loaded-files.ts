@@ -4434,6 +4434,10 @@ export function extractRuntimeSurfaceReferences(
         let imageMatch: RegExpExecArray | null
 
         while ((imageMatch = IMAGE_LITERAL_RE.exec(args))) {
+          // The tail of a joined path, as in dir + name + '.png', is the
+          // end of a name the script finishes, not a file of its own.
+          if (/\+\s*$/.test(args.slice(0, imageMatch.index))) continue
+
           literals.push({literal: unescapeStringBody(imageMatch[2]), reads})
         }
 
