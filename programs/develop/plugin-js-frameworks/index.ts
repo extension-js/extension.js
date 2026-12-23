@@ -532,6 +532,11 @@ export class JsFrameworksPlugin {
         // automatic JSX runtime becomes a require() no page can run.
         isModule: options.module ? true : 'unknown',
         sourceMaps: wantsSourceMaps,
+        // A const enum another file imports has no value at runtime, so
+        // the bundler reads it here and writes the number where it is used.
+        ...(/\.(?:ts|mts|cts|tsx|mtsx)$/.test(resourcePath)
+          ? {collectTypeScriptInfo: {exportedEnum: 'const-only' as const}}
+          : {}),
         env: {targets},
         jsc: {
           parser: {
@@ -584,6 +589,12 @@ export class JsFrameworksPlugin {
         ]
 
     const swcRules: LooseRuleSetRule[] = [
+      {
+        test: /\.(?:ts|mts|cts|tsx|mtsx)$/,
+        exclude: swcRuleBase.exclude,
+        enforce: 'pre',
+        loader: resolveDevelopDistFile('ambient-const-enum-loader')
+      },
       {
         ...swcRuleBase,
         layer: EXTENSIONJS_CONTENT_SCRIPT_LAYER,

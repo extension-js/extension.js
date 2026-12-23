@@ -30,6 +30,7 @@ export const DEVELOP_BUILD_ENTRIES: readonly string[] = [
   'missing-framework-loader',
   'svelte-component-loader',
   'solid-jsx-gate-loader',
+  'ambient-const-enum-loader',
   'env-write-loader',
   'minimum-script-file',
   'page-socket-client',
