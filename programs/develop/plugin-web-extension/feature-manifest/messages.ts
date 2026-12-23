@@ -309,6 +309,39 @@ export function geckoDataCollectionNote() {
   ].join('\n')
 }
 
+const TEMPLATE_TEXT =
+  /^[A-Z0-9]+(?:_[A-Z0-9]+)+$|process\.env|\$\{|^<[^>]*>$|^your[\s_-]/i
+
+// A field left as its template text reaches the store as written.
+export function manifestPlaceholderValues(
+  manifest: Record<string, unknown>
+): Array<{field: string; value: string}> {
+  const found: Array<{field: string; value: string}> = []
+  const {key, update_url: updateUrl} = manifest
+
+  if (typeof key === 'string' && TEMPLATE_TEXT.test(key)) {
+    found.push({field: 'key', value: key})
+  }
+
+  if (typeof updateUrl === 'string' && !/^https?:\/\/\S+$/i.test(updateUrl)) {
+    found.push({field: 'update_url', value: updateUrl})
+  }
+
+  return found
+}
+
+export function manifestPlaceholderValue(field: string, value: string) {
+  const shown = value.length > 60 ? `${value.slice(0, 57)}...` : value
+
+  return [
+    `${prefix('warn')} ${colors.blue(field)} in manifest.json is ${colors.yellow(`"${shown}"`)}, which is not a value the browser can use.`,
+    field === 'key'
+      ? 'A key is the base64 public key of the extension. Chrome refuses to load a manifest whose key does not decode.'
+      : 'An update_url is an http or https address. The text was shipped as written, with nothing put in its place.',
+    'Set the real value, or remove the field.'
+  ].join('\n')
+}
+
 export function missingGeckoAddonId(declared: unknown) {
   const lines: string[] = []
   const field = colors.blue('browser_specific_settings.gecko.id')

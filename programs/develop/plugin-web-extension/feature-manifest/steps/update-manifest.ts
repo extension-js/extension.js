@@ -554,6 +554,20 @@ export class UpdateManifest {
               patchedManifest
             )
 
+            if (compiler.options.mode === 'production') {
+              for (const {field, value} of messages.manifestPlaceholderValues(
+                patchedManifest as Record<string, unknown>
+              )) {
+                const warn = new WebpackError(
+                  messages.manifestPlaceholderValue(field, value)
+                ) as Error & {file?: string; name?: string}
+
+                warn.name = 'ManifestPlaceholderValue'
+                warn.file = 'manifest.json'
+                compilation.warnings.push(warn)
+              }
+            }
+
             // Without an add-on ID Firefox mints a new one per temporary
             // install, so storage is lost on relaunch. Dev says it too.
             if (

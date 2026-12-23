@@ -139,6 +139,7 @@ export const NAMED_CODES: Record<string, ErrorCode> = {
   ManifestV2OnChromiumWarning: CODES.W_MANIFEST_COMPAT,
   ManifestLegacyWarning: CODES.W_MANIFEST_COMPAT,
   ManifestPageIsAddress: CODES.W_MANIFEST_COMPAT,
+  ManifestPlaceholderValue: CODES.W_MANIFEST_INVALID,
   ManifestHostPermissionWarning: CODES.W_MANIFEST_COMPAT,
   PrefixedPermissionItemWarning: CODES.W_MANIFEST_COMPAT,
   GeckoAddonIdWarning: CODES.W_MANIFEST_COMPAT,
