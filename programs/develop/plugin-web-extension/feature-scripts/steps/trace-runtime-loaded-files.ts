@@ -28,6 +28,12 @@ import {
 import {templateCopiedAsset} from '../../../lib/copied-asset-env'
 import {resolveDevelopDistFile} from '../../../lib/develop-context'
 import {TRACED_COPY_SOURCE} from '../../../lib/duplicate-output-files'
+import {
+  type EmittedCompilation,
+  type EmittedModule,
+  emittedFilesOf,
+  readProjectSource
+} from '../../../lib/emitted-evidence'
 import {importMetaUrlForEmitPath} from '../../../lib/import-meta-url'
 import {withoutPageUrlSuffix} from '../../../lib/manifest/page-url-suffix'
 import {readManifest as readSourceManifest} from '../../../lib/manifest/source-manifest'
@@ -56,6 +62,7 @@ import {
   pageServedAtAuthoredPath
 } from '../../shared/kept-page-paths'
 import {getResolvedManifestFieldsData} from '../../shared/manifest-fields'
+import {scannableSourcePath} from '../../shared/scannable-source-path'
 import {
   collectModuleSpecifiers,
   createLocalImportResolver,
@@ -844,7 +851,7 @@ export class TraceRuntimeLoadedFiles {
             'PageWorkerFileMissing',
             assetName,
             messages.workerFileMissing(
-              assetName,
+              run.authoredName(assetName, literal),
               call,
               literal,
               distRel,
@@ -1104,7 +1111,7 @@ export class TraceRuntimeLoadedFiles {
                 'RuntimeFetchedFileMissing',
                 asset.name,
                 messages.fetchedFileDependencyMissing(
-                  asset.name,
+                  run.authoredName(asset.name, literal),
                   literal,
                   distRel
                 )
@@ -1862,13 +1869,13 @@ export class TraceRuntimeLoadedFiles {
                   )
                 : isRuntimeSurface
                   ? messages.runtimeSetSurfaceDependencyMissing(
-                      assetName,
+                      run.authoredName(assetName, literal),
                       literal,
                       expectedPath,
                       foundOutside
                     )
                   : messages.getURLDependencyMissing(
-                      assetName,
+                      run.authoredName(assetName, literal),
                       literal,
                       expectedPath,
                       foundOutside
@@ -2941,7 +2948,11 @@ class TraceRun {
       this.warn(
         'CodeNamedFileNotShipped',
         assetName,
-        messages.codeNamedFileNotShipped(assetName, literal, distRel)
+        messages.codeNamedFileNotShipped(
+          this.authoredName(assetName, literal),
+          literal,
+          distRel
+        )
       )
     }
   }
@@ -3530,6 +3541,41 @@ class TraceRun {
   // A file shipped under a content hash is renamed once the output is final,
   // so a report about one waits and is said with the name on disk.
   readonly heldReports: HeldReport[] = []
+
+  // An emitted script is a name the build chose. When one project source in
+  // it holds the string, the report names that file, which the author can open.
+  authoredName(assetName: string, literal: string): string {
+    const graph = this.compilation as unknown as EmittedCompilation
+    const projectPath =
+      (this.compiler.options?.context as string | undefined) || this.manifestDir
+    const holders = new Set<string>()
+
+    try {
+      for (const outer of (this.compilation.modules ??
+        []) as Iterable<EmittedModule>) {
+        if (!emittedFilesOf(graph, outer)?.includes(assetName)) continue
+
+        for (const module of outer.modules ? [...outer.modules] : [outer]) {
+          const resource = scannableSourcePath(module.resource)
+          if (!resource || holders.has(resource)) continue
+
+          if (
+            readProjectSource(resource, this.compilation)?.includes(literal)
+          ) {
+            holders.add(resource)
+          }
+        }
+      }
+    } catch {
+      return assetName
+    }
+
+    if (holders.size !== 1) return assetName
+
+    const [holder] = holders
+
+    return unixify(path.relative(projectPath, holder))
+  }
 
   warn(name: string, file: string, message: string) {
     this.say('warnings', name, file, message)
