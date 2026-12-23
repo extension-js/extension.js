@@ -232,6 +232,10 @@ export const nodeEntries = {
     __dirname,
     './plugin-js-frameworks/js-tools/solid-jsx-gate-loader.ts'
   ),
+  'written-node-name-loader': path.resolve(
+    __dirname,
+    './plugin-js-frameworks/js-tools/written-node-name-loader.ts'
+  ),
   'env-write-loader': path.resolve(
     __dirname,
     './plugin-compilation/env-write-loader.ts'
