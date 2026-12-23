@@ -513,6 +513,8 @@ export class TraceRuntimeLoadedFiles {
                 only = new Set(emitted)
               }
 
+              run.sayMisses()
+
               if (isGeckoBasedBrowser(String(this.browser))) {
                 setWorkerImports(
                   compilation,
@@ -1128,7 +1130,7 @@ export class TraceRuntimeLoadedFiles {
           continue
         }
 
-        missing?.()
+        if (missing) run.miss(distRel, missing)
       }
     }
   }
@@ -3424,7 +3426,7 @@ class TraceRun {
 
         return null
       case 'missing':
-        ctx.onMissing()
+        this.miss(plan.emitPath, ctx.onMissing)
 
         return null
       case 'copy':
@@ -3549,6 +3551,20 @@ class TraceRun {
       )
 
       this.watch(abs)
+    }
+  }
+
+  // A compile queued in a later round can write the very file a path names,
+  // so a miss waits for the last round and speaks only if still absent.
+  private readonly misses: Array<{emitPath: string; say: () => void}> = []
+
+  miss(emitPath: string, say: () => void) {
+    this.misses.push({emitPath, say})
+  }
+
+  sayMisses() {
+    for (const miss of this.misses.splice(0)) {
+      if (!this.hasAsset(miss.emitPath)) miss.say()
     }
   }
 
