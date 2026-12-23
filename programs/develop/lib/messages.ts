@@ -1276,10 +1276,30 @@ export function creatingProjectPath() {
 // reused as-is. Saying so is the difference between a cache and a download.
 export function reusingDownloadedProject(destinationPath: string, url: string) {
   return (
-    `${getLoggingPrefix('info')} Using the extension already downloaded here…\n` +
+    `${getLoggingPrefix('info')} Using the extension already downloaded here, which is up to date…\n` +
     `${colors.gray('PATH')} ${colors.underline(destinationPath)}\n` +
     `${colors.gray('URL')} ${fmt.val(url)}\n` +
     `Delete that folder to download it again.`
+  )
+}
+
+export function updatingDownloadedProject(url: string) {
+  return (
+    `${getLoggingPrefix('info')} The extension at this address changed, updating to the newest version…\n` +
+    `${colors.gray('URL')} ${fmt.val(url)}`
+  )
+}
+
+// Offline, or a host that would not answer: the copy may be an old one.
+export function reusingUncheckedDownload(
+  destinationPath: string,
+  url: string,
+  reason: string
+) {
+  return (
+    `${getLoggingPrefix('warn')} Could not check for a newer version (${reason}), so this is the extension already downloaded here.\n` +
+    `${colors.gray('PATH')} ${colors.underline(destinationPath)}\n` +
+    `${colors.gray('URL')} ${fmt.val(url)}`
   )
 }
 

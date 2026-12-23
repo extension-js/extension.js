@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import os from 'node:os'
@@ -351,8 +352,23 @@ describe('a remote archive sent to one folder', () => {
     const target = makeTempDir('extjs-zip-reuse-')
     const destination = path.join(target, 'cached')
     let hits = 0
-    const origin = await serve((_req, res) => {
+    const origin = await serve((req, res) => {
+      if (req.url?.includes('.sha256')) {
+        res.writeHead(404)
+        res.end()
+
+        return
+      }
+
+      if (req.method === 'HEAD') {
+        res.writeHead(200, {etag: '"one"'})
+        res.end()
+
+        return
+      }
+
       hits += 1
+      res.setHeader('etag', '"one"')
       sendZip(res, {'manifest.json': '{"version":"1.0.0"}'})
     })
 
@@ -383,6 +399,135 @@ describe('a remote archive sent to one folder', () => {
       .join('\n')
     expect(printed).toContain('Using the extension already downloaded here')
     expect(printed).not.toContain('first-token')
+  })
+
+  // A channel link keeps its address while the archive behind it changes.
+  function channel(options: {digest: boolean}) {
+    const state = {version: '1.0.0', fetches: 0, down: false}
+    const body = () =>
+      Buffer.from(
+        zipSync({
+          'manifest.json': strToU8(`{"version":"${state.version}"}`),
+          [`only-in-${state.version}.txt`]: strToU8('x')
+        })
+      )
+
+    const handler = (req: http.IncomingMessage, res: http.ServerResponse) => {
+      if (state.down) {
+        res.writeHead(503)
+        res.end()
+
+        return
+      }
+
+      const digest = createHash('sha256').update(body()).digest('hex')
+
+      if (req.url?.includes('.sha256')) {
+        // The token rides the address for the archive alone.
+        const allowed =
+          options.digest &&
+          !req.url.includes('t=') &&
+          req.headers.authorization === 'Bearer token'
+
+        res.writeHead(allowed ? 200 : 400)
+        res.end(allowed ? `${digest}  chrome.zip\n` : '')
+
+        return
+      }
+
+      if (req.method === 'HEAD') {
+        res.writeHead(200, options.digest ? {} : {etag: `"${digest}"`})
+        res.end()
+
+        return
+      }
+
+      state.fetches += 1
+      res.writeHead(200, {
+        'content-type': 'application/zip',
+        ...(options.digest ? {} : {etag: `"${digest}"`})
+      })
+
+      res.end(body())
+    }
+
+    return {state, handler}
+  }
+
+  const printed = () =>
+    logSpy.mock.calls.map((call: unknown[]) => String(call[0])).join('\n')
+
+  it.each([
+    ['the digest beside the archive', true],
+    ['the ETag of the archive', false]
+  ])('keeps an unchanged copy and refetches a changed one, by %s', async (_, digest) => {
+    const target = makeTempDir('extjs-zip-channel-')
+    const destination = path.join(target, 'cached')
+    const {state, handler} = channel({digest})
+    const url = `${await serve(handler)}/channels/main/chrome.zip?t=token`
+    const run = () =>
+      downloadAndExtractZip(url, target, {destination, reuse: true})
+    const version = () =>
+      JSON.parse(
+        fs.readFileSync(path.join(destination, 'manifest.json'), 'utf-8')
+      ).version
+
+    await run()
+    await run()
+
+    expect(state.fetches).toBe(1)
+    expect(printed()).toContain('which is up to date')
+
+    state.version = '2.0.0'
+    await run()
+
+    expect(state.fetches).toBe(2)
+    expect(version()).toBe('2.0.0')
+    expect(fs.existsSync(path.join(destination, 'only-in-1.0.0.txt'))).toBe(
+      false
+    )
+
+    expect(printed()).toContain('updating to the newest version')
+    expect(printed()).not.toContain('token')
+  })
+
+  it('keeps the copy, and says it could not check, when the host does not answer', async () => {
+    const target = makeTempDir('extjs-zip-channel-down-')
+    const destination = path.join(target, 'cached')
+    const {state, handler} = channel({digest: true})
+    const url = `${await serve(handler)}/channels/main/chrome.zip?t=token`
+    const run = () =>
+      downloadAndExtractZip(url, target, {destination, reuse: true})
+
+    await run()
+    state.version = '2.0.0'
+    state.down = true
+
+    expect(await run()).toBe(destination)
+    expect(state.fetches).toBe(1)
+    expect(printed()).toContain(
+      'Could not check for a newer version (HTTP 503)'
+    )
+
+    expect(
+      fs.readFileSync(path.join(destination, 'manifest.json'), 'utf-8')
+    ).toContain('1.0.0')
+  })
+
+  it('never asks about an address that names one build', async () => {
+    const target = makeTempDir('extjs-zip-build-')
+    const destination = path.join(target, 'cached')
+    let requests = 0
+    const origin = await serve((_req, res) => {
+      requests += 1
+      sendZip(res, {'manifest.json': '{"version":"1.0.0"}'})
+    })
+    const url = `${origin}/builds/0a1b2c3/chrome.zip`
+
+    await downloadAndExtractZip(url, target, {destination, reuse: true})
+    await downloadAndExtractZip(url, target, {destination, reuse: true})
+
+    expect(requests).toBe(1)
   })
 
   it('fetches again without reuse, even into its own folder', async () => {
