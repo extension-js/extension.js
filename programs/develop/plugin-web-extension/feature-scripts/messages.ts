@@ -6,6 +6,7 @@
 // ╚══════╝ ╚═════╝╚═╝  ╚═╝╚═╝╚═╝        ╚═╝   ╚══════╝
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
+import * as path from 'node:path'
 import colors from 'pintor'
 import {prefix} from '../../lib/messaging'
 import {withheldFileLines} from '../../lib/withheld-file'
@@ -45,7 +46,7 @@ export function injectedFileDependencyMissing(
   assetName: string,
   literal: string,
   expectedPath: string,
-  sourceSibling?: string
+  sourceElsewhere?: string
 ) {
   const lines: string[] = []
   lines.push(
@@ -55,10 +56,21 @@ export function injectedFileDependencyMissing(
   lines.push(`${colors.gray('NOT FOUND')} ${colors.underline(expectedPath)}`)
   lines.push(`The injection fails at runtime.`)
 
-  if (sourceSibling) {
+  // public/ ships a file as it is, which a source the compiler owns is not.
+  if (sourceElsewhere) {
+    const besideAs =
+      expectedPath.slice(0, -path.posix.extname(expectedPath).length) +
+      path.posix.extname(sourceElsewhere)
+
     lines.push(
-      `Found ${colors.underline(sourceSibling)}, but injected files are copied as-is, not compiled.`
+      `Found ${colors.underline(sourceElsewhere)}, which the build compiles to ${colors.blue(expectedPath)} only from the path the code names.`
     )
+
+    lines.push(
+      `Move it to ${colors.blue(besideAs)}, or change the path in the call to where the source is, with the ${colors.yellow('.js')} extension.`
+    )
+
+    return lines.join('\n')
   }
 
   lines.push(
