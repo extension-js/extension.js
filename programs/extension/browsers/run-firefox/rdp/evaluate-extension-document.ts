@@ -875,6 +875,7 @@ async function withDebugger<Outcome>(
   run: (client: EvaluatingClient) => Promise<Outcome>
 ): Promise<Outcome | RdpEvalOutcome> {
   const client = new MessagingClient()
+  const deadline = Date.now() + timeoutMs
 
   try {
     const connected = await connectWithin(client, rdpPort, timeoutMs)
@@ -898,8 +899,23 @@ async function withDebugger<Outcome>(
     )
   }
 
+  const inFlight = trackRequests(client)
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  // Each request has a clock of its own, longer than most --timeout values,
+  // so the steps after the greeting share what is left of this one.
+  const outOfTime = new Promise<RdpEvalOutcome>((resolve) => {
+    timer = setTimeout(
+      () => resolve(debuggerStalled(rdpPort, timeoutMs, inFlight())),
+      Math.max(0, deadline - Date.now())
+    )
+  })
+
   try {
-    return await run(client as unknown as EvaluatingClient)
+    return await Promise.race([
+      run(client as unknown as EvaluatingClient),
+      outOfTime
+    ])
   } catch (error) {
     return refuse(
       'Unavailable',
@@ -907,8 +923,56 @@ async function withDebugger<Outcome>(
         'the Firefox debugger connection failed mid-evaluation'
     )
   } finally {
+    clearTimeout(timer)
     client.disconnect()
   }
+}
+
+interface SentRequest {
+  to: string
+  type: string
+}
+
+// The requests sent and not yet answered, oldest first.
+function trackRequests(client: MessagingClient): () => SentRequest[] {
+  const waiting = new Set<SentRequest>()
+  const send = client.request.bind(client)
+
+  client.request = async (payload) => {
+    const asked =
+      typeof payload === 'string'
+        ? {type: payload}
+        : ((payload ?? {}) as {to?: unknown; type?: unknown})
+    const sent = {
+      to: typeof asked.to === 'string' ? asked.to : 'root',
+      type: String(asked.type ?? 'unknown')
+    }
+
+    waiting.add(sent)
+
+    try {
+      return await send(payload)
+    } finally {
+      waiting.delete(sent)
+    }
+  }
+
+  return () => [...waiting]
+}
+
+function debuggerStalled(
+  rdpPort: number,
+  timeoutMs: number,
+  waiting: SentRequest[]
+): RdpEvalOutcome {
+  const [oldest] = waiting
+
+  return refuse(
+    'Timeout',
+    oldest
+      ? `the Firefox debugger on port ${rdpPort} did not answer the "${oldest.type}" request to the actor "${oldest.to}" within ${timeoutMs}ms`
+      : `the Firefox debugger on port ${rdpPort} did not finish within ${timeoutMs}ms`
+  )
 }
 
 export async function evaluateExtensionDocument(options: {

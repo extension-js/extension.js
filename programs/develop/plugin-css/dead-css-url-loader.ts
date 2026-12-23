@@ -19,11 +19,12 @@ import {
   readCssImports,
   whyNotRead
 } from '../lib/css/inline-css-imports'
-import {withheldCssRef} from '../lib/css/messages'
+import {type MisplacedCssRef, withheldCssRef} from '../lib/css/messages'
 import {
   cssUrlRefFiles,
   extractCssUrlRefs,
   isDeadCssUrlRef,
+  misplacedCssRef,
   toPosixPath
 } from '../lib/dead-url-refs'
 import {canonicalizeDir, canonicalizeResourcePath} from '../lib/resource-path'
@@ -77,7 +78,8 @@ function pushDeadRef(
   issuerPath: string,
   request: string,
   withheld?: {kind: WithheldKind; writtenIn?: string},
-  viaImport = false
+  viaImport = false,
+  misplaced?: MisplacedCssRef
 ) {
   const strict = process.env.EXTENSION_STRICT_REFS === 'true'
   const compilation = loader._compilation
@@ -90,7 +92,7 @@ function pushDeadRef(
           strict,
           withheld.writtenIn
         )
-      : messages.deadCssRef(issuerPath, request, strict, viaImport)
+      : messages.deadCssRef(issuerPath, request, strict, viaImport, misplaced)
   )
   ;(report as Error & {file?: string}).file = issuerPath
   report.name = withheld ? WITHHELD_CSS_REF : 'CssDeadRef'
@@ -158,7 +160,12 @@ function reportDeadRefs(
       issuerPath,
       request,
       withheld,
-      isNamedByCssImport(source, request)
+      isNamedByCssImport(source, request),
+      withheld
+        ? undefined
+        : misplacedCssRef(request, issuerDir, manifestDir, (file) =>
+            projectPath === undefined ? true : !whyNotRead(file, projectPath)
+          )
     )
   }
 

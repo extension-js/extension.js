@@ -6,6 +6,7 @@
 // ╚═════╝ ╚══════╝  ╚═══╝  ╚══════╝╚══════╝ ╚═════╝ ╚═╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
+import {createHash} from 'node:crypto'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {unzipSync} from 'fflate'
@@ -193,10 +194,119 @@ export function readRemoteSource(directory: string): string | undefined {
   }
 }
 
-export function writeRemoteSource(directory: string, source: string): void {
+// What tells a later run whether the archive at the same address changed.
+interface RemoteCopyStamp {
+  sha256?: string
+  etag?: string
+  lastModified?: string
+}
+
+function readRemoteStamp(directory: string): RemoteCopyStamp {
+  try {
+    const parsed = JSON.parse(
+      fs.readFileSync(
+        path.join(directory, REMOTE_SOURCE_PROVENANCE_FILE),
+        'utf-8'
+      )
+    ) as RemoteCopyStamp | null
+    const text = (value: unknown) =>
+      typeof value === 'string' && value ? value : undefined
+
+    return {
+      sha256: text(parsed?.sha256),
+      etag: text(parsed?.etag),
+      lastModified: text(parsed?.lastModified)
+    }
+  } catch {
+    return {}
+  }
+}
+
+// An address that carries a build hash names one archive for good.
+function namesOneBuild(url: string): boolean {
+  try {
+    return /\/(?:[0-9a-f]{12,64}|builds\/[0-9a-f]{7,64})(?=[/.]|$)/i.test(
+      new URL(url).pathname
+    )
+  } catch {
+    return false
+  }
+}
+
+const REMOTE_CHECK_TIMEOUT_MS = 8000
+
+type RemoteCopyState = 'current' | 'changed' | {unchecked: string}
+
+// The cheapest answer first: the digest a host publishes beside the
+// archive, then the validators of a HEAD. No answer at all keeps the copy.
+async function remoteCopyState(
+  url: string,
+  stamp: RemoteCopyStamp
+): Promise<RemoteCopyState> {
+  const ask = (
+    target: string,
+    method: 'GET' | 'HEAD',
+    headers: Record<string, string> = {}
+  ) =>
+    fetch(target, {
+      method,
+      headers,
+      redirect: 'follow',
+      signal: AbortSignal.timeout(REMOTE_CHECK_TIMEOUT_MS)
+    })
+
+  try {
+    if (stamp.sha256) {
+      // A host takes a token in the address only for the archive itself,
+      // so beside it the same token travels as a header.
+      const beside = new URL(url)
+      const token = beside.searchParams.get('t')
+
+      beside.searchParams.delete('t')
+      beside.pathname += '.sha256'
+
+      const digest = await ask(
+        beside.href,
+        'GET',
+        token ? {authorization: `Bearer ${token}`} : {}
+      )
+      const published = digest.ok
+        ? (await digest.text()).trim().split(/\s+/)[0]?.toLowerCase()
+        : undefined
+
+      if (published && /^[0-9a-f]{64}$/.test(published)) {
+        return published === stamp.sha256 ? 'current' : 'changed'
+      }
+    }
+
+    const head = await ask(url, 'HEAD')
+    if (!head.ok) return {unchecked: `HTTP ${head.status}`}
+
+    const etag = head.headers.get('etag')
+    const lastModified = head.headers.get('last-modified')
+
+    if (etag && stamp.etag) return etag === stamp.etag ? 'current' : 'changed'
+
+    if (lastModified && stamp.lastModified) {
+      return lastModified === stamp.lastModified ? 'current' : 'changed'
+    }
+
+    // Nothing to compare: the bytes themselves answer, on a fresh fetch.
+    return 'changed'
+  } catch (error) {
+    return {unchecked: String((error as Error)?.message || error)}
+  }
+}
+
+export function writeRemoteSource(
+  directory: string,
+  source: string,
+  stamp: RemoteCopyStamp = {}
+): void {
   const record = {
     source: sourceKey(source),
-    fetchedAt: new Date().toISOString()
+    fetchedAt: new Date().toISOString(),
+    ...stamp
   }
 
   try {
@@ -271,20 +381,56 @@ export async function downloadAndExtractZip(
   try {
     assertDestinationIsOurs(destinationPath, source)
 
-    if (
-      options.reuse &&
-      readRemoteSource(destinationPath) === sourceKey(source)
-    ) {
+    const cached =
+      options.reuse && readRemoteSource(destinationPath) === sourceKey(source)
+    const stamp = cached ? readRemoteStamp(destinationPath) : {}
+
+    if (cached) {
+      const state = namesOneBuild(urlNoSearchParams)
+        ? 'current'
+        : await remoteCopyState(url, stamp)
+
+      if (state !== 'changed') {
+        humanLine(
+          state === 'current'
+            ? messages.reusingDownloadedProject(
+                destinationPath,
+                urlNoSearchParams
+              )
+            : messages.reusingUncheckedDownload(
+                destinationPath,
+                urlNoSearchParams,
+                state.unchecked
+              )
+        )
+
+        return destinationPath
+      }
+    }
+
+    let res: Response
+
+    try {
+      res = await fetch(url, {redirect: 'follow'})
+
+      // A copy on disk outlives a link that stopped answering.
+      if (cached && !res.ok) throw new Error(`HTTP ${res.status}`)
+    } catch (error) {
+      if (!cached) throw error
+
       humanLine(
-        messages.reusingDownloadedProject(destinationPath, urlNoSearchParams)
+        messages.reusingUncheckedDownload(
+          destinationPath,
+          urlNoSearchParams,
+          String((error as Error)?.message || error)
+        )
       )
 
       return destinationPath
     }
 
-    humanLine(messages.downloadingText(urlNoSearchParams))
-
-    const res = await fetch(url, {redirect: 'follow'})
+    const sha256 = (buffer: Buffer) =>
+      createHash('sha256').update(buffer).digest('hex')
 
     if (res.status === 401 || res.status === 403) {
       throw codedError(
@@ -316,6 +462,27 @@ export async function downloadAndExtractZip(
 
     const arrayBuffer = await res.arrayBuffer()
     const zipBuffer = Buffer.from(arrayBuffer)
+    const fetched: RemoteCopyStamp = {
+      sha256: sha256(zipBuffer),
+      etag: res.headers.get('etag') || undefined,
+      lastModified: res.headers.get('last-modified') || undefined
+    }
+
+    // The same bytes again: the copy stands, with what the host said now.
+    if (cached && stamp.sha256 === fetched.sha256) {
+      writeRemoteSource(destinationPath, source, fetched)
+      humanLine(
+        messages.reusingDownloadedProject(destinationPath, urlNoSearchParams)
+      )
+
+      return destinationPath
+    }
+
+    humanLine(
+      cached
+        ? messages.updatingDownloadedProject(urlNoSearchParams)
+        : messages.downloadingText(urlNoSearchParams)
+    )
 
     if (!isZipBuffer(zipBuffer)) {
       throw codedError(
@@ -339,7 +506,7 @@ export async function downloadAndExtractZip(
     )
 
     extractBuffer(entries, destinationPath)
-    writeRemoteSource(destinationPath, source)
+    writeRemoteSource(destinationPath, source, fetched)
 
     return destinationPath
   } catch (error) {

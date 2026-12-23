@@ -303,7 +303,7 @@ describe('a page a constant path names', () => {
     expect(compilation.warnings).toHaveLength(0)
   })
 
-  it('ships nothing for a path with no file, a bare name or a source', async () => {
+  it('ships nothing for a path with no file or a source, and the page a bare name holds', async () => {
     const dir = createTempProject({
       'privacy.html': '',
       'package.json': '{}',
@@ -331,7 +331,8 @@ describe('a page a constant path names', () => {
       ].join('\n')
     })
 
-    expect(shipped).toEqual([])
+    // A helper of the project may open the bare name, which proves no call.
+    expect(shipped).toEqual(['privacy.html'])
     expect(compilation.warnings).toHaveLength(0)
   })
 
@@ -671,7 +672,7 @@ describe('a page a compiled page links to', () => {
     expect(compilation.warnings).toHaveLength(0)
   })
 
-  it('ships nothing for a fragment, a mail link, a remote or missing page', async () => {
+  it('ships a linked file that is no page, and nothing for a fragment, a mail link, a remote or missing page', async () => {
     const dir = createTempProject({
       'options/manual.pdf': 'PDF',
       'node_modules/pkg/page.html': '',
@@ -693,7 +694,7 @@ describe('a page a compiled page links to', () => {
       'options/index.js': ''
     })
 
-    expect(shipped).toEqual([])
+    expect(shipped).toEqual(['options/manual.pdf'])
     expect(compilation.warnings).toHaveLength(0)
     // The build runs again once the missing page is written.
     expect(

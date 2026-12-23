@@ -194,8 +194,8 @@ export class AddContentScriptWrapper {
       // A package of "type": "module" makes every .js file a strict module,
       // and a classic script may assign a name it never declared.
       type: 'javascript/auto',
-      include: [includeMatcher],
-      exclude: [/([\\/])node_modules\1/],
+      // Only the build writes this query, and the joined entry is named for
+      // its first file, which a page may load from node_modules.
       use: [
         {
           loader: this.resolveConcatLoader()

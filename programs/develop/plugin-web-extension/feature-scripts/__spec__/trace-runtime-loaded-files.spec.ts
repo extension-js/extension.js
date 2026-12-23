@@ -118,9 +118,9 @@ async function runTrace(
     browser
   }).apply(made.compiler)
 
-  // The fake tapPromise runs the handler right away, its promise settles the
-  // first round, which is the only round a copy-only fixture has.
-  await Promise.resolve()
+  // The fake tapPromise runs the handler right away. A copy-only fixture has
+  // one round, which settles before the next turn of the event loop.
+  await new Promise((resolve) => setImmediate(resolve))
 
   return made
 }
@@ -168,7 +168,7 @@ describe('TraceRuntimeLoadedFiles asset reads', () => {
       )
     }).apply(made.compiler)
 
-    await Promise.resolve()
+    await new Promise((resolve) => setImmediate(resolve))
 
     // Every trace still found its file, each from the one shared read.
     expect([...made.emitted.keys()].sort()).toEqual([

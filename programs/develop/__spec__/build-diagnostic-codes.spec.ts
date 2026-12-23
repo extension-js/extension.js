@@ -280,7 +280,7 @@ describe('a green build prefixes a coded warning with its code', () => {
       "W_CSS_PARSE: The CSS in this file doesn't parse, so it was copied as-is."
     )
 
-    expect(lines[1]).toBe('PATH content/styles.css')
+    expect(lines[1]).toBe('PATH content/styles.css:2:8')
     expect(summary.warnings?.[0]).not.toContain('Module Warning')
     expect(summary.warnings?.[0]).not.toContain('css-parse-guard-loader')
     expect(summary.warnings?.[0]).not.toContain(`${path.sep}dist${path.sep}`)

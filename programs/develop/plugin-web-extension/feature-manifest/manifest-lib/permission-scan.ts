@@ -114,7 +114,13 @@ export function findInjectedOnlyPermissionUses(
     return compressed
   }
 
-  for (const outer of compilation.modules) {
+  // Read in the order of their paths, so the file a warning names is the
+  // same on every run whatever order the bundler finished them in.
+  const ordered = [...compilation.modules].sort((a, b) =>
+    String(a.resource ?? '').localeCompare(String(b.resource ?? ''))
+  )
+
+  for (const outer of ordered) {
     // Production concatenates modules, so the source comes from the inner
     // ones while the chunk graph only knows the outer one.
     const inner = outer.modules ? [...outer.modules] : [outer]

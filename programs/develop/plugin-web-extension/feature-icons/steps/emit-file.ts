@@ -24,6 +24,7 @@ import {
 } from '../../feature-manifest/normalize-manifest-path'
 import {withheldEntryKind} from '../../feature-scripts/scripts-lib/utils'
 import {reportToCompilation} from '../../shared/compilation-issues'
+import {noteManifestIconOutputs} from '../../shared/manifest-icon-outputs'
 import {isFolder} from '../../shared/paths'
 import * as messages from '../messages'
 import {iconValuesToStrings} from '../normalize-keys'
@@ -38,6 +39,50 @@ function isEmptyFile(filePath: string): boolean {
   }
 }
 
+const DEFAULT_ICON_GROUPS = new Set([
+  'action',
+  'browser_action',
+  'page_action',
+  'sidebar_action',
+  'omnibox'
+])
+
+// The icons the emitter ships at their own place under the manifest folder,
+// by source file. A file in public/ or outside the folder is not one.
+function iconsKeptInPlace(
+  iconFields: FilepathList,
+  manifestDir: string,
+  publicDir: string
+): Map<string, string> {
+  const outputs = new Map<string, string>()
+
+  for (const [feature, resource] of Object.entries(iconFields)) {
+    const [group, sub = ''] = feature.split('/')
+    const keepsPlace =
+      group === 'icons' ||
+      group === 'icon_variants' ||
+      sub === 'icon_variants' ||
+      (DEFAULT_ICON_GROUPS.has(group) && sub === 'default_icon')
+
+    if (!keepsPlace || resource === undefined) continue
+
+    for (const entry of iconValuesToStrings(resource)) {
+      if (!entry || !path.isAbsolute(entry) || isFolder(entry)) continue
+      if (!fs.existsSync(entry) || isOsPathUnder(publicDir, entry)) continue
+
+      const fromManifest = path.relative(manifestDir, entry)
+      if (!fromManifest || fromManifest.startsWith('..')) continue
+
+      outputs.set(
+        path.resolve(entry),
+        iconOutputPath(fromManifest.replace(/\\/g, '/'))
+      )
+    }
+  }
+
+  return outputs
+}
+
 export class EmitFile {
   public readonly manifestPath: string
   public readonly includeList?: FilepathList
@@ -49,6 +94,24 @@ export class EmitFile {
 
   public apply(compiler: Compiler): void {
     compiler.hooks.thisCompilation.tap('icons:emit-file', (compilation) => {
+      let keptInPlace: Map<string, string> | undefined
+
+      noteManifestIconOutputs(compilation, () => {
+        if (keptInPlace) return keptInPlace
+
+        const manifestDir = path.dirname(this.manifestPath)
+        const projectPath = (compiler.options.context as string) || manifestDir
+
+        keptInPlace = iconsKeptInPlace(
+          this.includeList || {},
+          manifestDir,
+          inspectPublicFolders(this.manifestPath, projectPath).publicDir ||
+            path.join(projectPath, 'public')
+        )
+
+        return keptInPlace
+      })
+
       compilation.hooks.processAssets.tap(
         {
           name: 'icons:emit-file',

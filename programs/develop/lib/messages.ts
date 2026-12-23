@@ -243,6 +243,10 @@ export function sessionStateIgnoreAdded(gitignorePath: string) {
   return `${getLoggingPrefix('info')} Added .extension-js to ${gitignorePath} so the local session state stays out of commits.`
 }
 
+export function typesFileIgnoreAdded(gitignorePath: string) {
+  return `${getLoggingPrefix('info')} Added extension-env.d.ts to ${gitignorePath} so the generated types file stays out of commits.`
+}
+
 export function previewingSourceFallback(
   browser: DevOptions['browser'],
   distDir: string
@@ -517,6 +521,14 @@ export function projectInstallScriptsDisabled(pmName: string) {
     `${getLoggingPrefix('info')} Installing the project dependencies with ${pmName}…\n` +
     `Lifecycle scripts are disabled for safety.\n` +
     `Set ${colors.blue('EXTENSION_ALLOW_INSTALL_SCRIPTS=true')} to run them.`
+  )
+}
+
+export function projectInstallWroteLockfile(pmName: string, lockfile: string) {
+  return (
+    `${getLoggingPrefix('info')} ${pmName} wrote a new lockfile, since the project had none.\n` +
+    `${colors.gray('PATH')} ${colors.underline(lockfile)}\n` +
+    'Commit it to pin the versions, or delete it to leave the project as it was.'
   )
 }
 
@@ -1113,11 +1125,22 @@ function getWarningArtifact(warning: LooseBuildWarning): string {
   return ''
 }
 
+// The lines the bundler draws a source excerpt with: its corners, the line
+// numbers before a bar, and the underline row.
+const CODE_FRAME_LINE = /^\s*(?:[╭╰·]|\d+\s*│)/
+
 function classifyWarning(
   message: string,
   source: string
 ): BuildWarningCategory {
-  const haystack = `${message} ${source}`.toLowerCase()
+  // A code frame and a file path hold the author's own words, so neither
+  // decides the label. Frame lines and a source that is a path are left out.
+  const said = message
+    .split('\n')
+    .filter((line) => !CODE_FRAME_LINE.test(line))
+    .join('\n')
+  const namedSource = /[\\/!|]/.test(source) ? '' : source
+  const haystack = `${said} ${namedSource}`.toLowerCase()
 
   if (
     haystack.includes('performance') ||
@@ -1276,10 +1299,30 @@ export function creatingProjectPath() {
 // reused as-is. Saying so is the difference between a cache and a download.
 export function reusingDownloadedProject(destinationPath: string, url: string) {
   return (
-    `${getLoggingPrefix('info')} Using the extension already downloaded here…\n` +
+    `${getLoggingPrefix('info')} Using the extension already downloaded here, which is up to date…\n` +
     `${colors.gray('PATH')} ${colors.underline(destinationPath)}\n` +
     `${colors.gray('URL')} ${fmt.val(url)}\n` +
     `Delete that folder to download it again.`
+  )
+}
+
+export function updatingDownloadedProject(url: string) {
+  return (
+    `${getLoggingPrefix('info')} The extension at this address changed, updating to the newest version…\n` +
+    `${colors.gray('URL')} ${fmt.val(url)}`
+  )
+}
+
+// Offline, or a host that would not answer: the copy may be an old one.
+export function reusingUncheckedDownload(
+  destinationPath: string,
+  url: string,
+  reason: string
+) {
+  return (
+    `${getLoggingPrefix('warn')} Could not check for a newer version (${reason}), so this is the extension already downloaded here.\n` +
+    `${colors.gray('PATH')} ${colors.underline(destinationPath)}\n` +
+    `${colors.gray('URL')} ${fmt.val(url)}`
   )
 }
 

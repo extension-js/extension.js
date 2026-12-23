@@ -407,6 +407,27 @@ describe('PerfBudgetsPlugin', () => {
     expect(String(compilation.warnings[0].message)).toContain('content script')
   })
 
+  it('gives a service worker a remedy that does not rest on import()', () => {
+    const compilation = applyAndRun(new PerfBudgetsPlugin(), 'production', {
+      'background/service_worker.js': 1200 * 1024
+    })
+    expect(compilation.warnings).toHaveLength(1)
+    const msg = String(compilation.warnings[0].message)
+    expect(msg).toContain('A service worker cannot run import()')
+    expect(msg).toContain('offscreen document')
+    expect(msg).not.toContain('Lazy-load with dynamic import()')
+  })
+
+  it('keeps the splitting remedy for a page beside an oversize service worker', () => {
+    const compilation = applyAndRun(new PerfBudgetsPlugin(), 'production', {
+      'background/service_worker.js': 1200 * 1024,
+      'pages/main.js': 1500 * 1024
+    })
+    const msg = String(compilation.warnings[0].message)
+    expect(msg).toContain('A service worker cannot run import()')
+    expect(msg).toContain('Lazy-load with dynamic import()')
+  })
+
   it('does not warn for binary assets even when very large', () => {
     const compilation = applyAndRun(new PerfBudgetsPlugin(), 'production', {
       'assets/screenshot.png': 5 * 1024 * 1024

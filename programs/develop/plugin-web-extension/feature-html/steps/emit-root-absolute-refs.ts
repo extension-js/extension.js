@@ -121,6 +121,7 @@ export async function emitRootAbsoluteRefs(
   // newly emitted assets until nothing new turns up.
   for (let pass = 0; pass < 10; pass++) {
     const refs = new Map<string, RefOrigin>()
+    const pagesNaming = new Map<string, Set<string>>()
 
     for (const asset of compilation.getAssets()) {
       if (!/\.(html|css)$/i.test(asset.name)) continue
@@ -140,6 +141,13 @@ export async function emitRootAbsoluteRefs(
 
       for (const ref of collectRootAbsoluteRefs(source)) {
         if (!refs.has(ref)) refs.set(ref, {asset: asset.name, kind})
+
+        if (kind === 'html') {
+          pagesNaming.set(
+            ref,
+            (pagesNaming.get(ref) ?? new Set()).add(asset.name)
+          )
+        }
       }
     }
 
@@ -148,6 +156,7 @@ export async function emitRootAbsoluteRefs(
     // The bundler resolves a compiled file's imports itself, so there is no
     // import walk here: only what HTML and CSS name is planned.
     const requests = new Map<string, CompileRequest>()
+    const pagesLoading = new Map<string, Set<string>>()
     let emitted = 0
 
     for (const [ref, origin] of refs) {
@@ -256,6 +265,13 @@ export async function emitRootAbsoluteRefs(
             })
           }
 
+          for (const page of pagesNaming.get(ref) ?? []) {
+            pagesLoading.set(
+              plan.emitPath,
+              (pagesLoading.get(plan.emitPath) ?? new Set()).add(page)
+            )
+          }
+
           watch(compilation, plan.sourcePath)
           break
         }
@@ -278,6 +294,13 @@ export async function emitRootAbsoluteRefs(
         [...requests.values()]
       )
       emitted += compiled.length
+
+      for (const [script, pages] of pagesLoading) {
+        const sheet = script.replace(/\.[cm]?js$/i, '.css')
+        if (sheet === script || !hasAsset(sheet)) continue
+
+        for (const page of pages) linkSheet(compilation, page, `/${sheet}`)
+      }
     }
 
     if (emitted === 0) return
@@ -402,6 +425,25 @@ function rewriteHtmlRef(
         `=${space}${quote}${replacement}${quote}`
     )
     .replace(bare, (_match, space: string) => `=${space}${replacement}`)
+
+  if (updated !== html) {
+    compilation.updateAsset(assetName, new rspack.sources.RawSource(updated))
+  }
+}
+
+// A script compiled for a page leaves the styles it imports in a sheet
+// beside it. Nothing loads that sheet unless the page links it.
+function linkSheet(compilation: Compilation, assetName: string, href: string) {
+  const asset = compilation.getAsset(assetName)
+  if (!asset) return
+
+  const html = String(asset.source.source())
+  if (html.includes(`"${href}"`) || html.includes(`'${href}'`)) return
+
+  const link = `<link rel="stylesheet" href="${href}">`
+  const updated = /<\/head\s*>/i.test(html)
+    ? html.replace(/<\/head\s*>/i, (close) => `${link}${close}`)
+    : html.replace(/<script\b/i, (open) => `${link}${open}`)
 
   if (updated !== html) {
     compilation.updateAsset(assetName, new rspack.sources.RawSource(updated))

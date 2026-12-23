@@ -78,7 +78,7 @@ describe('css-parse-guard-loader', () => {
 
     const {warnings} = await runPitch(file, undefined, root)
     const lines = warnings[0].message.replace(ANSI, '').split('\n')
-    expect(lines[1]).toBe('PATH content/styles.css')
+    expect(lines[1]).toBe('PATH content/styles.css:2:8')
     expect(warnings[0].message).not.toContain(root)
   })
 

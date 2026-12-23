@@ -1235,10 +1235,11 @@ export async function maybeUsePostCss(
                 // Load CJS config to normalize relative content globs against the extension
                 // project path, avoiding cwd-dependent misses in monorepos.
                 if (isLikelyCjsTailwindConfig(configFile)) {
-                  const loaded = tryLoadCjsConfig(configFile, {
-                    report,
-                    projectPath
-                  })
+                  // An ES module that also calls require() fails this read
+                  // and is no broken file: the next reads take it, quietly.
+                  const loaded =
+                    tryLoadCjsConfig(configFile, {projectPath}) ??
+                    (await importEsmTailwindConfig(configFile, projectPath))
 
                   if (loaded && typeof loaded === 'object') {
                     const normalized = normalizeTailwindContentGlobs(

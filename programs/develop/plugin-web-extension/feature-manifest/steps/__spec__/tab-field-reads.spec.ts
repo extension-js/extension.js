@@ -195,11 +195,12 @@ describe('findTabFieldReads', () => {
   })
 
   it('answers undefined for a source it cannot lower, so the caller keeps its text scan', () => {
-    expect(findTabFieldReads('<template></template>', '/p/App.vue')).toBe(
-      undefined
-    )
-
     expect(findTabFieldReads('const = ;', '/p/broken.ts')).toBe(undefined)
+  })
+
+  // Only the script of a component file is code: its markup reads no tab.
+  it('reads a component file by its script block alone', () => {
+    expect(findTabFieldReads('<template></template>', '/p/App.vue')).toEqual([])
   })
 
   it('maps a generated position back to its source line', () => {

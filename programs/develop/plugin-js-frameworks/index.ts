@@ -49,6 +49,7 @@ import {
 import {
   getJsxImportSource,
   isUsingJsxFramework,
+  swcJsxRuntime,
   swcParserForFile
 } from './js-frameworks-lib/jsx-transform'
 import * as messages from './js-frameworks-lib/messages'
@@ -62,6 +63,7 @@ import {
 } from './js-tools/react'
 import {maybeUseSolid} from './js-tools/solid'
 import {maybeUseSvelte} from './js-tools/svelte'
+import {resolverTsConfig} from './js-tools/tsconfig-paths'
 import {ensureTypeScriptConfig} from './js-tools/typescript'
 import {maybeUseVue, vueTwoRefusal} from './js-tools/vue'
 
@@ -69,6 +71,13 @@ export {EXTENSIONJS_BACKGROUND_LAYER}
 
 // A .vue file, or a block vue-loader names after it (`Button.vue.ts`).
 const VUE_BLOCK = /\.vue(\.[cm]?[jt]sx?)?$/
+
+// Packages marked "type": "module" are published with `./view` style imports,
+// which a strict ESM resolve refuses and every browser bundler accepts.
+const EXTENSIONLESS_ESM_IMPORTS_RULE: RuleSetRule = {
+  test: /\.m?js$/,
+  resolve: {fullySpecified: false}
+}
 
 // User-authored and default webpack rules arrive in many shapes; this loose
 // view names only the fields the merge/patch helpers probe.
@@ -512,6 +521,11 @@ export class JsFrameworksPlugin {
       transformFlags.jsxImportSource
         ? transformFlags.jsxImportSource
         : getJsxImportSource(projectPath)
+    const jsxRuntime = swcJsxRuntime(
+      projectPath,
+      jsxImportSource,
+      transformFlags
+    )
     const isPlatformModule = (resourcePath: string) =>
       platformModulePaths.has(toResourceKey(resourcePath))
 
@@ -532,6 +546,11 @@ export class JsFrameworksPlugin {
         // automatic JSX runtime becomes a require() no page can run.
         isModule: options.module ? true : 'unknown',
         sourceMaps: wantsSourceMaps,
+        // A const enum another file imports has no value at runtime, so
+        // the bundler reads it here and writes the number where it is used.
+        ...(/\.(?:ts|mts|cts|tsx|mtsx)$/.test(resourcePath)
+          ? {collectTypeScriptInfo: {exportedEnum: 'const-only' as const}}
+          : {}),
         env: {targets},
         jsc: {
           parser: {
@@ -542,8 +561,7 @@ export class JsFrameworksPlugin {
             ...decorators,
             ...useDefineForClassFields,
             react: {
-              runtime: 'automatic',
-              importSource: jsxImportSource,
+              ...jsxRuntime,
               refresh: options.refresh
             }
           }
@@ -584,6 +602,18 @@ export class JsFrameworksPlugin {
         ]
 
     const swcRules: LooseRuleSetRule[] = [
+      {
+        test: /\.(?:ts|mts|cts|tsx|mtsx)$/,
+        exclude: swcRuleBase.exclude,
+        enforce: 'pre',
+        loader: resolveDevelopDistFile('ambient-const-enum-loader')
+      },
+      {
+        test: swcRuleBase.test,
+        resourceQuery: NOT_RAW_RESOURCE_QUERY,
+        enforce: 'pre',
+        loader: resolveDevelopDistFile('written-node-name-loader')
+      },
       {
         ...swcRuleBase,
         layer: EXTENSIONJS_CONTENT_SCRIPT_LAYER,
@@ -688,6 +718,7 @@ export class JsFrameworksPlugin {
       ...(maybeInstallSvelte?.loaders || []),
       ...missingFrameworkRules,
       ...(babelRules as RuleSetRule[]),
+      EXTENSIONLESS_ESM_IMPORTS_RULE,
       ...existingRules
     ].filter(Boolean)
 
@@ -706,8 +737,12 @@ export class JsFrameworksPlugin {
     })
 
     if (resolveConfigPath) {
-      compiler.options.resolve.tsConfig = {
-        configFile: resolveConfigPath
+      const {configFile, alias} = resolverTsConfig(resolveConfigPath)
+
+      compiler.options.resolve.tsConfig = {configFile}
+      compiler.options.resolve.alias = {
+        ...alias,
+        ...compiler.options.resolve.alias
       }
     }
 

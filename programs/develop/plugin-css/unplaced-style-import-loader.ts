@@ -17,6 +17,7 @@ import {
 } from '../plugin-web-extension/shared/script-graph'
 import * as messages from './css-lib/messages'
 import {
+  findStyleImportsReadAsText,
   findUnplacedStyleImports,
   namesShadowHost
 } from './css-lib/unplaced-style-imports'
@@ -24,7 +25,11 @@ import {
 interface UnplacedStyleImportLoaderContext {
   resourcePath: string
   rootContext?: string
-  getOptions?: () => {projectPath?: string; declaredEntries?: string[]}
+  getOptions?: () => {
+    projectPath?: string
+    declaredEntries?: string[]
+    listedSheets?: string[]
+  }
   emitWarning(warning: Error): void
   _compilation?: {warnings: Error[]}
 }
@@ -84,11 +89,42 @@ export default function unplacedStyleImportLoader(
   this: UnplacedStyleImportLoaderContext,
   source: string
 ): string {
-  const unplaced = findUnplacedStyleImports(source)
-  if (unplaced.length === 0) return source
-
   const options = this.getOptions?.() || {}
   const projectPath = options.projectPath || this.rootContext || ''
+
+  for (const found of findStyleImportsReadAsText(source)) {
+    const file = projectPath
+      ? path.relative(
+          canonicalizeDir(projectPath),
+          toResourceKey(this.resourcePath)
+        )
+      : this.resourcePath
+    const issuer = file.split(path.sep).join('/')
+    const report = new WebpackError(
+      messages.styleImportReadAsText(issuer, found)
+    )
+    ;(report as Error & {file?: string}).file = issuer
+    report.name = 'CssImportReadAsText'
+
+    if (this._compilation) this._compilation.warnings.push(report)
+    else this.emitWarning(report)
+  }
+
+  const candidates = findUnplacedStyleImports(source)
+  if (candidates.length === 0) return source
+
+  const listed = (options.listedSheets || []).map(toResourceKey)
+  // The browser applies a sheet the manifest lists, whatever the import does.
+  const unplaced = candidates.filter(
+    ({request}) =>
+      !request.startsWith('.') ||
+      !isDeclaredEntry(
+        toResourceKey(path.resolve(path.dirname(this.resourcePath), request)),
+        listed
+      )
+  )
+  if (unplaced.length === 0) return source
+
   // Both sides take the same key: a short 8.3 temp path and its long form
   // are one file, and only the file system can tell.
   const resource = toResourceKey(this.resourcePath)

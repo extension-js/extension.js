@@ -21,6 +21,7 @@ import {withheldCssRef} from '../lib/css/messages'
 import {
   checkedCssSheets,
   cssUrlRefFiles,
+  misplacedCssRef,
   toPosixPath
 } from '../lib/dead-url-refs'
 import {resolveDevelopDistFile} from '../lib/develop-context'
@@ -219,6 +220,12 @@ export class CssPlugin {
             manifestPath,
             this.browser,
             projectPath
+          ),
+          listedSheets: findDeclaredContentScriptFiles(
+            manifestPath,
+            this.browser,
+            projectPath,
+            'css'
           )
         }
       },
@@ -413,7 +420,18 @@ export class CssPlugin {
       const error = new WebpackError(
         withheld
           ? withheldCssRef(issuerPath, raw, withheld, strict)
-          : messages.deadCssRef(issuerPath, raw, strict, imports(issuer, raw))
+          : messages.deadCssRef(
+              issuerPath,
+              raw,
+              strict,
+              imports(issuer, raw),
+              misplacedCssRef(
+                raw,
+                path.dirname(issuer),
+                manifestDir,
+                (file) => !whyNotRead(file, projectPath)
+              )
+            )
       )
       ;(error as Error & {file?: string}).file = issuerPath
       error.name = withheld ? WITHHELD_CSS_REF : 'CssDeadRef'
@@ -639,7 +657,8 @@ export class CssPlugin {
 export function findDeclaredContentScriptFiles(
   manifestPath: string,
   browser: DevOptions['browser'],
-  projectPath: string
+  projectPath: string,
+  field: 'js' | 'css' = 'js'
 ): string[] {
   try {
     const manifest = filterKeysForThisBrowser(
@@ -647,12 +666,16 @@ export function findDeclaredContentScriptFiles(
       browser
     )
     const groups = Array.isArray(manifest.content_scripts)
-      ? (manifest.content_scripts as Array<{js?: unknown}>)
+      ? (manifest.content_scripts as Array<{js?: unknown; css?: unknown}>)
       : []
     const manifestDir = path.dirname(manifestPath)
 
     return groups
-      .flatMap((group) => (Array.isArray(group?.js) ? group.js : []))
+      .flatMap((group) => {
+        const files = group?.[field]
+
+        return Array.isArray(files) ? files : []
+      })
       .filter((file): file is string => typeof file === 'string' && !!file)
       .map((file) =>
         toResourceKey(resolveScriptEntryPath(file, manifestDir, projectPath))

@@ -767,7 +767,7 @@ describe('a file the code names and the build withholds', () => {
 
       // The text is read twice over: the printed lines, then the summary.
       for (const sentence of [
-        "background/service_worker.js loads '/.env' at runtime (fetch/XMLHttpRequest/new URL), but the file isn't in the output.",
+        "sw.js loads '/.env' at runtime (fetch/XMLHttpRequest/new URL), but the file isn't in the output.",
         'NOT FOUND .env',
         'The request fails at runtime.',
         'Move the file so it resolves to .env, or serve it from public/ so it ships with the extension.'
@@ -819,7 +819,7 @@ describe('a file the code names and the build withholds', () => {
       }
 
       for (const sentence of [
-        `background/service_worker.js names '${target}', but the file isn't in the output.`,
+        `sw.js names '${target}', but the file isn't in the output.`,
         'A read of it fails at runtime.',
         'The build copies only files the project or its workspace shares, never env files or tooling files. Keep what the extension reads in a project file under another name, or in public/.'
       ]) {

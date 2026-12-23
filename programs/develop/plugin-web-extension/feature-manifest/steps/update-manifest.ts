@@ -48,7 +48,10 @@ import {
   findMistypedManifestFields,
   sanitizeFatalManifestShapes
 } from '../manifest-lib/sanitize-fatal-shapes'
-import {hasMv3StringPolicy} from '../manifest-overrides/common/content_security_policy'
+import {
+  hasMv3StringPolicy,
+  unreadMv3PolicyKeys
+} from '../manifest-overrides/common/content_security_policy'
 import {hasMv2SandboxPolicy} from '../manifest-overrides/mv2/content_security_policy'
 import * as messages from '../messages'
 import {
@@ -65,6 +68,7 @@ import {
   translatesGeckoServiceWorker
 } from './patch-gecko-background'
 import {patchWebkitBackground} from './patch-webkit-background'
+import {reportGeckoExecuteScriptFunctionKey} from './warn-gecko-execute-script-function'
 import {reportGeckoUnsupportedApis} from './warn-gecko-unsupported-apis'
 
 export class UpdateManifest {
@@ -230,6 +234,21 @@ export class UpdateManifest {
                 compilation,
                 compiler,
                 messages.mv3StringPolicyRewritten(String(this.browser)),
+                'warning',
+                'manifest.json'
+              )
+            }
+
+            const unreadPolicyKeys = unreadMv3PolicyKeys(forBrowser)
+
+            if (unreadPolicyKeys.length > 0) {
+              reportToCompilation(
+                compilation,
+                compiler,
+                messages.mv3PolicyKeysUnread(
+                  String(this.browser),
+                  unreadPolicyKeys
+                ),
                 'warning',
                 'manifest.json'
               )
@@ -554,6 +573,20 @@ export class UpdateManifest {
               patchedManifest
             )
 
+            if (compiler.options.mode === 'production') {
+              for (const {field, value} of messages.manifestPlaceholderValues(
+                patchedManifest as Record<string, unknown>
+              )) {
+                const warn = new WebpackError(
+                  messages.manifestPlaceholderValue(field, value)
+                ) as Error & {file?: string; name?: string}
+
+                warn.name = 'ManifestPlaceholderValue'
+                warn.file = 'manifest.json'
+                compilation.warnings.push(warn)
+              }
+            }
+
             // Without an add-on ID Firefox mints a new one per temporary
             // install, so storage is lost on relaunch. Dev says it too.
             if (
@@ -587,6 +620,12 @@ export class UpdateManifest {
               patchedManifest,
               projectPath,
               this.reportedUnsupportedApis
+            )
+
+            reportGeckoExecuteScriptFunctionKey(
+              compilation,
+              compiler,
+              this.browser
             )
 
             const source = JSON.stringify(patchedManifest, null, 2)

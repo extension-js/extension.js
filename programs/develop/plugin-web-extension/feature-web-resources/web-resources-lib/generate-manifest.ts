@@ -767,23 +767,25 @@ export function generateManifestPatches(
   )
 
   if (canonicalManifest.manifest_version === 3) {
-    if (fetchedCssUnderContentScripts.length > 0) {
-      const allMatches: string[] = Array.from(
-        new Set(
-          (canonicalManifest.content_scripts || []).flatMap(
-            (cs: {matches?: string[]}) => cs.matches || []
+    const scripts: Array<{matches?: string[]; css?: string[]}> =
+      canonicalManifest.content_scripts || []
+
+    // A sheet one entry lists is fetched on that entry's sites alone. Only
+    // a sheet no entry lists can be asked for by any of them.
+    for (const resource of fetchedCssUnderContentScripts) {
+      const owners = scripts.filter((script) => script.css?.includes(resource))
+      const matches = cleanMatches(
+        Array.from(
+          new Set(
+            (owners.length > 0 ? owners : scripts).flatMap(
+              (script) => script.matches || []
+            )
           )
         )
       )
 
-      const normalizedMatches = cleanMatches(allMatches)
-
-      if (normalizedMatches.length > 0) {
-        mergeIntoV3Group(
-          webAccessibleResourcesV3,
-          normalizedMatches,
-          fetchedCssUnderContentScripts
-        )
+      if (matches.length > 0) {
+        mergeIntoV3Group(webAccessibleResourcesV3, matches, [resource])
       }
     }
   } else if (canonicalManifest.manifest_version === 2) {

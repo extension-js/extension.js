@@ -21,7 +21,12 @@ import {rememberPublicRoots} from '../lib/public-roots'
 import {isInsidePath} from '../lib/real-path'
 import {requestSessionRestart} from '../lib/session-restart-signal'
 import {
+  isEntryFolderFile,
+  walkEntryFolder
+} from '../lib/special-folders/entry-folders'
+import {
   excludedFiles,
+  foldersRoots,
   miscasedEntryFolders,
   publicFolderSetting,
   rememberExcludedFiles,
@@ -38,7 +43,10 @@ import {
 } from '../lib/special-folders/resolve-public-folder'
 import {htmlPageEntries} from '../plugin-web-extension/shared/html-page-entries'
 import {getResolvedManifestFieldsData} from '../plugin-web-extension/shared/manifest-fields'
-import {rootAbsoluteRefsEmitterFor} from '../plugin-web-extension/shared/root-absolute-refs-emitter'
+import {
+  rootAbsoluteRefsEmitterFor,
+  runAfterRootAbsoluteRefs
+} from '../plugin-web-extension/shared/root-absolute-refs-emitter'
 import type {
   DevOptions,
   ExcludeFilesConfig,
@@ -50,6 +58,7 @@ import {
   explainPublicOutputCollision,
   publicFilesShadowedByEntries
 } from './check-public-output-collision'
+import {publicPageRefsMissing} from './check-public-page-refs'
 import {HintImportOnlyScripts} from './hint-import-only-scripts'
 import {IncludeFiles} from './include-files'
 import * as messages from './messages'
@@ -72,6 +81,11 @@ const saidLeftOutScripts = new Map<string, string>()
 // The same for the entry folders in another letter case and the entry names
 // two files claim.
 const saidEntryLayout = new Map<string, string>()
+
+// The same for the pages a folder beside the manifest holds unbuilt.
+const saidPagesBesideManifest = new Map<string, string>()
+// The same for the files a public/ page loads that nothing ships.
+const saidPublicPageRefs = new Map<string, string>()
 
 interface SpecialFoldersPluginOptions {
   manifestPath: string
@@ -198,6 +212,66 @@ export class SpecialFoldersPlugin {
       }
     )
 
+    const manifestDir = path.dirname(manifestPath)
+    const pagesBesideManifest = path.join(manifestDir, 'pages')
+    const pagesRoot = foldersRoots(context).pages
+
+    // Locales and icons resolve beside a manifest in a subfolder, so a
+    // pages/ folder there reads like the entry folder, and it is not one.
+    if (
+      pagesRoot &&
+      path.resolve(manifestDir) !== path.resolve(context) &&
+      path.resolve(pagesRoot) !== path.resolve(pagesBesideManifest)
+    ) {
+      compiler.hooks.thisCompilation.tap(
+        SpecialFoldersPlugin.name,
+        (compilation: Compilation) => {
+          compilation.hooks.processAssets.tap(
+            {
+              name: `${SpecialFoldersPlugin.name}:pages-beside-manifest`,
+              // Late enough that every page the build reached is known.
+              stage: Compilation.PROCESS_ASSETS_STAGE_REPORT
+            },
+            () => {
+              const unbuilt = walkEntryFolder(pagesBesideManifest, (file) =>
+                isEntryFolderFile('pages', file)
+              )
+                .filter(
+                  (file) =>
+                    !compilation.fileDependencies.has(file) &&
+                    !compilation.getAsset(
+                      path.relative(manifestDir, file).split(path.sep).join('/')
+                    )
+                )
+                .map((file) =>
+                  path.relative(context, file).split(path.sep).join('/')
+                )
+              const key = unbuilt.join('\n')
+              const alreadySaid =
+                compiler.watchMode &&
+                saidPagesBesideManifest.get(context) === key
+
+              if (compiler.watchMode) saidPagesBesideManifest.set(context, key)
+              if (unbuilt.length === 0 || alreadySaid) return
+
+              pushLayoutWarning(
+                compiler,
+                compilation,
+                'PagesFolderBesideManifestWarning',
+                messages.pagesFolderBesideManifest(
+                  path
+                    .relative(context, pagesBesideManifest)
+                    .split(path.sep)
+                    .join('/'),
+                  unbuilt
+                )
+              )
+            }
+          )
+        }
+      )
+    }
+
     const excluded = excludedFiles(context)
 
     // An excluded path with no file behind it is a typo more often than not,
@@ -293,10 +367,10 @@ export class SpecialFoldersPlugin {
             // Late enough that HTML and CSS assets exist to be scanned.
             stage: Compilation.PROCESS_ASSETS_STAGE_SUMMARIZE
           },
-          async () =>
+          async () => {
             // Root refs resolve from the EXTENSION root (the manifest dir),
             // which is not always the compiler context / package.json dir.
-            rootAbsoluteRefsEmitterFor(compiler)?.(
+            await rootAbsoluteRefsEmitterFor(compiler)?.(
               compilation,
               path.dirname(manifestPath),
               publicDir,
@@ -304,6 +378,9 @@ export class SpecialFoldersPlugin {
               context,
               pageSources(compiler, manifestPath, browser || 'chrome')
             )
+
+            await runAfterRootAbsoluteRefs(compilation)
+          }
         )
       }
     )
@@ -421,6 +498,33 @@ export class SpecialFoldersPlugin {
             },
             () => {
               explainPublicOutputCollision(compilation, publicDir)
+            }
+          )
+
+          // After every step that writes files, so a script an entry or a
+          // traced path ships beside the page is not reported.
+          compilation.hooks.processAssets.tap(
+            {
+              name: `${SpecialFoldersPlugin.name}:public-page-refs`,
+              stage: Compilation.PROCESS_ASSETS_STAGE_REPORT
+            },
+            () => {
+              const misses = publicPageRefsMissing(compilation, publicDir)
+              const key = JSON.stringify(misses)
+              const said =
+                compiler.watchMode && saidPublicPageRefs.get(publicDir) === key
+
+              if (compiler.watchMode) saidPublicPageRefs.set(publicDir, key)
+              if (said) return
+
+              for (const miss of misses) {
+                pushLayoutWarning(
+                  compiler,
+                  compilation,
+                  'PublicPageFileMissing',
+                  messages.publicPageFilesMissing(miss.page, miss.refs)
+                )
+              }
             }
           )
 

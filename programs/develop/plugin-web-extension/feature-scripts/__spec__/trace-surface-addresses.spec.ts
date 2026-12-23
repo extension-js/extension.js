@@ -99,7 +99,7 @@ async function runTrace(
     browser
   }).apply(compiler)
 
-  await Promise.resolve()
+  await new Promise((resolve) => setImmediate(resolve))
 
   const textOf = (name: string) =>
     String(emitted.get(name)?.source.source() ?? '')
@@ -141,6 +141,18 @@ describe('what a runtime surface call reads', () => {
       'panel panel.png',
       'panelPage panel.html'
     ])
+  })
+
+  it('reads no file from the tail of a path the script joins', () => {
+    const source = [
+      'chrome.action.setIcon({path: WAIT + n + ".png"})',
+      'chrome.action.setIcon({path: {16: "img/" + name + "_16.png", 32: "img/on_32.png"}})',
+      'chrome.action.setIcon({path: on ? "on.png" : "off.png"})'
+    ].join('\n')
+
+    expect(
+      extractRuntimeSurfaceReferences(source).map((ref) => ref.literal)
+    ).toEqual(['img/on_32.png', 'on.png', 'off.png'])
   })
 })
 

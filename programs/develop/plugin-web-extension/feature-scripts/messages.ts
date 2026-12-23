@@ -6,6 +6,8 @@
 // ╚══════╝ ╚═════╝╚═╝  ╚═╝╚═╝╚═╝        ╚═╝   ╚══════╝
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
+import * as fs from 'node:fs'
+import * as path from 'node:path'
 import colors from 'pintor'
 import {prefix} from '../../lib/messaging'
 import {withheldFileLines} from '../../lib/withheld-file'
@@ -45,7 +47,7 @@ export function injectedFileDependencyMissing(
   assetName: string,
   literal: string,
   expectedPath: string,
-  sourceSibling?: string
+  sourceElsewhere?: string
 ) {
   const lines: string[] = []
   lines.push(
@@ -55,14 +57,28 @@ export function injectedFileDependencyMissing(
   lines.push(`${colors.gray('NOT FOUND')} ${colors.underline(expectedPath)}`)
   lines.push(`The injection fails at runtime.`)
 
-  if (sourceSibling) {
+  // public/ ships a file as it is, which a source the compiler owns is not.
+  if (sourceElsewhere) {
+    const besideAs =
+      expectedPath.slice(0, -path.posix.extname(expectedPath).length) +
+      path.posix.extname(sourceElsewhere)
+
     lines.push(
-      `Found ${colors.underline(sourceSibling)}, but injected files are copied as-is, not compiled.`
+      `Found ${colors.underline(sourceElsewhere)}, which the build compiles to ${colors.blue(expectedPath)} only from the path the code names.`
     )
+
+    lines.push(
+      `Move it to ${colors.blue(besideAs)}, or change the path in the call to where the source is, with the ${colors.yellow('.js')} extension.`
+    )
+
+    return lines.join('\n')
   }
 
+  // dist/ is where the build writes, so a file is never moved into it.
   lines.push(
-    `Move the file to ${colors.blue(expectedPath)} or ${colors.blue('public/')} so it ships with the extension.`
+    /^dist\//.test(expectedPath)
+      ? `${colors.blue('dist/')} is the folder this build writes, so no source file belongs there. Name the script by its path in the project, with the .js extension, or put a finished file in ${colors.blue('public/')}.`
+      : `Move the file to ${colors.blue(expectedPath)} or ${colors.blue('public/')} so it ships with the extension.`
   )
 
   return lines.join('\n')
@@ -212,6 +228,11 @@ function moveFileHint(expectedPath: string, foundOutside?: string) {
     return `The file exists at ${colors.blue(foundOutside)}, outside the manifest folder. Declare it under ${colors.blue('web_accessible_resources')} so it ships at that path, or move it to ${colors.blue(expectedPath)} or ${colors.blue('public/')}.`
   }
 
+  // A page in public/ ships as written, so its scripts would go uncompiled.
+  if (/\.html?$/i.test(expectedPath)) {
+    return `Put the page at ${colors.blue(expectedPath)} in the project, where the build compiles its scripts and styles and ships it at that path. A page in ${colors.blue('public/')} ships as written, with nothing compiled.`
+  }
+
   return `Move the file to ${colors.blue(expectedPath)} or ${colors.blue('public/')} so it ships with the extension.`
 }
 
@@ -260,6 +281,21 @@ function neverCopiedLines(expectedPath: string) {
 
 // The same finding for a path found in code, where a missing file of that
 // kind is not worth a word and one the build withholds is.
+export function attributeNamedPageNotShipped(named: {
+  page: string
+  attribute: string
+  value: string
+  target: string
+  sourceRel: string
+}) {
+  return [
+    `${named.page} holds ${named.attribute}="${named.value}", the path of a page of this project, but the page isn't in the output.`,
+    `NOT SHIPPED ${named.sourceRel}`,
+    `Only a script knows what ${named.attribute} means, so the build does not follow it. A script that opens it at runtime asks for ${named.target} and finds nothing.`,
+    `Name the page where the build reads it: an <a href="${named.value}"> in the page, or the full path as a string in the script that opens it.`
+  ].join('\n')
+}
+
 export function codeNamedFileNotShipped(
   assetName: string,
   literal: string,
@@ -696,7 +732,36 @@ export function scriptsMissingFile(
 
   lines.push(`${colors.gray('NOT FOUND')} ${colors.underline(notFound)}`)
 
+  const beside = sourceBesideMissingFile(file, notFound)
+
+  if (beside) {
+    lines.push(
+      `${beside} sits beside it. A manifest names the source file, and the build compiles it: write ${beside} in the ${field} field.`
+    )
+  }
+
   return lines.join('\n')
+}
+
+// The source a missing script was most likely compiled from by another tool:
+// the same name with a TypeScript or JSX extension, in the same folder.
+function sourceBesideMissingFile(
+  file: string,
+  notFound: string
+): string | undefined {
+  const named = /^(.*)\.[cm]?js$/i.exec(file)
+  const missing = /^(.*)\.[cm]?js$/i.exec(notFound)
+  if (!named || !missing) return undefined
+
+  const extension = ['.ts', '.tsx', '.mts', '.cts', '.jsx'].find((ext) => {
+    try {
+      return fs.statSync(`${missing[1]}${ext}`).isFile()
+    } catch {
+      return false
+    }
+  })
+
+  return extension ? `${named[1]}${extension}` : undefined
 }
 
 // A file on disk the build will not bundle: saying it does not exist would

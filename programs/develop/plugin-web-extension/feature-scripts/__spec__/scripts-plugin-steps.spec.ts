@@ -230,6 +230,7 @@ const WRAPPED = [
   'feature-scripts-content-script-wrapper',
   'feature-scripts-content-script-wrapper',
   'feature-scripts-content-script-wrapper',
+  'feature-scripts-worker-document-guard-loader',
   'feature-scripts-classic-concat-loader'
 ]
 

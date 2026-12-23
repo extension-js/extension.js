@@ -8,7 +8,8 @@ import {
   controlPortFilePath,
   ensureSessionArtifactsIgnoreFile,
   ensureSessionStateIgnoreFile,
-  ensureSessionStateInProjectGitignore
+  ensureSessionStateInProjectGitignore,
+  ensureTypesFileInProjectGitignore
 } from '../session-paths'
 
 const realpathMode = vi.hoisted(() => ({unexpanded: false}))
@@ -335,5 +336,63 @@ describe('checkIgnoreSource', () => {
 
   it('returns nothing for output it cannot read', () => {
     expect(checkIgnoreSource('')).toBeUndefined()
+  })
+})
+
+describe('ensureTypesFileInProjectGitignore', () => {
+  it('appends the generated types file to an adopted project gitignore, once', () => {
+    const root = makeTempDir()
+    const gitignorePath = path.join(root, '.gitignore')
+    fs.writeFileSync(gitignorePath, 'node_modules\ndist\n')
+
+    ensureTypesFileInProjectGitignore(root)
+    ensureTypesFileInProjectGitignore(root)
+
+    const contents = fs.readFileSync(gitignorePath, 'utf8')
+    expect(contents.startsWith('node_modules\ndist\n')).toBe(true)
+    expect(contents.match(/^extension-env\.d\.ts$/gm)).toHaveLength(1)
+  })
+
+  it('writes no gitignore where the project has none', () => {
+    const root = makeTempDir()
+
+    ensureTypesFileInProjectGitignore(root)
+
+    expect(fs.existsSync(path.join(root, '.gitignore'))).toBe(false)
+  })
+
+  it('leaves the gitignore alone when the repository tracks the file', () => {
+    const root = makeTempDir()
+    const git = (...args: string[]) =>
+      spawnSync('git', args, {cwd: root, stdio: 'ignore'})
+    const gitignorePath = path.join(root, '.gitignore')
+
+    git('init')
+    fs.writeFileSync(gitignorePath, 'dist\n')
+    fs.writeFileSync(path.join(root, 'extension-env.d.ts'), '// types\n')
+    git('add', 'extension-env.d.ts')
+
+    ensureTypesFileInProjectGitignore(root)
+
+    expect(fs.readFileSync(gitignorePath, 'utf8')).toBe('dist\n')
+  })
+
+  it('skips the append when an outer tracked gitignore covers the file', () => {
+    const repoRoot = makeTempDir()
+    const git = (...args: string[]) =>
+      spawnSync('git', args, {cwd: repoRoot, stdio: 'ignore'})
+
+    git('init')
+    fs.writeFileSync(path.join(repoRoot, '.gitignore'), 'extension-env.d.ts\n')
+    git('add', '.gitignore')
+
+    const projectPath = path.join(repoRoot, 'examples', 'content')
+    fs.mkdirSync(projectPath, {recursive: true})
+    const gitignorePath = path.join(projectPath, '.gitignore')
+    fs.writeFileSync(gitignorePath, 'dist\n')
+
+    ensureTypesFileInProjectGitignore(projectPath)
+
+    expect(fs.readFileSync(gitignorePath, 'utf8')).toBe('dist\n')
   })
 })

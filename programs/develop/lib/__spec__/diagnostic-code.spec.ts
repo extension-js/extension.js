@@ -23,6 +23,7 @@ describe('diagnosticCode', () => {
   it.each([
     ['WARInvalidMatchPattern', 'E_WAR_INVALID'],
     ['WARStringEntryInMv3', 'E_WAR_INVALID'],
+    ['WARBarePatternLeavesOut', 'W_WAR_INVALID'],
     ['WARPatternLeavesRoot', 'W_WAR_INVALID'],
     ['WARStylesheetTargetNotShipped', 'W_WAR_INVALID'],
     ['LocalesFolderWithoutMessages', 'E_LOCALES_LAYOUT'],
@@ -42,6 +43,7 @@ describe('diagnosticCode', () => {
     ['IconsMissingFile', 'E_ASSET_MISSING'],
     ['HtmlAssetMissing', 'E_ASSET_MISSING'],
     ['HtmlPublicAssetMissing', 'E_ASSET_MISSING'],
+    ['PublicPageFileMissing', 'E_ASSET_MISSING'],
     ['WARRelativeAssetMissing', 'E_ASSET_MISSING'],
     ['PublicFolderOffRef', 'E_ASSET_MISSING'],
     ['RootAbsoluteRefCompiledSource', 'E_ASSET_MISSING'],
@@ -110,6 +112,7 @@ describe('diagnosticCode', () => {
     ['PublicEnvFilesWarning', 'W_PROJECT_LAYOUT'],
     ['PublicLinkedFilesWarning', 'W_PROJECT_LAYOUT'],
     ['EntryFolderCaseWarning', 'W_PROJECT_LAYOUT'],
+    ['PagesFolderBesideManifestWarning', 'W_PROJECT_LAYOUT'],
     ['EntryNameCollisionWarning', 'W_PROJECT_LAYOUT'],
     ['NamespaceImportReadAsValue', 'E_ASSET_IMPORT_SHAPE'],
     ['ManifestV2OnChromiumWarning', 'W_MANIFEST_COMPAT'],

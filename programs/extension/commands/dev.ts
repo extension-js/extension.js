@@ -293,7 +293,7 @@ export function registerDevCommand(
     .option('--no-open', NO_OPEN_FLAG_DESCRIPTION)
     .option(
       '--out-dir <path>',
-      'write the development build to `<path>/<browser>` instead of `dist/<browser>`, relative to the project root, so a production build in `dist` stays as it is'
+      "write the development build to `<path>/<browser>` instead of `dist/<browser>`, relative to the project root, so a production build in `dist` stays as it is. The session's own files stay in `dist/extension-js`"
     )
     .option(
       '--starting-url <url>',

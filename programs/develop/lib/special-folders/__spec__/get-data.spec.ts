@@ -147,6 +147,33 @@ describe('getSpecialFoldersDataForCompiler on a real project', () => {
     })
   })
 
+  it('drops what the extension never names from a scripts/ folder of Node helpers', () => {
+    const root = project({
+      'manifest.json': JSON.stringify({
+        manifest_version: 3,
+        background: {service_worker: 'scripts/shared.js'}
+      }),
+      'scripts/run-audit.js':
+        "const fs = require('node:fs')\nconst {parse} = require('./lib/parser.js')\nconst shared = require('./shared.js')\nconsole.log(parse(fs.readFileSync(0, 'utf8')), shared)\n",
+      'scripts/lib/parser.js':
+        "const {limits} = require('./limits')\nmodule.exports.parse = (text) => text.split('\\n').slice(0, limits)\n",
+      'scripts/lib/limits.js': 'module.exports.limits = 3\n',
+      'scripts/shared.js': "module.exports = 'shared'\n",
+      'scripts/deploy.js': "console.log('deploying')\n",
+      'scripts/computed.js':
+        "window.computedMark = 'injected by a built path'\n",
+      'scripts/inject.ts': "document.title = 'injected'\n",
+      'src/worker.js':
+        "chrome.scripting.executeScript({target: {tabId: 1}, files: ['scripts/inject.js']})\n"
+    })
+
+    expect(scanOf(root).scripts).toEqual({
+      'scripts/computed': at(root, 'scripts/computed.js'),
+      'scripts/inject': at(root, 'scripts/inject.ts'),
+      'scripts/shared': at(root, 'scripts/shared.js')
+    })
+  })
+
   it('keeps a scripts/ file nothing references next to the referenced ones', () => {
     const root = project({
       'scripts/content.js': "document.title = 'ok'\n",

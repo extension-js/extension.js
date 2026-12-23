@@ -18,6 +18,23 @@ export function hasMv3StringPolicy(manifest: Manifest) {
   return typeof manifest.content_security_policy === 'string'
 }
 
+const READ_POLICY_KEYS = new Set([
+  'extension_pages',
+  'sandbox',
+  'isolated_world'
+])
+
+// A directive written as a key of the MV3 object is a slot no browser has:
+// it loads without a word and the default policy applies in its place.
+export function unreadMv3PolicyKeys(manifest: Manifest): string[] {
+  const policy: unknown = manifest.content_security_policy
+
+  if (Number(manifest.manifest_version) !== 3) return []
+  if (!policy || typeof policy !== 'object' || Array.isArray(policy)) return []
+
+  return Object.keys(policy).filter((key) => !READ_POLICY_KEYS.has(key))
+}
+
 // The mv2 override turns the object form into the string MV2 reads; this is
 // the mirror, folding the MV2 spelling into the slot MV3 reads it from.
 export function contentSecurityPolicy(manifest: Manifest) {

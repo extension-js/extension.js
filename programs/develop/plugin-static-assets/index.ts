@@ -14,6 +14,7 @@ import {
   FONT_EXTENSIONS,
   IMAGE_EXTENSIONS
 } from '../lib/asset-output-name'
+import {resolveDevelopDistFile} from '../lib/develop-context'
 import {debugLine, isDebug} from '../lib/messaging'
 import {RAW_RESOURCE_QUERY} from '../lib/resource-query'
 import {CheckNamespaceImports} from './check-namespace-imports'
@@ -336,15 +337,29 @@ export class StaticAssetsPlugin {
 
     // The rule sets the 2 KB threshold itself: without a parser block it
     // would fall back to rspack's default of 8096 bytes.
-    const defaultRules = Array.from(slices.values()).map(
-      ({extensions, queries, partials}): RuleSetRule => {
+    // A font is never inlined: an extension page's default CSP, and a strict
+    // font-src on a visited site, both refuse a font from a data: URL.
+    const isFont = (extension: string) => FONT_EXTENSIONS.includes(extension)
+    const defaultRules = Array.from(slices.values())
+      .flatMap((slice) => [
+        {...slice, extensions: slice.extensions.filter(isFont), inlines: false},
+        {
+          ...slice,
+          extensions: slice.extensions.filter((ext) => !isFont(ext)),
+          inlines: true
+        }
+      ])
+      .filter(({extensions}) => extensions.length > 0)
+      .map(({extensions, queries, partials, inlines}): RuleSetRule => {
         const test = new RegExp(`\\.(${extensions.join('|')})$`, 'i')
         const resourceQuery = queries.length ? {not: queries} : undefined
-        const effects: RuleSetRule = {
-          type: 'asset',
-          generator: {filename: filenamePattern},
-          parser: {dataUrlCondition: {maxSize: inlineKB * 1024}}
-        }
+        const effects: RuleSetRule = inlines
+          ? {
+              type: 'asset',
+              generator: {filename: filenamePattern},
+              parser: {dataUrlCondition: {maxSize: inlineKB * 1024}}
+            }
+          : {type: 'asset/resource', generator: {filename: filenamePattern}}
 
         return {
           test,
@@ -353,8 +368,7 @@ export class StaticAssetsPlugin {
             ? {oneOf: [...partials.map(scopeConditionsOf), effects]}
             : effects)
         }
-      }
-    )
+      })
 
     const hasCustomSvgRule = customGroups.has('SVG')
 
@@ -402,7 +416,19 @@ export class StaticAssetsPlugin {
       ...queryRule('?raw', {
         resourceQuery: RAW_RESOURCE_QUERY,
         type: 'asset/source'
-      })
+      }),
+      // Vite's ?react on an SVG: a component, where the asset rule would
+      // hand React a data URL to use as a tag name.
+      ...(hasCustomSvgRule
+        ? []
+        : queryRule('?react', {
+            test: /\.svg$/i,
+            resourceQuery: /(?:^\?|&)react(?:&|=|$)/,
+            type: 'javascript/auto',
+            use: [
+              {loader: resolveDevelopDistFile('svg-react-component-loader')}
+            ]
+          }))
     ]
 
     compiler.options.module.rules = [

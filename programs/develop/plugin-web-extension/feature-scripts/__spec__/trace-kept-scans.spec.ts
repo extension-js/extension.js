@@ -69,7 +69,8 @@ function session(projectDir: string, watching = true) {
           {name, source: {source: () => text}}
         ])
       )
-      let done: unknown
+      // Every stage the plugin taps, so a report said after an await is in.
+      const done: unknown[] = []
       const compilation = {
         hash,
         warnings: [] as Error[],
@@ -88,7 +89,7 @@ function session(projectDir: string, watching = true) {
         hooks: {
           processAssets: {
             tapPromise: (_options: unknown, fn: TapCallback) => {
-              done = fn()
+              done.push(fn())
             }
           }
         }
@@ -96,7 +97,7 @@ function session(projectDir: string, watching = true) {
 
       scanned.length = 0
       start?.(compilation)
-      await done
+      await Promise.all(done)
 
       return {
         scans: [...scanned],
@@ -367,7 +368,7 @@ describe('the scripts of one build', () => {
     const dir = createTempProject({'data/a.json': '{}'})
     const scans: string[] = []
     let start: TapCallback | undefined
-    let done: unknown
+    const stages: unknown[] = []
     const text = 'fetch("../data/a.json")'
     const emitted = new Map<string, EmittedAsset>([
       [WORKER, {name: WORKER, source: {source: () => text}}]
@@ -402,13 +403,13 @@ describe('the scripts of one build', () => {
       hooks: {
         processAssets: {
           tapPromise: (_options: unknown, fn: TapCallback) => {
-            done = fn()
+            stages.push(fn())
           }
         }
       }
     })
 
-    await done
+    await Promise.all(stages)
 
     expect(scans.length).toBeGreaterThan(0)
     expect(new Set(scans).size).toBe(scans.length)

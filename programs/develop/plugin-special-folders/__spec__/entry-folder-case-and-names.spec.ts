@@ -245,6 +245,20 @@ describe('two files that build under one entry name', () => {
     ])
   })
 
+  it('names the setting that turns scripts/ off when only scripts collide', async () => {
+    const result = await compileFixture({
+      files: {'scripts/a.js': '', 'scripts/a.mjs': ''},
+      plugins: [plugin()]
+    })
+
+    expect(stripAnsi(result.warnings[0].message)).toContain(
+      'IGNORED scripts/a.js\n' +
+        'An entry is named by its path without the extension, and a page named index stands for its folder. The file that sorts last wins.\n' +
+        'Rename or delete the ignored file.\n' +
+        "If scripts/ holds the repository's own tooling and no extension script, set folders: {scripts: false} in extension.config.js and none of it is built."
+    )
+  })
+
   // A link is created with a privilege Windows runners do not grant.
   it.skipIf(process.platform === 'win32')(
     'settles a linked file against a plain one the same way',

@@ -29,15 +29,18 @@ describe('dropGeckoUnsupportedKeys', () => {
     expect(dropped).toEqual([
       {
         path: 'permissions.sidePanel',
-        reason: 'Firefox has no sidePanel permission'
+        reason: 'Firefox has no sidePanel permission',
+        api: 'sidePanel'
       },
       {
         path: 'permissions.debugger',
-        reason: 'Firefox has no debugger permission'
+        reason: 'Firefox has no debugger permission',
+        api: 'debugger'
       },
       {
         path: 'optional_permissions.offscreen',
-        reason: 'Firefox has no offscreen permission'
+        reason: 'Firefox has no offscreen permission',
+        api: 'offscreen'
       }
     ])
   })
@@ -199,6 +202,48 @@ describe('the firefox notices', () => {
     expect(text).not.toContain('\n')
     expect(text).toContain(
       'Firefox has no support for permissions.debugger (Firefox has no debugger permission), so the firefox build dropped it, and nothing the extension could have run was lost.'
+    )
+  })
+
+  it('never says nothing was lost when a dropped permission names an API', () => {
+    const one = strip(
+      messages.geckoUnsupportedKeysDropped('firefox', [
+        {
+          path: 'permissions.offscreen',
+          reason: 'Firefox has no offscreen permission',
+          api: 'offscreen'
+        }
+      ])
+    )
+
+    expect(one).not.toContain('\n')
+    expect(one).not.toContain('could have run')
+    expect(one).toContain(
+      'so the firefox build dropped it. Firefox has no chrome.offscreen, so code that calls it throws there, and a production build warns on each call it finds.'
+    )
+
+    const two = strip(
+      messages.geckoUnsupportedKeysDropped('firefox', [
+        {
+          path: 'permissions.offscreen',
+          reason: 'Firefox has no offscreen permission',
+          api: 'offscreen'
+        },
+        {
+          path: 'permissions.debugger',
+          reason: 'Firefox has no debugger permission',
+          api: 'debugger'
+        },
+        {
+          path: 'permissions.background',
+          reason: 'Firefox has no background permission'
+        }
+      ])
+    )
+
+    expect(two).not.toContain('could have run')
+    expect(two).toContain(
+      'These 3 keys are inert on Firefox, so the manifest lost nothing Firefox reads. Firefox has no chrome.offscreen or chrome.debugger, so code that calls either throws there'
     )
   })
 

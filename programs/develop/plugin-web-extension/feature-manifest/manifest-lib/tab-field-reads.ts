@@ -838,10 +838,38 @@ function lower(source: string, filename: string): Lowered | undefined {
   }
 }
 
-export function findTabFieldReads(
+const COMPONENT_FILE = /\.(?:svelte|vue|astro)$/i
+const SCRIPT_BLOCK = /(<script\b[^>]*>)([\s\S]*?)<\/script\b[^>]*>/gi
+
+// A component file is markup around its script. Everything but the script
+// is blanked line for line, so a read keeps the line the author sees.
+function componentScript(
   source: string,
   filename: string
+): {source: string; filename: string} {
+  let script = ''
+  let last = 0
+  let typed = false
+
+  for (const block of source.matchAll(SCRIPT_BLOCK)) {
+    const start = (block.index ?? 0) + block[1].length
+
+    typed ||= /\blang\s*=\s*["']?(?:ts|typescript)\b/i.test(block[1])
+    script += source.slice(last, start).replace(/[^\n]/g, ' ')
+    script += block[2]
+    last = start + block[2].length
+  }
+
+  return {source: script, filename: `${filename}.${typed ? 'ts' : 'js'}`}
+}
+
+export function findTabFieldReads(
+  authored: string,
+  authoredName: string
 ): TabFieldRead[] | undefined {
+  const {source, filename} = COMPONENT_FILE.test(authoredName)
+    ? componentScript(authored, authoredName)
+    : {source: authored, filename: authoredName}
   const lowered = lower(source, filename)
   if (!lowered) return undefined
 

@@ -504,4 +504,27 @@ describe('a page a kept page links to', () => {
     expect(fs.existsSync(dist(root, 'privacy.html'))).toBe(false)
     expect(fs.existsSync(dist(root, 'seal.png'))).toBe(false)
   }, 180_000)
+
+  it('ships beside each address of a page two manifest keys name', async () => {
+    const root = project({
+      'manifest.json': JSON.stringify({
+        manifest_version: 3,
+        name: 'two-keys',
+        version: '1.0.0',
+        action: {default_popup: 'popup.html'},
+        options_ui: {page: 'popup.html'}
+      }),
+      'popup.html':
+        '<!doctype html><html><head><style>@import "theme.css";</style></head><body><a href="privacy.html">Privacy</a></body></html>\n',
+      'privacy.html': LINKED_PAGE,
+      'seal.png': 'SEAL',
+      'theme.css': '.t{color:red}\n'
+    })
+    await build(root)
+
+    for (const address of ['action', 'options']) {
+      expect(read(root, `${address}/privacy.html`)).toContain('LINKED_PAGE')
+      expect(read(root, `${address}/theme.css`)).toBe('.t{color:red}\n')
+    }
+  }, 180_000)
 })

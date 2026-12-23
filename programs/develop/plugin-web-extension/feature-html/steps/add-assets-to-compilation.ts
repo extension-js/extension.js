@@ -9,10 +9,12 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {Compilation, type Compiler, sources} from '@rspack/core'
+import {readManifest} from '../../../lib/manifest/source-manifest'
+import {filterKeysForThisBrowser} from '../../../lib/manifest-utils'
 import {isOsPathUnder} from '../../../lib/real-path'
 import {removeOutputFile} from '../../../lib/remove-output-file'
 import {publicContainmentRoot} from '../../../lib/special-folders/resolve-public-folder'
-import type {FilepathList, PluginInterface} from '../../../types'
+import type {DevOptions, FilepathList, PluginInterface} from '../../../types'
 import {withheldEntryKind} from '../../feature-scripts/scripts-lib/utils'
 import {reportToCompilation} from '../../shared/compilation-issues'
 import {isFolder, resolveRootAbsoluteRef} from '../../shared/paths'
@@ -20,7 +22,10 @@ import {findCompiledRootRefSource} from '../html-lib/compiled-root-ref'
 import * as messages from '../html-lib/messages'
 import {patchHtmlNested} from '../html-lib/patch-html'
 import {readHtmlText} from '../html-lib/read-html'
-import {remoteRefsFromHtml} from '../html-lib/remote-refs'
+import {
+  policyRestrictsStyles,
+  remoteRefsFromHtml
+} from '../html-lib/remote-refs'
 import {sourceMayShip} from '../html-lib/source-may-ship'
 import {
   importTarget,
@@ -435,6 +440,26 @@ export class AddAssetsToCompilation {
 
           const allEntries = this.includeList || {}
           const manifestDir = path.dirname(this.manifestPath)
+          let restricted: boolean | undefined
+
+          // Read on the first remote reference only, since most pages have none.
+          const stylesRestricted = () => {
+            if (restricted === undefined) {
+              try {
+                restricted = policyRestrictsStyles(
+                  filterKeysForThisBrowser(
+                    readManifest(this.manifestPath),
+                    (this.browser || 'chrome') as DevOptions['browser']
+                  )
+                )
+              } catch {
+                restricted = true
+              }
+            }
+
+            return restricted
+          }
+
           const projectRoot =
             (compiler.options.context as string) || path.dirname(manifestDir)
 
@@ -473,7 +498,12 @@ export class AddAssetsToCompilation {
               reportToCompilation(
                 compilation,
                 compiler,
-                messages.remoteResourceWarning(resource as string, url, kind),
+                messages.remoteResourceWarning(
+                  resource as string,
+                  url,
+                  kind,
+                  stylesRestricted()
+                ),
                 'warning',
                 path.relative(manifestDir, resource as string),
                 'RemoteResourceBlocked'

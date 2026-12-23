@@ -197,7 +197,7 @@ export function registerBuildCommand(
     )
     .option(
       '--out-dir <path>',
-      'write the build to `<path>/<browser>` instead of `dist/<browser>`, relative to the project root, so it can run beside a dev session that serves `dist`'
+      "write the build to `<path>/<browser>` instead of `dist/<browser>`, relative to the project root, so it can run beside a dev session that serves `dist`. The run's own files (build summary, logs) stay in `dist/extension-js`"
     )
     .option(
       '--silent [boolean]',

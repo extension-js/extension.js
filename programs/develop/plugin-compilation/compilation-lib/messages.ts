@@ -442,6 +442,20 @@ function nodeBuiltinStandInHint(builtin: string) {
   )
 }
 
+// The upstream text comes first, so the file and the line stay in view.
+export function guardedImportDoesNotResolve(request: string, upstream: string) {
+  return (
+    `${upstream.trim().replace(/^×\s*/, '')}\n` +
+    `This ${colors.yellow('import()')} sits in a ${colors.yellow('try')} block, so the code ` +
+    `already handles ${colors.yellow(request)} not being there. The build still ` +
+    `has to resolve every import it bundles.\n` +
+    `To leave this one to the browser, where it fails into the ` +
+    `${colors.yellow('catch')}, write ` +
+    `${colors.yellow(`import(/* webpackIgnore: true */ '${request}')`)}. ` +
+    `To bundle it instead, install ${colors.yellow(request)}.`
+  )
+}
+
 // The upstream text stops at "Can't resolve 'util'", which reads as a missing
 // dependency. It is a Node module, and the answer is a key in the config file.
 export function nodeBuiltinHasNoStandIn(

@@ -270,6 +270,21 @@ export function entryFolderMiscased(
   )
 }
 
+export function pagesFolderBesideManifest(folder: string, pages: string[]) {
+  const one = pages.length === 1
+  const shown = pages.slice(0, 10)
+  const more = pages.length - shown.length
+
+  return (
+    `${colors.yellow(`${folder}/`)} is not read as the pages folder: the build reads ${colors.yellow('pages/')} at the project root, so ` +
+    `${one ? 'a page' : `${pages.length} pages`} in it ${one ? 'is' : 'are'} not built.\n` +
+    shown.map((page) => `NOT BUILT ${colors.underline(page)}`).join('\n') +
+    (more > 0 ? `\nand ${more} more` : '') +
+    `\nSet ${colors.blue(`folders: {pages: '${folder}'}`)} in ${colors.yellow('extension.config.js')} to build ${one ? 'it' : 'them'} from where ${one ? 'it sits' : 'they sit'}, ` +
+    `or name ${one ? 'the page' : 'each page'} in ${colors.yellow('manifest.json')}.`
+  )
+}
+
 // One block per name, so each file left out sits beside the one that won.
 export function entryNameCollision(
   collisions: Array<{name: string; used: string; dropped: string[]}>,
@@ -288,13 +303,39 @@ export function entryNameCollision(
     `More than one file builds under the same entry name, so only one of them is in the ${colors.blue(browser)} build.\n` +
     `${list}\n` +
     'An entry is named by its path without the extension, and a page named index stands for its folder. The file that sorts last wins.\n' +
-    `Rename or delete the ${one ? 'ignored file' : 'ignored files'}.`
+    `Rename or delete the ${one ? 'ignored file' : 'ignored files'}.` +
+    (collisions.every(({name}) => name.startsWith('scripts/'))
+      ? `\nIf scripts/ holds the repository's own tooling and no extension script, set ${colors.blue('folders: {scripts: false}')} in extension.config.js and none of it is built.`
+      : '')
+  )
+}
+
+export function publicPageFilesMissing(
+  page: string,
+  refs: Array<{written: string; output: string}>
+) {
+  const one = refs.length === 1
+  const folder = page.slice(0, page.indexOf('/') + 1)
+
+  return (
+    `${colors.yellow(page)} loads ${one ? 'a file' : `${refs.length} files`} that the build does not ship.\n` +
+    refs
+      .map(
+        (ref) =>
+          `NOT FOUND ${colors.underline(ref.output)}` +
+          (ref.written === ref.output
+            ? ''
+            : ` ${colors.gray(`(written as ${ref.written})`)}`)
+      )
+      .join('\n') +
+    `\nA page in ${colors.yellow(folder)} is copied as written and nothing compiles what it loads, so the browser answers ${one ? 'this request' : 'each of these'} with a 404.\n` +
+    `Add the ${one ? 'file' : 'files'} to ${colors.yellow(folder)}, or move the page out of it and name it in ${colors.yellow('manifest.json')} so the build compiles its scripts.`
   )
 }
 
 export function manifestInPublicFolder(relativePath: string) {
   return (
-    `${colors.yellow(relativePath)} is left out of the build: the manifest ` +
+    `${colors.yellow(relativePath)} stops the build: the manifest ` +
     'the build writes comes from the manifest.json the project names, and ' +
     'only one file can claim that output path.\n' +
     'Move it out of the public folder, or delete it.'

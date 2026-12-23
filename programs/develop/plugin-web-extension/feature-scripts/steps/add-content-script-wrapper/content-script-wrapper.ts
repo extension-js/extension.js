@@ -421,6 +421,32 @@ export default function contentScriptWrapper(
       : shared
   }
 
+  // A plain library the manifest lists before a module script. The browser
+  // would run it as a classic script, so it runs as one and mounts nothing.
+  if (
+    declaredEntry &&
+    !isMainWorld &&
+    isClassicEntryRequest(this.resourceQuery)
+  ) {
+    const shape = readClassicShape(rewrittenSource, this.resourcePath)
+
+    if (shape) {
+      const shared = `${rewrittenSource}${shareTopLevelNames(shape.names)}`
+      // The names it declares are read by the module listed after it.
+      const classic = shape.asksForModuleSystem
+        ? asClassicScript(shared)
+        : shared
+
+      if (inputSourceMap) {
+        this.callback(null, classic, inputSourceMap)
+
+        return
+      }
+
+      return classic
+    }
+  }
+
   if (isVendoredMinifiedScript && !declaredEntry) {
     const shared = asInjectedClassic(rewrittenSource)
 

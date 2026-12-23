@@ -145,6 +145,37 @@ describe('a project with its own Babel config', () => {
     expect(read('main')).toContain('BABEL_RAN')
   }, 60_000)
 
+  // A preset such as react-app asks the parser for legacy decorators on its
+  // own. Two decorators syntaxes in one parse is an error in Babel.
+  it.each([
+    ['a plugin', {plugins: ['./legacy-decorators.cjs', './marker-plugin.cjs']}],
+    [
+      'a preset',
+      {presets: ['./legacy-preset.cjs'], plugins: ['./marker-plugin.cjs']}
+    ]
+  ])(
+    'lets %s of the project pick the decorators syntax',
+    async (_name, config) => {
+      const root = makeProject({
+        'package.json': {name: 'fixture'},
+        'manifest.json': MANIFEST,
+        'marker-plugin.cjs': MARKER_PLUGIN,
+        'legacy-decorators.cjs':
+          "module.exports = () => ({\n  manipulateOptions(options, parserOpts) {\n    parserOpts.plugins.push('decorators-legacy')\n  }\n})\n",
+        'legacy-preset.cjs':
+          "module.exports = () => ({plugins: [require('./legacy-decorators.cjs')]})\n",
+        '.babelrc': config,
+        'main.ts': "const label: string = 'MARK'\nconsole.log(label)\n"
+      })
+
+      const {errors, read} = await compileProject(root, {main: './main.ts'})
+
+      expect(errors).toEqual([])
+      expect(read('main')).toContain('BABEL_RAN')
+    },
+    60_000
+  )
+
   it('adds no Babel step to a project without a Babel config', async () => {
     const root = makeProject({
       'package.json': {name: 'fixture'},

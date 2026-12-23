@@ -7,7 +7,7 @@
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
 import colors from 'pintor'
-import {deadCssUrlRef} from '../../lib/css/messages'
+import {deadCssUrlRef, type MisplacedCssRef} from '../../lib/css/messages'
 import {prefix} from '../../lib/messaging'
 
 export function cssIntegrationsEnabled(integrations: string[]) {
@@ -80,7 +80,13 @@ export function cssParseErrorShippedVerbatim(
   resourcePath: string,
   error: unknown
 ) {
-  const errObj = error as {reason?: unknown; message?: unknown} | undefined
+  const errObj = error as
+    | {reason?: unknown; message?: unknown; line?: unknown; column?: unknown}
+    | undefined
+  const at =
+    typeof errObj?.line === 'number'
+      ? `:${errObj.line}${typeof errObj.column === 'number' ? `:${errObj.column}` : ''}`
+      : ''
   const reason =
     error && typeof error === 'object' && 'reason' in error
       ? String(errObj?.reason)
@@ -88,7 +94,7 @@ export function cssParseErrorShippedVerbatim(
 
   return [
     `${prefix('warn')} The CSS in this file doesn't parse, so it was copied as-is.`,
-    `${colors.gray('PATH')} ${colors.underline(resourcePath)}`,
+    `${colors.gray('PATH')} ${colors.underline(`${resourcePath}${at}`)}`,
     `${colors.gray('REASON')} ${reason}`,
     `Browsers skip rules they can't parse, so the build kept going.`,
     `PostCSS and Tailwind processing wasn't applied to this file.`,
@@ -330,11 +336,12 @@ export function deadCssRef(
   issuerPath: string,
   request: string,
   strict: boolean,
-  viaImport: boolean
+  viaImport: boolean,
+  misplaced?: MisplacedCssRef
 ) {
   return viaImport
     ? deadCssImportRef(issuerPath, request, strict)
-    : deadCssUrlRef(issuerPath, request, strict)
+    : deadCssUrlRef(issuerPath, request, strict, misplaced)
 }
 
 export function lateCssImportIgnored(issuerPath: string, line?: number) {
@@ -345,6 +352,19 @@ export function lateCssImportIgnored(issuerPath: string, line?: number) {
     `${colors.gray('PATH')} ${colors.underline(where)}`,
     `Chrome applies the rest of the stylesheet and ignores this import, so the build kept going.`,
     `Move the ${colors.blue('@import')} above every other rule to make it load.`
+  ].join('\n')
+}
+
+export function styleImportReadAsText(
+  issuerPath: string,
+  found: {name: string; request: string; line: number}
+) {
+  return [
+    `${prefix('warn')} A stylesheet import is used as CSS text, and in a content script it holds an address.`,
+    `${colors.gray('PATH')} ${colors.underline(`${issuerPath}:${found.line}`)}`,
+    `${colors.gray('IMPORT')} ${colors.blue(`import ${found.name} from '${found.request}'`)}`,
+    `There ${colors.blue(found.name)} is the sheet as a ${colors.blue('data:')} URL, so the text set from it styles nothing.`,
+    `Import the text itself: ${colors.blue(`import ${found.name} from '${found.request}?inline'`)}.`
   ].join('\n')
 }
 

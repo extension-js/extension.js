@@ -188,9 +188,21 @@ export const nodeEntries = {
     __dirname,
     './plugin-web-extension/feature-scripts/steps/native-geturl-import-loader.ts'
   ),
+  'feature-scripts-worker-document-guard-loader': path.resolve(
+    __dirname,
+    './plugin-web-extension/feature-scripts/steps/worker-document-guard-loader.ts'
+  ),
   'feature-scripts-classic-traced-globals-loader': path.resolve(
     __dirname,
     './plugin-web-extension/feature-scripts/steps/classic-traced-globals-loader.ts'
+  ),
+  'svg-react-component-loader': path.resolve(
+    __dirname,
+    './plugin-static-assets/svg-react-component-loader.ts'
+  ),
+  'umd-global-import-loader': path.resolve(
+    __dirname,
+    './plugin-compilation/umd-global-import-loader.ts'
   ),
   'css-parse-guard-loader': path.resolve(
     __dirname,
@@ -231,6 +243,14 @@ export const nodeEntries = {
   'solid-jsx-gate-loader': path.resolve(
     __dirname,
     './plugin-js-frameworks/js-tools/solid-jsx-gate-loader.ts'
+  ),
+  'ambient-const-enum-loader': path.resolve(
+    __dirname,
+    './plugin-js-frameworks/js-tools/ambient-const-enum-loader.ts'
+  ),
+  'written-node-name-loader': path.resolve(
+    __dirname,
+    './plugin-js-frameworks/js-tools/written-node-name-loader.ts'
   ),
   'env-write-loader': path.resolve(
     __dirname,

@@ -143,6 +143,22 @@ export class EmitHtmlFile {
               continue
             }
 
+            // A template is text the browser shows as written. The page
+            // still ships, and the build says what it holds.
+            if (!/\.x?html?$/i.test(resolved)) {
+              reportToCompilation(
+                compilation,
+                compiler,
+                messages.pageIsNotHtml(
+                  featureName,
+                  path.relative(projectDir, resolved).split(path.sep).join('/')
+                ),
+                'warning',
+                'manifest.json',
+                'ManifestPageNotHtml'
+              )
+            }
+
             const read = readHtml(resolved)
             const rawSource = new sources.RawSource(read.text)
             const filepath = getFilePath(featureName, '.html', false)

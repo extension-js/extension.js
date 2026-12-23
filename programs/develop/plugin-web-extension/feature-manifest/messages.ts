@@ -309,6 +309,39 @@ export function geckoDataCollectionNote() {
   ].join('\n')
 }
 
+const TEMPLATE_TEXT =
+  /^[A-Z0-9]+(?:_[A-Z0-9]+)+$|process\.env|\$\{|^<[^>]*>$|^your[\s_-]/i
+
+// A field left as its template text reaches the store as written.
+export function manifestPlaceholderValues(
+  manifest: Record<string, unknown>
+): Array<{field: string; value: string}> {
+  const found: Array<{field: string; value: string}> = []
+  const {key, update_url: updateUrl} = manifest
+
+  if (typeof key === 'string' && TEMPLATE_TEXT.test(key)) {
+    found.push({field: 'key', value: key})
+  }
+
+  if (typeof updateUrl === 'string' && !/^https?:\/\/\S+$/i.test(updateUrl)) {
+    found.push({field: 'update_url', value: updateUrl})
+  }
+
+  return found
+}
+
+export function manifestPlaceholderValue(field: string, value: string) {
+  const shown = value.length > 60 ? `${value.slice(0, 59)}…` : value
+
+  return [
+    `${prefix('warn')} ${colors.blue(field)} in manifest.json is ${colors.yellow(`"${shown}"`)}, which is not a value the browser can use.`,
+    field === 'key'
+      ? 'A key is the base64 public key of the extension. Chrome refuses to load a manifest whose key does not decode.'
+      : 'An update_url is an http or https address. The text was shipped as written, with nothing put in its place.',
+    'Set the real value, or remove the field.'
+  ].join('\n')
+}
+
 export function missingGeckoAddonId(declared: unknown) {
   const lines: string[] = []
   const field = colors.blue('browser_specific_settings.gecko.id')
@@ -464,6 +497,18 @@ export function mv3StringPolicyRewritten(browser: string) {
   )
 }
 
+export function mv3PolicyKeysUnread(browser: string, keys: string[]) {
+  const one = keys.length === 1
+  const named = keys.map((key) => colors.yellow(key)).join(', ')
+  const example = `"extension_pages": "script-src 'self'"`
+
+  return (
+    `${prefix('warn')} ${colors.yellow('content_security_policy')} writes ${named} as ${one ? 'a key' : 'keys'}, and ${colors.blue(browser)} reads only ${colors.yellow('extension_pages')} and ${colors.yellow('sandbox')} there.\n` +
+    `${one ? 'That key is' : 'Those keys are'} ignored, so the pages run under the default policy of the browser and not the one written. ` +
+    `Write the directives as one string under a slot it reads, like ${colors.yellow(example)}.`
+  )
+}
+
 export function mv3BrowserActionFoldedIntoAction(browser: string) {
   return (
     `${prefix('warn')} ${colors.blue(browser)} replaced ${colors.yellow('browser_action')} with ${colors.yellow('action')} in Manifest V3, so the toolbar button never opens under the old key.\n` +
@@ -560,6 +605,25 @@ export function geckoSidePanelUnsupported(file: string) {
 
   lines.push(
     `${runtimeGuardAdvice('sidePanel')} Only the build-time branch drops the call from the Firefox bundle, which is what clears the linter.`
+  )
+
+  return lines.join('\n')
+}
+
+// Firefox leaves the namespace undefined, so the first read through it throws
+// a TypeError, and at the top level that stops the whole script.
+export function geckoNamespaceUnsupported(file: string, api: string) {
+  const lines: string[] = []
+  lines.push(
+    `${prefix('warn')} ${colors.underline(file)} uses chrome.${api}, which Firefox does not have.`
+  )
+
+  lines.push(
+    `Firefox leaves chrome.${api} undefined, so the call throws a TypeError and stops the code after it, and addons-linter flags it as UNSUPPORTED_API.`
+  )
+
+  lines.push(
+    `${runtimeGuardAdvice(api)} Only the build-time branch drops the call from the Firefox bundle, which is what clears the linter.`
   )
 
   return lines.join('\n')
@@ -741,6 +805,14 @@ export function safariMemberUnsupported(
 
 // Firefox declares these methods promise only in its own schemas, so the
 // extra argument fails its argument check before the call does anything.
+export function geckoExecuteScriptFunctionKey(file: string) {
+  return [
+    `${prefix('warn')} ${colors.underline(file)} passes ${colors.yellow('function')} to chrome.scripting.executeScript, a key Firefox does not know.`,
+    'Firefox rejects the call with "Unexpected property", where Chrome still runs it.',
+    `Rename the key to ${colors.yellow('func')}, which both browsers take.`
+  ].join('\n')
+}
+
 export function geckoCallbackFormUnsupported(
   file: string,
   api: string,
@@ -900,7 +972,7 @@ export function webkitUnsupportedKeysDropped(
 // voice for it is addons-linter, which a slow run never gets to raise.
 export function geckoUnsupportedKeysDropped(
   browser: string,
-  dropped: Array<{path: string; reason: string}>
+  dropped: Array<{path: string; reason: string; api?: string}>
 ) {
   return unsupportedKeysDropped(
     'Firefox',
@@ -917,18 +989,28 @@ function unsupportedKeysDropped(
   product: string,
   vendorPrefix: string,
   browser: string,
-  dropped: Array<{path: string; reason: string}>
+  dropped: Array<{path: string; reason: string; api?: string}>
 ) {
   const count = dropped.length
   const target = colors.blue(browser)
   const replacement = `Declare a ${engine}-only replacement with the ${colors.yellow(vendorPrefix)} prefix if you have one.`
+  const apis = [
+    ...new Set(dropped.flatMap((entry) => (entry.api ? [entry.api] : [])))
+  ].map((api) => colors.yellow(`chrome.${api}`))
+  // The key was inert, the code is not: a call into a namespace the engine
+  // lacks still throws, so the notice never promises that nothing was lost.
+  const calls = apis.length
+    ? `${engine} has no ${joinWithOr(apis)}, so code that calls ${apis.length === 1 ? 'it' : apis.length === 2 ? 'either' : 'any of them'} throws there, and a production build warns on each call it finds. `
+    : ''
 
   if (count === 1) {
     const [entry] = dropped
 
     return (
       `${prefix('warn')} ${engine} has no support for ${colors.yellow(entry.path)} (${entry.reason}), ` +
-      `so the ${target} build dropped it, and nothing the ${product} could have run was lost. ${replacement}`
+      (calls
+        ? `so the ${target} build dropped it. ${calls}${replacement}`
+        : `so the ${target} build dropped it, and nothing the ${product} could have run was lost. ${replacement}`)
     )
   }
 
@@ -944,10 +1026,18 @@ function unsupportedKeysDropped(
   }
 
   lines.push(
-    `${bar}These ${String(count)} keys are inert on ${engine}, so the built ${product} lost nothing it could have run. ${replacement}`
+    calls
+      ? `${bar}These ${String(count)} keys are inert on ${engine}, so the manifest lost nothing ${engine} reads. ${calls}${replacement}`
+      : `${bar}These ${String(count)} keys are inert on ${engine}, so the built ${product} lost nothing it could have run. ${replacement}`
   )
 
   return lines.join('\n')
+}
+
+function joinWithOr(items: string[]) {
+  if (items.length < 3) return items.join(' or ')
+
+  return `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`
 }
 
 // The value is kept because Firefox acts on it: dropping the key would turn
@@ -994,6 +1084,21 @@ export function permissionItemsCarryBrowserPrefix(
     ),
     `No browser reads a prefix inside a list, so the build resolves each item for the browser it names. The documented form puts the prefix on the key, as in ${colors.blue(`"${example.key}": [${example.items.map((item) => `"${item}"`).join(', ')}]`)}.`,
     'A prefixed key replaces the plain list for that browser, so it repeats the items every browser gets.'
+  ].join('\n')
+}
+
+export function shortcutsChromiumRefuses(
+  browser: string,
+  refused: Array<{command: string; platform: string; value: string}>
+) {
+  return [
+    `${prefix('warn')} manifest.json suggests a shortcut that holds Ctrl and Alt together, and ${browser} refuses to load an extension with one.`,
+    ...refused.map(
+      (hit) =>
+        `${colors.gray('SHORTCUT')} ${colors.red(hit.value)} in ${colors.blue(`commands.${hit.command}.suggested_key.${hit.platform}`)}`
+    ),
+    'Chromium reads the key of the system it runs on, then default, and stops with "Invalid value" on a Ctrl+Alt pair, which AltGr also sends.',
+    `Use Ctrl+Shift or Alt+Shift with the same letter, or put the Firefox key under ${colors.blue('firefox:commands')}.`
   ].join('\n')
 }
 

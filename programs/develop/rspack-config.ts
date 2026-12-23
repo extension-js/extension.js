@@ -56,6 +56,7 @@ import {resolveTranspilePackageDirs} from './lib/transpile-packages'
 import {UnresolvedCssUrlRefs} from './lib/unresolved-css-url-refs'
 import {CompatibilityPlugin, polyfillAlias} from './plugin-compatibility'
 import {CompilationPlugin} from './plugin-compilation'
+import {GuardedImportHintPlugin} from './plugin-compilation/guarded-import-hint'
 import {HiddenPackageSubpathPlugin} from './plugin-compilation/hidden-package-subpath'
 import {
   NodeBuiltinsPlugin,
@@ -335,6 +336,7 @@ export default function webpackConfig(
     unresolvedCssUrlRefs,
     missingReferences,
     new NodeBuiltinsPlugin(),
+    new GuardedImportHintPlugin(),
     new HiddenPackageSubpathPlugin(),
     new PnpSharedCachePlugin(),
     new PackageRootQueryPlugin(),
@@ -455,6 +457,16 @@ export default function webpackConfig(
           nodeToolingLeftOut.leavesOut(
             path.resolve(context, request.split(/[?#]/)[0])
           )
+        ) {
+          return callback(null, 'undefined', 'var')
+        }
+
+        // An import() whose whole path is computed takes in every file of
+        // its folder. A page there is no module, so it answers with nothing.
+        if (
+          contextInfo?.issuer === '' &&
+          request.startsWith('.') &&
+          /\.html?$/i.test(request.split(/[?#]/)[0])
         ) {
           return callback(null, 'undefined', 'var')
         }

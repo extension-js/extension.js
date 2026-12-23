@@ -46,7 +46,7 @@ function defaultRuleFor(rules: AssetRule[], sample: string) {
 }
 
 describe('StaticAssetsPlugin', () => {
-  it('claims every default extension with one rule that inlines up to 2 KB', () => {
+  it('claims every default extension but a font with one rule that inlines up to 2 KB', () => {
     const compiler = createCompiler()
     new StaticAssetsPlugin().apply(compiler)
 
@@ -55,7 +55,7 @@ describe('StaticAssetsPlugin', () => {
     expect(defaults).toHaveLength(1)
     expect(String(defaults[0].test)).toBe(
       String(
-        /\.(svg|png|jpg|jpeg|gif|webp|avif|ico|bmp|woff|woff2|eot|ttf|otf|txt|md|csv|tsv|xml|pdf|docx|doc|xls|xlsx|ppt|pptx|zip|gz|gzip|tgz)$/i
+        /\.(svg|png|jpg|jpeg|gif|webp|avif|ico|bmp|txt|md|csv|tsv|xml|pdf|docx|doc|xls|xlsx|ppt|pptx|zip|gz|gzip|tgz)$/i
       )
     )
 
@@ -178,6 +178,24 @@ describe('StaticAssetsPlugin', () => {
     expect(svgRules[0].type).toBe('asset/inline')
   })
 
+  // A font from a data: URL is refused by an extension page's default CSP.
+  it('ships a font as a file whatever its size', () => {
+    const compiler = createCompiler()
+    new StaticAssetsPlugin().apply(compiler)
+
+    const fonts = rulesOf(compiler).filter(
+      (r) => r?.test instanceof RegExp && r.test.test('icons.woff')
+    )
+
+    expect(fonts).toHaveLength(1)
+    expect(String(fonts[0].test)).toBe(String(/\.(woff|woff2|eot|ttf|otf)$/i))
+    expect(fonts[0].type).toBe('asset/resource')
+    expect(fonts[0].parser).toBeUndefined()
+    expect(fonts[0].generator?.filename).toBe(
+      'assets/[name].[contenthash:8][ext]'
+    )
+  })
+
   it('keeps the default SVG rule when the custom rule is resourceQuery-scoped (SVGR split)', () => {
     const compiler = createCompiler()
     compiler.options.module.rules.push({
@@ -197,7 +215,7 @@ describe('StaticAssetsPlugin', () => {
     expect(defaultSvg.resourceQuery?.not).toEqual([/react/])
     expect(defaultRulesOf(rules)).toHaveLength(2)
     expect(defaultRuleFor(rules, 'image.png').resourceQuery).toBeUndefined()
-    expect(defaultRuleFor(rules, 'font.woff2')).toBe(
+    expect(defaultRuleFor(rules, 'notes.txt')).toBe(
       defaultRuleFor(rules, 'image.png')
     )
   })
@@ -220,7 +238,9 @@ describe('StaticAssetsPlugin', () => {
     )
     expect(fontRules.length).toBe(2)
 
-    const defaultRule = fontRules.find((r) => r.type === 'asset') as AssetRule
+    const defaultRule = fontRules.find(
+      (r) => r.type === 'asset/resource'
+    ) as AssetRule
     expect(defaultRule).toBeTruthy()
     expect(defaultRule.resourceQuery?.not).toEqual([/inline/])
   })

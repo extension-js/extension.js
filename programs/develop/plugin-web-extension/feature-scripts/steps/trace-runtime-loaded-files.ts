@@ -28,6 +28,12 @@ import {
 import {templateCopiedAsset} from '../../../lib/copied-asset-env'
 import {resolveDevelopDistFile} from '../../../lib/develop-context'
 import {TRACED_COPY_SOURCE} from '../../../lib/duplicate-output-files'
+import {
+  type EmittedCompilation,
+  type EmittedModule,
+  emittedFilesOf,
+  readProjectSource
+} from '../../../lib/emitted-evidence'
 import {importMetaUrlForEmitPath} from '../../../lib/import-meta-url'
 import {withoutPageUrlSuffix} from '../../../lib/manifest/page-url-suffix'
 import {readManifest as readSourceManifest} from '../../../lib/manifest/source-manifest'
@@ -56,6 +62,8 @@ import {
   pageServedAtAuthoredPath
 } from '../../shared/kept-page-paths'
 import {getResolvedManifestFieldsData} from '../../shared/manifest-fields'
+import {afterRootAbsoluteRefs} from '../../shared/root-absolute-refs-emitter'
+import {scannableSourcePath} from '../../shared/scannable-source-path'
 import {
   collectModuleSpecifiers,
   createLocalImportResolver,
@@ -458,6 +466,26 @@ export class TraceRuntimeLoadedFiles {
         // SUMMARIZE runs after minification: copied files stay verbatim
         // (classic scripts share globals) and the scan sees final user bundles.
         const held: TraceRun[] = []
+        let run: TraceRun | undefined
+        let read: Set<string> | undefined
+
+        afterRootAbsoluteRefs(compilation, async () => {
+          if (!run || !read) return
+
+          const late = run
+            .rereadScripts()
+            .map((asset) => asset.name)
+            .filter((name) => !read?.has(name))
+          if (late.length === 0) return
+
+          try {
+            await this.traceRounds(run, new Set(late))
+            run.sayMisses()
+          } finally {
+            writtenByCompilation.set(compilation, run.written)
+            forgetBlankedSources()
+          }
+        })
 
         compilation.hooks.processAssets.tapPromise(
           {
@@ -468,7 +496,8 @@ export class TraceRuntimeLoadedFiles {
             // Only a watching compiler builds again, so a single build
             // keeps no answer and digests no text.
             const kept = compiler.watchMode ? this.keptScans : undefined
-            const run = new TraceRun(
+
+            run = new TraceRun(
               compilation,
               compiler,
               path.dirname(this.manifestPath),
@@ -477,33 +506,12 @@ export class TraceRuntimeLoadedFiles {
             )
 
             held.push(run)
-            // Sources that need the bundler are compiled once per round, then
-            // their output is scanned like any other bundle, since a compiled
-            // file can itself load further files at runtime.
-            let only: Set<string> | undefined
 
             try {
-              for (let round = 0; round <= MAX_TRACE_DEPTH; round++) {
-                if (!only) this.traceManifestNamedFiles(run)
+              await this.traceRounds(run)
+              read = new Set(run.jsAssets().map((asset) => asset.name))
 
-                this.traceWorkerImportScripts(run, only)
-                this.traceInjectedFilePayloads(run, only)
-                if (!only) this.shipUrlModuleImports(run)
-
-                this.traceFetchedFiles(run, only)
-                this.traceGetURLFiles(run, only)
-                this.keepAuthoredPagePaths(run, only)
-                this.traceServedPageLinks(run)
-                this.traceKeptPageFetches(run, only)
-                this.tracePageWorkers(run, only)
-                this.traceNamedFiles(run, only)
-                this.tracePrefixNamedFiles(run, only)
-                this.traceWebpackChunkSiblings(run, only)
-                const emitted = await run.flushCompiles()
-                if (emitted.length === 0) break
-
-                only = new Set(emitted)
-              }
+              run.sayMisses()
 
               if (isGeckoBasedBrowser(String(this.browser))) {
                 setWorkerImports(
@@ -536,6 +544,33 @@ export class TraceRuntimeLoadedFiles {
         )
       }
     )
+  }
+
+  // Sources that need the bundler are compiled once per round, then their
+  // output is scanned like any other bundle, since it can load files too.
+  private async traceRounds(run: TraceRun, only?: Set<string>) {
+    for (let round = 0; round <= MAX_TRACE_DEPTH; round++) {
+      if (!only) this.traceManifestNamedFiles(run)
+      if (!only) this.traceDeclaredResourceScripts(run)
+
+      this.traceWorkerImportScripts(run, only)
+      this.traceInjectedFilePayloads(run, only)
+      if (!only) this.shipUrlModuleImports(run)
+
+      this.traceFetchedFiles(run, only)
+      this.traceGetURLFiles(run, only)
+      this.keepAuthoredPagePaths(run, only)
+      this.traceServedPageLinks(run)
+      this.traceKeptPageFetches(run, only)
+      this.tracePageWorkers(run, only)
+      this.traceNamedFiles(run, only)
+      this.tracePrefixNamedFiles(run, only)
+      this.traceWebpackChunkSiblings(run, only)
+      const emitted = await run.flushCompiles()
+      if (emitted.length === 0) break
+
+      only = new Set(emitted)
+    }
   }
 
   // The manifest and the page maps are read from disk, so a run reads each
@@ -591,6 +626,47 @@ export class TraceRuntimeLoadedFiles {
             'manifest.json',
             messages.manifestNamedFileNotShipped(key, literal, distRel)
           )
+      })
+    }
+  }
+
+  // A page fetches a listed resource by its address alone, so no import
+  // reaches a script the project keeps as TypeScript or JSX. It builds here.
+  private traceDeclaredResourceScripts(run: TraceRun) {
+    const declared = this.manifestOf(run)?.web_accessible_resources
+    if (!Array.isArray(declared)) return
+
+    const seen = run.seen.getURL
+    const resources = declared.flatMap((entry) =>
+      typeof entry === 'string'
+        ? [entry]
+        : Array.isArray(entry?.resources)
+          ? entry.resources
+          : []
+    )
+
+    for (const resource of resources) {
+      if (typeof resource !== 'string' || /[*?[\]{}]/.test(resource)) continue
+
+      const distRel = resolveExtensionPath(
+        resource.replace(/\.(?:[cm]?tsx?|jsx)$/i, '.js'),
+        ''
+      )
+      if (!distRel || !/\.js$/i.test(distRel) || seen.has(distRel)) continue
+      if (run.hasAsset(distRel)) continue
+      // A file written as JavaScript ships as written, by the copy step.
+      if (isFile(path.join(run.manifestDir, distRel))) continue
+
+      const plan = run.plan({sourceRel: distRel, distRel, loadsAs: 'by-shape'})
+      if (plan.kind !== 'compile') continue
+
+      seen.add(distRel)
+
+      run.apply(plan, {
+        context: 'getURL',
+        onMissing: () => {},
+        onSourceSpelling: () => {},
+        onWithheld: () => {}
       })
     }
   }
@@ -802,7 +878,7 @@ export class TraceRuntimeLoadedFiles {
             'PageWorkerFileMissing',
             assetName,
             messages.workerFileMissing(
-              assetName,
+              run.authoredName(assetName, literal),
               call,
               literal,
               distRel,
@@ -1056,18 +1132,19 @@ export class TraceRuntimeLoadedFiles {
 
         // Only extensioned paths warn: a bare "/v1/users"-style literal is far
         // likelier an API route than a file the author expected in the package.
-        const missing = /\.[a-zA-Z0-9]{1,8}$/.test(distRel)
-          ? () =>
-              run.warn(
-                'RuntimeFetchedFileMissing',
-                asset.name,
-                messages.fetchedFileDependencyMissing(
+        const missing =
+          /\.[a-zA-Z0-9]{1,8}$/.test(distRel) && !SERVER_ENDPOINT.test(distRel)
+            ? () =>
+                run.warn(
+                  'RuntimeFetchedFileMissing',
                   asset.name,
-                  literal,
-                  distRel
+                  messages.fetchedFileDependencyMissing(
+                    run.authoredName(asset.name, literal),
+                    literal,
+                    distRel
+                  )
                 )
-              )
-          : undefined
+            : undefined
 
         if (abs) {
           run.shipCopy(
@@ -1079,7 +1156,7 @@ export class TraceRuntimeLoadedFiles {
           continue
         }
 
-        missing?.()
+        if (missing) run.miss(distRel, missing)
       }
     }
   }
@@ -1362,9 +1439,15 @@ export class TraceRuntimeLoadedFiles {
     )
     let shippedByWar: Set<string> | undefined
     const seen = run.seen.getURL
-    const pageSources = new Map(
-      [...surfacePages].map(([sourceRel, output]) => [output, sourceRel])
-    )
+    // One source may feed two manifest keys, and each built page is its own.
+    const pageSources = new Map([
+      ...[...relocatedPages].flatMap(([sourceRel, outputs]) =>
+        outputs.map((output) => [output, sourceRel] as const)
+      ),
+      ...[...surfacePages].map(
+        ([sourceRel, output]) => [output, sourceRel] as const
+      )
+    ])
     const relocatedSurfaceRefs: Array<{
       assetName: string
       literal: string
@@ -1622,6 +1705,31 @@ export class TraceRuntimeLoadedFiles {
                         }
                       ]
                     }
+                  ),
+                  // A link to a file that is no page is asked for beside the
+                  // page as well, and the file ships there as written.
+                  ...extractFileLinkLiterals(item.content).flatMap(
+                    (literal) => {
+                      const sourceRel = resolveExtensionPath(
+                        literal,
+                        item.sourceBase ?? item.baseRel
+                      )
+
+                      if (!sourceRel || !run.stringNamedSource(sourceRel)) {
+                        return []
+                      }
+
+                      return [
+                        {
+                          literal,
+                          baseRel: item.baseRel,
+                          distRel: resolveExtensionPath(literal, item.baseRel),
+                          sourceRels: [sourceRel],
+                          moved: true,
+                          named: true
+                        }
+                      ]
+                    }
                   )
                 ]
               : (item.kind === 'html'
@@ -1795,13 +1903,13 @@ export class TraceRuntimeLoadedFiles {
                   )
                 : isRuntimeSurface
                   ? messages.runtimeSetSurfaceDependencyMissing(
-                      assetName,
+                      run.authoredName(assetName, literal),
                       literal,
                       expectedPath,
                       foundOutside
                     )
                   : messages.getURLDependencyMissing(
-                      assetName,
+                      run.authoredName(assetName, literal),
                       literal,
                       expectedPath,
                       foundOutside
@@ -1995,6 +2103,8 @@ export class TraceRuntimeLoadedFiles {
 
       const content = withoutHtmlComments(asset.source.source().toString())
 
+      this.noteAttributeNamedPages(run, page, source, content)
+
       // A base element moves what every link of the page means.
       if (!hasFollowedMarkup(content)) continue
 
@@ -2008,6 +2118,41 @@ export class TraceRuntimeLoadedFiles {
     }
 
     return pages
+  }
+
+  // An attribute of the author's own that holds the path of a page beside
+  // this one is a link only a script knows, so the build can name it at most.
+  private noteAttributeNamedPages(
+    run: TraceRun,
+    page: string,
+    source: string,
+    content: string
+  ) {
+    for (const match of content.matchAll(ATTRIBUTE_NAMED_PAGE_RE)) {
+      const [, attribute, , value] = match
+      if (LINK_ATTRIBUTES.has(attribute.toLowerCase())) continue
+
+      const sourceRel = path.posix.normalize(
+        path.posix.join(path.posix.dirname(source), value)
+      )
+      const target = resolveExtensionPath(value, page)
+
+      if (
+        !target ||
+        sourceRel.startsWith('..') ||
+        !isFile(path.join(run.manifestDir, sourceRel))
+      ) {
+        continue
+      }
+
+      run.attributeNamedPages.set(`${page}\0${target}`, {
+        page,
+        attribute,
+        value,
+        target,
+        sourceRel
+      })
+    }
   }
 
   // The files a script names in a plain string: a page spelled as a path,
@@ -2035,13 +2180,25 @@ export class TraceRuntimeLoadedFiles {
     const markupPaths = asset
       ? run.scan(asset, 'markupPaths', extractMarkupAttributePaths)
       : extractMarkupAttributePaths(item.content)
-    if (pagePaths.length === 0 && markupPaths.length === 0) return []
-
-    const refs: StringNamedRef[] = []
     // A script in a web page resolves a relative path against the site.
     const inWebPage =
       item.assetName.startsWith('content_scripts/') ||
       item.assetName.startsWith('scripts/')
+    const pageNames = inWebPage
+      ? []
+      : asset
+        ? run.scan(asset, 'pageNames', extractPageNameLiterals)
+        : extractPageNameLiterals(item.content)
+
+    if (
+      pagePaths.length === 0 &&
+      markupPaths.length === 0 &&
+      pageNames.length === 0
+    ) {
+      return []
+    }
+
+    const refs: StringNamedRef[] = []
     // The pages that run the script. A worker shows no markup itself.
     const pages = inWebPage
       ? []
@@ -2122,6 +2279,10 @@ export class TraceRuntimeLoadedFiles {
         }
       }
     }
+
+    // A name kept in a constant and opened by a helper of the project
+    // proves no call. Held beside the manifest, it is a page of the extension.
+    for (const literal of pageNames) add(literal, '', literal, literal)
 
     for (const literal of inWebPage ? [] : markupPaths) {
       const rooted = literal.startsWith('/')
@@ -2270,8 +2431,18 @@ export class TraceRuntimeLoadedFiles {
       const bases = inWebPage
         ? []
         : (pages.get(asset.name) ?? [ownAddressOf(asset.name)])
+      // A prefix a markup string holds is cut out of a longer string, so
+      // the walk over whole strings never meets it.
+      const inMarkup = inWebPage
+        ? []
+        : run.scan(asset, 'markupPrefixes', extractMarkupAttributePrefixes)
       const literals = run.scan(asset, 'namedPrefixes', () =>
-        run.scan(asset, 'paths', pathLiteralsOf).filter((literal) => {
+        [
+          ...new Set([
+            ...run.scan(asset, 'paths', pathLiteralsOf),
+            ...inMarkup.map((prefix) => prefix.literal)
+          ])
+        ].filter((literal) => {
           const reference = toRuntimePathReference(literal)
 
           return Boolean(reference && !reference.file && reference.folder)
@@ -2279,16 +2450,23 @@ export class TraceRuntimeLoadedFiles {
       )
       // A prefix only ever handed to getURL is read from the root alone.
       const fromRoot = run.scan(asset, 'rootPrefixes', (text) =>
-        literals.filter((literal) => everyMentionOpensGetURL(text, literal))
+        pathsEveryMentionFollows(text, literals, OPENS_GET_URL)
       )
 
       // Set as an element's address in a page whose own address is known,
       // a prefix is read from that page alone.
-      const fromPage = run.scan(asset, 'pagePrefixes', (text) =>
-        literals.filter((literal) =>
-          everyMentionOpensElementAddress(text, literal)
+      const fromPage = run.scan(asset, 'pagePrefixes', (text) => {
+        const set = new Set(
+          pathsEveryMentionFollows(text, literals, SETS_ELEMENT_ADDRESS)
         )
-      )
+        const written = new Set(
+          pathsEveryMentionFollows(text, literals, WRITES_MARKUP_ADDRESS)
+        )
+
+        return literals.filter(
+          (literal) => set.has(literal) || written.has(literal)
+        )
+      })
       const loaders = pages.get(asset.name)
       const pageAddressKnown =
         !inWebPage &&
@@ -2312,7 +2490,10 @@ export class TraceRuntimeLoadedFiles {
         const reference = toRuntimePathReference(literal)
         if (!reference || reference.file) continue
 
-        const names = assetFilesNamedBy(manifestDir, reference)
+        const foldersToo = inMarkup.some(
+          (prefix) => prefix.literal === literal && prefix.foldersToo
+        )
+        const names = assetFilesNamedBy(manifestDir, reference, {foldersToo})
         // A prefix that takes in this many files is left to the warning.
         if (names.length > MAX_PREFIX_NAMED_FILES) continue
 
@@ -2345,10 +2526,14 @@ export class TraceRuntimeLoadedFiles {
             : ''
           const nearby =
             besideSource && !besideSource.startsWith('..')
-              ? assetFilesNamedBy(manifestDir, {
-                  folder: unixify(besideSource),
-                  namePrefix: reference.namePrefix
-                })
+              ? assetFilesNamedBy(
+                  manifestDir,
+                  {
+                    folder: unixify(besideSource),
+                    namePrefix: reference.namePrefix
+                  },
+                  {foldersToo}
+                )
               : []
 
           if (nearby.length > MAX_PREFIX_NAMED_FILES) continue
@@ -2359,6 +2544,15 @@ export class TraceRuntimeLoadedFiles {
               `${folderRel}/${name}`,
               literal
             )
+          }
+
+          // A script kept in a folder of its own never read the root's
+          // files by a relative path, so the move owes it no copy of them.
+          if (
+            entryDir &&
+            path.resolve(entryDir) !== path.resolve(manifestDir)
+          ) {
+            continue
           }
 
           for (const name of names) {
@@ -2443,7 +2637,12 @@ export class TraceRuntimeLoadedFiles {
           run.warn(
             'InjectedScriptFilesMissing',
             assetName,
-            messages.injectedFileDependencyMissing(assetName, literal, distRel)
+            messages.injectedFileDependencyMissing(
+              assetName,
+              literal,
+              distRel,
+              sourceNamedElsewhere(run.manifestDir, distRel)
+            )
           ),
         // The literal spells the source of a file this build compiles, so
         // the browser would request a path that is not in the output.
@@ -2508,7 +2707,12 @@ export class TraceRuntimeLoadedFiles {
           run.warn(
             'InjectedScriptFilesMissing',
             sourceName,
-            messages.injectedFileDependencyMissing(sourceName, literal, distRel)
+            messages.injectedFileDependencyMissing(
+              sourceName,
+              literal,
+              distRel,
+              sourceNamedElsewhere(run.manifestDir, distRel)
+            )
           ),
         onSourceSpelling: (emitPath) =>
           run.warn(
@@ -2849,7 +3053,11 @@ class TraceRun {
       this.warn(
         'CodeNamedFileNotShipped',
         assetName,
-        messages.codeNamedFileNotShipped(assetName, literal, distRel)
+        messages.codeNamedFileNotShipped(
+          this.authoredName(assetName, literal),
+          literal,
+          distRel
+        )
       )
     }
   }
@@ -2940,6 +3148,9 @@ class TraceRun {
       return resolver
     }
 
+    const others: string[] = []
+    let someCallIsOpen = false
+
     try {
       for (const file of this.compilation.fileDependencies ?? []) {
         if (typeof file !== 'string' || !isLocalScriptSource(file)) continue
@@ -2952,12 +3163,18 @@ class TraceRun {
         }
 
         open.push(...found.open)
+        someCallIsOpen ||= found.hasOpenCall
+        if (!found.hasOpenCall) others.push(file)
+      }
+
+      if (someCallIsOpen) {
+        for (const file of others) open.push(...injectablePathStringsOf(file))
       }
     } catch {
       // Ignore, a source that cannot be read names nothing
     }
 
-    return {constants, open}
+    return {constants, open: [...new Set(open)]}
   }
 
   // The project file and line that spell a string, so a build line names
@@ -3277,6 +3494,13 @@ class TraceRun {
       : this.scripts
   }
 
+  // Another step shipped scripts since the list was last read.
+  rereadScripts(): ScannedAsset[] {
+    this.scripts = undefined
+
+    return this.jsAssets()
+  }
+
   emit(name: string, source: sources.Source, info?: Record<string, unknown>) {
     this.compilation.emitAsset(name, source, info)
     this.written.add(name)
@@ -3311,7 +3535,7 @@ class TraceRun {
 
         return null
       case 'missing':
-        ctx.onMissing()
+        this.miss(plan.emitPath, ctx.onMissing)
 
         return null
       case 'copy':
@@ -3362,6 +3586,10 @@ class TraceRun {
   ): string {
     if (isExcludedEntry(abs, this.excluded)) return ''
 
+    // The manifest the browser reads is the built one at the root. The
+    // source file names sources, so it is no copy for a page folder.
+    if (abs === path.join(this.manifestDir, 'manifest.json')) return ''
+
     if (!this.mayShip(abs)) {
       this.withhold(distRel, onWithheld)
 
@@ -3383,7 +3611,45 @@ class TraceRun {
 
     if (FONT_FILE.test(distRel)) this.emitLicensesBeside(abs, distRel)
 
+    if (/\.html?$/i.test(distRel)) {
+      this.emitPartialFiles(abs, distRel, buffer.toString())
+    }
+
     return read ? buffer.toString() : ''
+  }
+
+  // Markup with no document of its own is put into the page that loads it,
+  // so a file it names is asked for from where that page stands.
+  private emitPartialFiles(abs: string, distRel: string, text: string) {
+    if (/<!doctype|<html[\s>]/i.test(text)) return
+
+    const sourceRel = unixify(path.relative(this.manifestDir, abs))
+    if (sourceRel.startsWith('..') || !distRel.endsWith(sourceRel)) return
+
+    const base = distRel.slice(0, distRel.length - sourceRel.length)
+
+    for (const match of withoutHtmlComments(text).matchAll(
+      PARTIAL_FILE_REF_RE
+    )) {
+      const ref = match[2].trim().split(/[?#]/)[0]
+      if (!ref || /^(?:[a-z][\w+.-]*:|\/)|[{}<>]/i.test(ref)) continue
+      if (!isShippableNamedFile(ref)) continue
+
+      const rootRel = path.posix.normalize(ref)
+      if (rootRel.startsWith('..')) continue
+
+      const target = base + rootRel
+      const source = path.join(this.manifestDir, rootRel)
+      if (this.compilation.getAsset(target) || !isFile(source)) continue
+      if (isFile(path.join(this.manifestDir, 'public', target))) continue
+
+      this.emitCopy(
+        source,
+        target,
+        this.sayNotShipped(distRel, ref, target),
+        false
+      )
+    }
   }
 
   // A font's license ties redistribution to its notice, and no code names
@@ -3435,9 +3701,68 @@ class TraceRun {
     }
   }
 
+  // A compile queued in a later round can write the very file a path names,
+  // so a miss waits for the last round and speaks only if still absent.
+  private readonly misses: Array<{emitPath: string; say: () => void}> = []
+
+  miss(emitPath: string, say: () => void) {
+    this.misses.push({emitPath, say})
+  }
+
+  sayMisses() {
+    for (const miss of this.misses.splice(0)) {
+      if (!this.hasAsset(miss.emitPath)) miss.say()
+    }
+  }
+
   // A file shipped under a content hash is renamed once the output is final,
   // so a report about one waits and is said with the name on disk.
   readonly heldReports: HeldReport[] = []
+  readonly attributeNamedPages = new Map<
+    string,
+    {
+      page: string
+      attribute: string
+      value: string
+      target: string
+      sourceRel: string
+    }
+  >()
+
+  // An emitted script is a name the build chose. When one project source in
+  // it holds the string, the report names that file, which the author can open.
+  authoredName(assetName: string, literal: string): string {
+    const graph = this.compilation as unknown as EmittedCompilation
+    const projectPath =
+      (this.compiler.options?.context as string | undefined) || this.manifestDir
+    const holders = new Set<string>()
+
+    try {
+      for (const outer of (this.compilation.modules ??
+        []) as Iterable<EmittedModule>) {
+        if (!emittedFilesOf(graph, outer)?.includes(assetName)) continue
+
+        for (const module of outer.modules ? [...outer.modules] : [outer]) {
+          const resource = scannableSourcePath(module.resource)
+          if (!resource || holders.has(resource)) continue
+
+          if (
+            readProjectSource(resource, this.compilation)?.includes(literal)
+          ) {
+            holders.add(resource)
+          }
+        }
+      }
+    } catch {
+      return assetName
+    }
+
+    if (holders.size !== 1) return assetName
+
+    const [holder] = holders
+
+    return unixify(path.relative(projectPath, holder))
+  }
 
   warn(name: string, file: string, message: string) {
     this.say('warnings', name, file, message)
@@ -3465,6 +3790,22 @@ class TraceRun {
   }
 
   sayHeldReports() {
+    // Asked last, so a page another rule shipped in the end is not named.
+    for (const named of this.attributeNamedPages.values()) {
+      if (this.compilation.getAsset(named.target)) continue
+      if (isFile(path.join(this.manifestDir, 'public', named.target))) continue
+
+      this.compilation.warnings.push(
+        this.report(
+          'AttributeNamedPageNotShipped',
+          named.page,
+          messages.attributeNamedPageNotShipped(named)
+        )
+      )
+    }
+
+    this.attributeNamedPages.clear()
+
     const assets = this.compilation.getAssets()
 
     for (const held of this.heldReports.splice(0)) {
@@ -3900,11 +4241,19 @@ async function compileTracedFile(
         // Stats only count the parent's own diagnostics, so a broken traced
         // source has to fail the build from here.
         for (const childError of childCompilation.errors) {
-          compilation.errors.push(childError)
+          compilation.errors.push(
+            nameChildDiagnostic(childError, compiler.context)
+          )
         }
 
         for (const childWarning of childCompilation.warnings) {
-          compilation.warnings.push(childWarning)
+          if (isIgnoredWarning(compiler, childWarning, childCompilation)) {
+            continue
+          }
+
+          compilation.warnings.push(
+            nameChildDiagnostic(childWarning, compiler.context)
+          )
         }
 
         try {
@@ -3925,6 +4274,64 @@ async function compileTracedFile(
       resolve(error ? undefined : childCompilation)
     })
   })
+}
+
+// A child is handed no ignoreWarnings, so the parent's rules are asked here
+// before a warning the main entries stay quiet about is passed up.
+function isIgnoredWarning(
+  compiler: Compiler,
+  warning: Error,
+  childCompilation: Compilation
+): boolean {
+  const rules = compiler.options.ignoreWarnings
+  if (!Array.isArray(rules)) return false
+
+  return rules.some((rule) => {
+    if (typeof rule !== 'function') return false
+
+    try {
+      return rule(warning, childCompilation) === true
+    } catch {
+      return false
+    }
+  })
+}
+
+const RENDERED_GLYPH_PATTERN =
+  /^\s*(?:\u001b\[[0-9;]*m)*[×⚠](?:\u001b\[[0-9;]*m)*\s+/
+
+// The parent's stats cannot look up a child's module, so the report would
+// open with a line and column only. A copy names the file in its place.
+function nameChildDiagnostic<T extends Error>(
+  diagnostic: T,
+  projectRoot: string
+): T {
+  const report = diagnostic as T & {
+    file?: string
+    details?: string
+    module?: {resource?: unknown} | null
+  }
+  const resource = report.module?.resource
+
+  if (report.file || typeof resource !== 'string' || !resource) {
+    return diagnostic
+  }
+
+  const relative = path
+    .relative(projectRoot, resource.replace(/[?#].*$/, ''))
+    .split(path.sep)
+    .join('/')
+
+  // The copy is rendered again, so the glyph the child drew comes off.
+  const named = new WebpackError(
+    report.message.replace(RENDERED_GLYPH_PATTERN, '').trimEnd()
+  ) as Error & {file?: string; details?: string; hideStack?: boolean}
+  named.name = report.name
+  named.file = relative.startsWith('..') ? relative : `./${relative}`
+  named.details = report.details
+  named.hideStack = true
+
+  return named as unknown as T
 }
 
 export function withEagerDynamicImports(
@@ -4322,7 +4729,7 @@ export function extractGetURLLiterals(
   const code = blankComments(source)
   const lookup = constants ? literalLookup(code) : undefined
   const literals: string[] = []
-  const callRe = /\bruntime\s*\.\s*getURL\s*\(/g
+  const callRe = /\bruntime\s*\??\.\s*getURL\s*\(/g
 
   let match: RegExpExecArray | null
 
@@ -4337,10 +4744,49 @@ export function extractGetURLLiterals(
     else if (lookup && first != null) {
       literals.push(...(constantStrings(lookup, first, match.index) ?? []))
     }
+
+    const file =
+      literal == null && first != null ? fileBeforeQuery(first) : null
+
+    if (file) literals.push(file)
   }
 
   return literals
 }
+
+const OPENING_STRING =
+  /^\s*(?:(["'])((?:\\.|(?!\1)[^\\\n])*)\1\s*\+|`([^`$\\]*)\$\{)/
+
+// "viewer.html?key=" + key names the whole file before the part that is
+// computed, so the file is known though the address is not.
+function fileBeforeQuery(argument: string): string | null {
+  const opening = OPENING_STRING.exec(argument)
+  const text = opening?.[2] ?? opening?.[3]
+  if (!text) return null
+
+  const cut = text.search(/[?#]/)
+
+  return cut > 0 && /\.\w+$/.test(text.slice(0, cut))
+    ? text.slice(0, cut)
+    : null
+}
+
+// The files plain markup loads: src, poster and a link's href.
+const PARTIAL_FILE_REF_RE = /\s(?:src|poster|href)\s*=\s*(["'])([^"'\n]+)\1/gi
+
+// name="page.html", for any attribute, with the query or hash left out.
+const ATTRIBUTE_NAMED_PAGE_RE =
+  /\s([\w:-]+)\s*=\s*(["'])([^"'<>{}\s?#:]+\.html?)(?:[?#][^"']*)?\2/gi
+// The attributes whose page the other rules already follow or leave alone.
+const LINK_ATTRIBUTES = new Set([
+  'href',
+  'src',
+  'action',
+  'formaction',
+  'data',
+  'content',
+  'srcdoc'
+])
 
 const IMAGE_LITERAL_RE =
   /(['"])((?:\\.|(?!\1)[^\\])*\.(?:png|jpe?g|gif|svg|webp|ico))\1/gi
@@ -4434,6 +4880,10 @@ export function extractRuntimeSurfaceReferences(
         let imageMatch: RegExpExecArray | null
 
         while ((imageMatch = IMAGE_LITERAL_RE.exec(args))) {
+          // The tail of a joined path, as in dir + name + '.png', is the
+          // end of a name the script finishes, not a file of its own.
+          if (/\+\s*$/.test(args.slice(0, imageMatch.index))) continue
+
           literals.push({literal: unescapeStringBody(imageMatch[2]), reads})
         }
 
@@ -4657,8 +5107,8 @@ function extractInlineImportLiterals(html: string): string[] {
   return [...literals]
 }
 
-// The local pages a page links to. A link to its own address, to another
-// site or to a file that is no page is left to the browser.
+// The local pages a page links to. A link to its own address or to another
+// site is left to the browser, and a file that is no page has its own reader.
 export function extractPageLinkLiterals(html: string): string[] {
   const literals = new Set<string>()
 
@@ -4667,6 +5117,25 @@ export function extractPageLinkLiterals(html: string): string[] {
 
     if (
       /^[^?#]+\.html?(?:[?#]|$)/i.test(literal) &&
+      !/^(?:[a-z][\w+.-]*:|\/\/)/i.test(literal)
+    ) {
+      literals.add(literal)
+    }
+  }
+
+  return [...literals]
+}
+
+// The local files a page links to that are no page: a text file, a PDF.
+function extractFileLinkLiterals(html: string): string[] {
+  const literals = new Set<string>()
+
+  for (const match of withoutHtmlComments(html).matchAll(PAGE_LINK)) {
+    const literal = match[2].trim()
+
+    if (
+      /^[^?#]+\.\w+(?:[?#]|$)/.test(literal) &&
+      !/^[^?#]+\.html?(?:[?#]|$)/i.test(literal) &&
       !/^(?:[a-z][\w+.-]*:|\/\/)/i.test(literal)
     ) {
       literals.add(literal)
@@ -4690,6 +5159,23 @@ export function extractPagePathLiterals(source: string): string[] {
   for (const match of blankComments(source).matchAll(PAGE_PATH)) {
     // Two leading slashes name a host.
     if (!match[1].startsWith('//')) literals.add(match[1])
+  }
+
+  return [...literals]
+}
+
+const PAGE_NAME =
+  /(["'`])([\w@%-](?:[\w@.%-]*[\w@%-])?\.html?)(?:\1|[?#](?:(?!\1)[^\\\n])*\1)/gi
+
+// A page spelled as a bare file name, as a whole string or with a query
+// or hash after it.
+export function extractPageNameLiterals(source: string): string[] {
+  if (!/\.html?["'`?#]/i.test(source)) return []
+
+  const literals = new Set<string>()
+
+  for (const match of blankComments(source).matchAll(PAGE_NAME)) {
+    literals.add(match[2])
   }
 
   return [...literals]
@@ -4732,6 +5218,42 @@ export function extractMarkupAttributePaths(source: string): string[] {
   }
 
   return [...literals]
+}
+
+const MARKUP_ATTRIBUTE_PREFIX =
+  /\s(?:src|href|poster)\s*=\s*\\?(["'])([\w@.%-][\w@./% -]*?)(?:\$\{([^"'\n]*)|(?!\1)["'`]\s*\+([^\n]*))/g
+
+interface MarkupAttributePrefix {
+  literal: string
+  // The part built at runtime goes on into a folder below.
+  foldersToo: boolean
+}
+
+// What a src, href or poster in a markup string spells before the part an
+// expression builds: `<img src="flags/${code}.png">` names flags/.
+export function extractMarkupAttributePrefixes(
+  source: string
+): MarkupAttributePrefix[] {
+  if (!MARKUP_ATTRIBUTE_GATE.test(source)) return []
+
+  const code = withoutHtmlComments(blankComments(source))
+  const prefixes = new Map<string, MarkupAttributePrefix>()
+
+  for (const match of code.matchAll(MARKUP_ATTRIBUTE_PREFIX)) {
+    const literal = match[2]
+    if (literal.startsWith('//') || !literal.includes('/')) continue
+
+    const built = match[3] ?? match[4] ?? ''
+    const foldersToo = /^[^"'`]*\}\/|^[^\n]*?\+\s*["'`]\//.test(built)
+    const seen = prefixes.get(literal)
+
+    prefixes.set(literal, {
+      literal,
+      foldersToo: foldersToo || Boolean(seen?.foldersToo)
+    })
+  }
+
+  return [...prefixes.values()]
 }
 
 // Extract module specifiers a raw (unbundled) ES module resolves against its
@@ -5344,6 +5866,57 @@ function foldersHolding(manifestDir: string, fileName: string): string[] {
     .sort()
 }
 
+const SOURCE_SEARCH_DEPTH = 6
+const SOURCE_SEARCH_FOLDERS = 2000
+
+// A script the code names by its compiled name, whose source sits in another
+// folder. Only a single match is an answer, since two would be a guess.
+function sourceNamedElsewhere(
+  manifestDir: string,
+  distRel: string
+): string | undefined {
+  if (!/\.js$/i.test(distRel)) return undefined
+
+  const stem = path.posix.basename(distRel).slice(0, -'.js'.length)
+  const wanted = new Set(SOURCE_SIBLING_EXTENSIONS.map((ext) => stem + ext))
+  const found: string[] = []
+  const queue: Array<{dir: string; depth: number}> = [{dir: '', depth: 0}]
+  let visited = 0
+
+  for (const {dir, depth} of queue) {
+    if (++visited > SOURCE_SEARCH_FOLDERS) return undefined
+
+    let entries: fs.Dirent[]
+
+    try {
+      entries = fs.readdirSync(path.join(manifestDir, dir), {
+        withFileTypes: true
+      })
+    } catch {
+      continue
+    }
+
+    for (const entry of entries) {
+      const rel = dir ? `${dir}/${entry.name}` : entry.name
+
+      if (entry.isFile() && wanted.has(entry.name)) {
+        found.push(rel)
+      } else if (
+        entry.isDirectory() &&
+        depth < SOURCE_SEARCH_DEPTH &&
+        !entry.name.startsWith('.') &&
+        entry.name !== 'node_modules' &&
+        entry.name !== 'dist' &&
+        rel !== 'public'
+      ) {
+        queue.push({dir: rel, depth: depth + 1})
+      }
+    }
+  }
+
+  return found.length === 1 ? found[0] : undefined
+}
+
 // Extract the file paths a runtime injection call ships to the browser. JS and
 // CSS come back alike, the planner decides what compiles and what copies.
 export function extractInjectedFileLiterals(
@@ -5358,9 +5931,12 @@ export function extractInjectedFileLiterals(
 function sourceInjectedFiles(
   file: string,
   resolveImport: () => LocalImportResolver
-): {constants: string[]; open: string[]} {
+): {constants: string[]; open: string[]; hasOpenCall: boolean} {
   const source = readScriptText(file)
-  if (!source || !INJECTION_CALL.test(source)) return {constants: [], open: []}
+
+  if (!source || !INJECTION_CALL.test(source)) {
+    return {constants: [], open: [], hasOpenCall: false}
+  }
 
   const readImported: ImportedModuleReader = (specifier, fromFile = file) => {
     const resolved = resolveImport()(fromFile, specifier)
@@ -5373,7 +5949,11 @@ function sourceInjectedFiles(
     constants: collectInjectedFiles(source, readImported)
       .filter((entry) => entry.viaConstant)
       .map((entry) => entry.value),
-    open: extractOpenInjectionPaths(source, readImported)
+    open: extractOpenInjectionPaths(source, readImported),
+    hasOpenCall: hasOpenInjectionCall(
+      blankComments(source),
+      literalLookup(blankComments(source), readImported)
+    )
   }
 }
 
@@ -5489,6 +6069,11 @@ export function extractOpenInjectionPaths(
 
   if (!hasOpenInjectionCall(code, literalLookup(code, readImported))) return []
 
+  return injectablePathStrings(code)
+}
+
+// Every string of a source that reads as the path of a script or a sheet.
+function injectablePathStrings(code: string): string[] {
   const imported = new Set(collectModuleSpecifiers(code))
 
   return [
@@ -5503,6 +6088,15 @@ export function extractOpenInjectionPaths(
   ]
 }
 
+// The list an open call injects is often built in another file and sent
+// over a message, so that file's strings count once some call is open.
+function injectablePathStringsOf(file: string): string[] {
+  const source = readScriptText(file)
+  if (!source || !/\.(?:m?js|css)["'`]/.test(source)) return []
+
+  return injectablePathStrings(blankComments(source))
+}
+
 // The bases that all resolve to the asset's own URL at run time.
 function isOwnLocationBase(expression: string): boolean {
   const base = expression.trim()
@@ -5513,6 +6107,10 @@ function isOwnLocationBase(expression: string): boolean {
     base === 'import.meta.url'
   )
 }
+
+// A name a server runs is a route of some site, never a file an extension
+// ships, so a miss on one is no missing file.
+const SERVER_ENDPOINT = /\.(?:php\d?|aspx?|ashx|asmx|jspx?|cgi|do|action|cfm)$/i
 
 // Extract string-literal URLs loaded via same-origin request APIs: fetch(),
 // xhr.open(method, url), new URL(url, own-location base). Computed args skip.
@@ -5577,33 +6175,44 @@ function extractFetchedFileLiterals(source: string): string[] {
   return literals
 }
 
-// True when a script spells the start of a path only as what opens a value
-// set as an element's src or href, which the browser reads against the page.
-function everyMentionOpensElementAddress(
+// What stands right before a string that a getURL call takes, and before
+// one set as an element's src or href.
+export const OPENS_GET_URL = /\bruntime\s*\??\.\s*getURL\(\s*$/
+export const SETS_ELEMENT_ADDRESS = /\.(?:src|href)\s*=(?!=)\s*$/
+// And before one a script writes as the src, href or poster of a tag.
+const WRITES_MARKUP_ADDRESS = /\s(?:src|href|poster)\s*=\s*\\?$/
+
+// The paths a script spells only right after what `opener` matches. Read in
+// one pass over the text: a search per path took a minute on a 3 MB bundle.
+export function pathsEveryMentionFollows(
   text: string,
-  literal: string
-): boolean {
-  const spelled = literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const mentions = text.match(new RegExp(`["'\`]${spelled}`, 'g')) ?? []
-  const set =
-    text.match(
-      new RegExp(`\\.(?:src|href)\\s*=(?!=)\\s*["'\`]${spelled}`, 'g')
-    ) ?? []
+  literals: string[],
+  opener: RegExp
+): string[] {
+  const wanted = new Set(literals.filter(Boolean))
+  if (wanted.size === 0) return []
 
-  return set.length > 0 && set.length === mentions.length
-}
+  const lengths = [...new Set([...wanted].map((literal) => literal.length))]
+  const starts = new Set([...wanted].map((literal) => literal[0]))
+  const seen = new Map<string, boolean>()
+  const quote = /["'`]/g
 
-// True when a script spells the start of a path only as what opens a
-// getURL argument, which the browser reads from the root of the extension.
-function everyMentionOpensGetURL(text: string, literal: string): boolean {
-  const spelled = literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const mentions = text.match(new RegExp(`["'\`]${spelled}`, 'g')) ?? []
-  const handed =
-    text.match(
-      new RegExp(`\\bruntime\\s*\\.\\s*getURL\\(\\s*["'\`]${spelled}`, 'g')
-    ) ?? []
+  while (quote.exec(text)) {
+    const at = quote.lastIndex
+    if (!starts.has(text[at])) continue
 
-  return handed.length > 0 && handed.length === mentions.length
+    let before: boolean | undefined
+
+    for (const length of lengths) {
+      const literal = text.substr(at, length)
+      if (!wanted.has(literal) || seen.get(literal) === false) continue
+
+      before ??= opener.test(text.slice(Math.max(0, at - 64), at - 1))
+      seen.set(literal, before)
+    }
+  }
+
+  return literals.filter((literal) => seen.get(literal) === true)
 }
 
 // The scripts of background.scripts run in a page the browser generates at

@@ -8,6 +8,7 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import type {MisplacedCssRef} from './css/messages'
 import {canonicalizeDir, canonicalizeResourcePath} from './resource-path'
 
 const ASSET_EXT =
@@ -195,4 +196,38 @@ export function extractCssUrlRefs(source: string): string[] {
   }
 
   return found
+}
+
+// A path written for another layout often names a real file once it is read
+// from the project root, which is worth telling apart from a dead reference.
+export function misplacedCssRef(
+  request: string,
+  issuerDir: string,
+  manifestDir: string,
+  mayName: (file: string) => boolean = () => true
+): MisplacedCssRef | undefined {
+  const clean = request.replace(/[?#].*$/, '')
+  if (!/^\.{1,2}\//.test(clean)) return undefined
+
+  const fromRoot = clean.replace(/^(?:\.{1,2}\/)+/, '')
+  const found = path.join(manifestDir, fromRoot)
+  const lookedAt = path.resolve(issuerDir, clean)
+
+  if (!fromRoot || found === lookedAt) return undefined
+
+  try {
+    if (!fs.statSync(found).isFile()) return undefined
+  } catch {
+    return undefined
+  }
+
+  if (!mayName(found)) return undefined
+
+  const rewritten = toPosixPath(path.relative(issuerDir, found))
+
+  return {
+    lookedAt: toPosixPath(path.relative(manifestDir, lookedAt)),
+    foundAt: toPosixPath(fromRoot),
+    rewritten: rewritten.startsWith('.') ? rewritten : `./${rewritten}`
+  }
 }

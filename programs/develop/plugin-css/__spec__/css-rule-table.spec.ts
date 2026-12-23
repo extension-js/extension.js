@@ -249,7 +249,7 @@ function expectedRules(
       issuerLayer: LAYER,
       resourceQuery: NOT_RAW_RESOURCE_QUERY,
       loader: dist('unplaced-style-import-loader'),
-      options: {projectPath: root, declaredEntries: []}
+      options: {projectPath: root, declaredEntries: [], listedSheets: []}
     },
     {
       test: /\.(css|sass|scss|less)$/,
