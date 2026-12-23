@@ -20,6 +20,9 @@ type SwcDecoratorTransform =
 const TRANSFORM_FLAGS = [
   'experimentalDecorators',
   'emitDecoratorMetadata',
+  'jsx',
+  'jsxFactory',
+  'jsxFragmentFactory',
   'jsxImportSource',
   'useDefineForClassFields'
 ] as const
