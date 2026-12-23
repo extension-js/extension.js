@@ -20,6 +20,7 @@ export const DEVELOP_BUILD_ENTRIES: readonly string[] = [
   'feature-scripts-classic-concat-loader',
   'feature-scripts-native-geturl-import-loader',
   'feature-scripts-classic-traced-globals-loader',
+  'svg-react-component-loader',
   'css-parse-guard-loader',
   'dead-css-url-loader',
   'sfc-style-block-loader',

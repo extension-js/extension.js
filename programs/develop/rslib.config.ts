@@ -192,6 +192,10 @@ export const nodeEntries = {
     __dirname,
     './plugin-web-extension/feature-scripts/steps/classic-traced-globals-loader.ts'
   ),
+  'svg-react-component-loader': path.resolve(
+    __dirname,
+    './plugin-static-assets/svg-react-component-loader.ts'
+  ),
   'css-parse-guard-loader': path.resolve(
     __dirname,
     './plugin-css/css-parse-guard-loader.ts'
