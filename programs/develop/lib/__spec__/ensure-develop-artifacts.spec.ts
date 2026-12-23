@@ -110,6 +110,34 @@ describe('ensureUserProjectDependencies', () => {
     )
   })
 
+  it('names a lockfile the install added, and stays quiet about one already there', async () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'extjs-lockfile-'))
+
+    try {
+      fs.writeFileSync(path.join(project, 'package.json'), '{}')
+      resolvePackageManager.mockReturnValue({name: 'npm'})
+      execInstallCommand.mockImplementation(async () => {
+        fs.writeFileSync(path.join(project, 'package-lock.json'), '{}')
+      })
+
+      await ensureUserProjectDependencies(project as AbsolutePath)
+
+      const first = warnings().filter((line) => line.includes('new lockfile'))
+
+      expect(first).toHaveLength(1)
+      expect(first[0]).toContain(path.join(project, 'package-lock.json'))
+
+      vi.mocked(console.warn).mockClear()
+      await ensureUserProjectDependencies(project as AbsolutePath)
+
+      expect(
+        warnings().filter((line) => line.includes('new lockfile'))
+      ).toEqual([])
+    } finally {
+      fs.rmSync(project, {recursive: true, force: true})
+    }
+  })
+
   it('names what stopped a manager that could not start for another reason', async () => {
     resolvePackageManager.mockReturnValue({name: 'pnpm'})
     execInstallCommand.mockRejectedValue(
