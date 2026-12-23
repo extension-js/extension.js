@@ -463,6 +463,7 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "safariTabGroupsUnsupported: function(1)",
     "safariUserScriptsUnsupported: function(1)",
     "serverRestartRequiredFromManifestError: function(2)",
+    "shortcutsChromiumRefuses: function(2)",
     "sidebarKeyTranslatedForBrowser: function(3)",
     "themeArraysRefused: function(2)",
     "themeColorsTranslated: function(2)",

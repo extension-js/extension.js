@@ -997,6 +997,21 @@ export function permissionItemsCarryBrowserPrefix(
   ].join('\n')
 }
 
+export function shortcutsChromiumRefuses(
+  browser: string,
+  refused: Array<{command: string; platform: string; value: string}>
+) {
+  return [
+    `${prefix('warn')} manifest.json suggests a shortcut that holds Ctrl and Alt together, and ${browser} refuses to load an extension with one.`,
+    ...refused.map(
+      (hit) =>
+        `${colors.gray('SHORTCUT')} ${colors.red(hit.value)} in ${colors.blue(`commands.${hit.command}.suggested_key.${hit.platform}`)}`
+    ),
+    'Chromium reads the key of the system it runs on, then default, and stops with "Invalid value" on a Ctrl+Alt pair, which AltGr also sends.',
+    `Use Ctrl+Shift or Alt+Shift with the same letter, or put the Firefox key under ${colors.blue('firefox:commands')}.`
+  ].join('\n')
+}
+
 function withArticle(word: string): string {
   return `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`
 }
