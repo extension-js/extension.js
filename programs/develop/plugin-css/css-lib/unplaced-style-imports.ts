@@ -77,7 +77,7 @@ const DEFAULT_IMPORT =
 
 // The places a value lands when it is taken for the text of a sheet.
 function readsAsText(code: string, name: string): boolean {
-  const id = name.replace(/\$/g, '\\$')
+  const id = name.replace(/[\\$]/g, '\\$&')
 
   return [
     `\\.(?:textContent|innerHTML|innerText|cssText)\\s*=\\s*${id}\\b(?!\\s*[.(\\[])`,
