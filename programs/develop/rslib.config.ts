@@ -199,6 +199,9 @@ export const nodeEntries = {
   'svg-react-component-loader': path.resolve(
     __dirname,
     './plugin-static-assets/svg-react-component-loader.ts'
+  'umd-global-import-loader': path.resolve(
+    __dirname,
+    './plugin-compilation/umd-global-import-loader.ts'
   ),
   'css-parse-guard-loader': path.resolve(
     __dirname,

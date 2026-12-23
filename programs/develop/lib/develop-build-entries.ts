@@ -22,6 +22,7 @@ export const DEVELOP_BUILD_ENTRIES: readonly string[] = [
   'feature-scripts-classic-traced-globals-loader',
   'feature-scripts-worker-document-guard-loader',
   'svg-react-component-loader',
+  'umd-global-import-loader',
   'css-parse-guard-loader',
   'dead-css-url-loader',
   'sfc-style-block-loader',

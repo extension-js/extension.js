@@ -9,6 +9,7 @@
 import * as path from 'node:path'
 import type {Compiler, WebpackError} from '@rspack/core'
 import CaseSensitivePathsPlugin from 'case-sensitive-paths-webpack-plugin'
+import {resolveDevelopDistFile} from '../lib/develop-context'
 import {forgetManifestReadsPerCompilation} from '../lib/manifest/source-manifest'
 import {debugLine, isDebug} from '../lib/messaging'
 import type {PluginInterface} from '../types'
@@ -18,6 +19,7 @@ import {setupCompilerDoneDiagnostics} from './done-diagnostics'
 import {EnvPlugin} from './env'
 import {PackageFileAsNamedPlugin} from './package-file-as-named'
 import {FileRequestsPlugin} from './resolve-file-requests'
+import {UMD_GLOBAL_QUERY} from './umd-global-import'
 import {WarmAncestorWatchersPlugin} from './warm-ancestor-watchers'
 import {WatchProjectConfigPlugin} from './watch-project-config'
 import {WatchRealProjectPathPlugin} from './watch-real-project-path'
@@ -122,6 +124,20 @@ export class CompilationPlugin {
 
     new FileRequestsPlugin().apply(compiler)
     new PackageFileAsNamedPlugin().apply(compiler)
+
+    // A universal module imported for its effect alone must set its global.
+    compiler.options.module?.rules?.push(
+      {
+        test: /\.[cm]?[jt]sx?$/,
+        exclude: /[\\/]node_modules[\\/]/,
+        enforce: 'pre',
+        use: [{loader: resolveDevelopDistFile('umd-global-import-loader')}]
+      },
+      {
+        resourceQuery: new RegExp(UMD_GLOBAL_QUERY),
+        parser: {commonjs: false, amd: false}
+      }
+    )
 
     // The config file is read before the compiler exists and its values are a
     // session-scoped snapshot, so a watch run can only report the edit. Each
