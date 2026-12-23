@@ -63,6 +63,7 @@ import {
 } from '../../shared/kept-page-paths'
 import {getResolvedManifestFieldsData} from '../../shared/manifest-fields'
 import {scannableSourcePath} from '../../shared/scannable-source-path'
+import {afterRootAbsoluteRefs} from '../../shared/root-absolute-refs-emitter'
 import {
   collectModuleSpecifiers,
   createLocalImportResolver,
@@ -465,6 +466,26 @@ export class TraceRuntimeLoadedFiles {
         // SUMMARIZE runs after minification: copied files stay verbatim
         // (classic scripts share globals) and the scan sees final user bundles.
         const held: TraceRun[] = []
+        let run: TraceRun | undefined
+        let read: Set<string> | undefined
+
+        afterRootAbsoluteRefs(compilation, async () => {
+          if (!run || !read) return
+
+          const late = run
+            .rereadScripts()
+            .map((asset) => asset.name)
+            .filter((name) => !read?.has(name))
+          if (late.length === 0) return
+
+          try {
+            await this.traceRounds(run, new Set(late))
+            run.sayMisses()
+          } finally {
+            writtenByCompilation.set(compilation, run.written)
+            forgetBlankedSources()
+          }
+        })
 
         compilation.hooks.processAssets.tapPromise(
           {
@@ -475,7 +496,8 @@ export class TraceRuntimeLoadedFiles {
             // Only a watching compiler builds again, so a single build
             // keeps no answer and digests no text.
             const kept = compiler.watchMode ? this.keptScans : undefined
-            const run = new TraceRun(
+
+            run = new TraceRun(
               compilation,
               compiler,
               path.dirname(this.manifestPath),
@@ -484,34 +506,10 @@ export class TraceRuntimeLoadedFiles {
             )
 
             held.push(run)
-            // Sources that need the bundler are compiled once per round, then
-            // their output is scanned like any other bundle, since a compiled
-            // file can itself load further files at runtime.
-            let only: Set<string> | undefined
 
             try {
-              for (let round = 0; round <= MAX_TRACE_DEPTH; round++) {
-                if (!only) this.traceManifestNamedFiles(run)
-                if (!only) this.traceDeclaredResourceScripts(run)
-
-                this.traceWorkerImportScripts(run, only)
-                this.traceInjectedFilePayloads(run, only)
-                if (!only) this.shipUrlModuleImports(run)
-
-                this.traceFetchedFiles(run, only)
-                this.traceGetURLFiles(run, only)
-                this.keepAuthoredPagePaths(run, only)
-                this.traceServedPageLinks(run)
-                this.traceKeptPageFetches(run, only)
-                this.tracePageWorkers(run, only)
-                this.traceNamedFiles(run, only)
-                this.tracePrefixNamedFiles(run, only)
-                this.traceWebpackChunkSiblings(run, only)
-                const emitted = await run.flushCompiles()
-                if (emitted.length === 0) break
-
-                only = new Set(emitted)
-              }
+              await this.traceRounds(run)
+              read = new Set(run.jsAssets().map((asset) => asset.name))
 
               run.sayMisses()
 
@@ -546,6 +544,33 @@ export class TraceRuntimeLoadedFiles {
         )
       }
     )
+  }
+
+  // Sources that need the bundler are compiled once per round, then their
+  // output is scanned like any other bundle, since it can load files too.
+  private async traceRounds(run: TraceRun, only?: Set<string>) {
+    for (let round = 0; round <= MAX_TRACE_DEPTH; round++) {
+      if (!only) this.traceManifestNamedFiles(run)
+      if (!only) this.traceDeclaredResourceScripts(run)
+
+      this.traceWorkerImportScripts(run, only)
+      this.traceInjectedFilePayloads(run, only)
+      if (!only) this.shipUrlModuleImports(run)
+
+      this.traceFetchedFiles(run, only)
+      this.traceGetURLFiles(run, only)
+      this.keepAuthoredPagePaths(run, only)
+      this.traceServedPageLinks(run)
+      this.traceKeptPageFetches(run, only)
+      this.tracePageWorkers(run, only)
+      this.traceNamedFiles(run, only)
+      this.tracePrefixNamedFiles(run, only)
+      this.traceWebpackChunkSiblings(run, only)
+      const emitted = await run.flushCompiles()
+      if (emitted.length === 0) break
+
+      only = new Set(emitted)
+    }
   }
 
   // The manifest and the page maps are read from disk, so a run reads each
@@ -3410,6 +3435,13 @@ class TraceRun {
     return only
       ? this.scripts.filter((asset) => only.has(asset.name))
       : this.scripts
+  }
+
+  // Another step shipped scripts since the list was last read.
+  rereadScripts(): ScannedAsset[] {
+    this.scripts = undefined
+
+    return this.jsAssets()
   }
 
   emit(name: string, source: sources.Source, info?: Record<string, unknown>) {

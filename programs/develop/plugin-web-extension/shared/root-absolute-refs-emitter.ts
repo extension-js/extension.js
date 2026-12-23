@@ -33,3 +33,25 @@ export function rootAbsoluteRefsEmitterFor(
 ): RootAbsoluteRefsEmitter | undefined {
   return emitterByCompiler.get(compiler)
 }
+
+type AfterRootAbsoluteRefs = () => Promise<void>
+
+const afterByCompilation = new WeakMap<object, AfterRootAbsoluteRefs[]>()
+
+// A script a page names from the root ships here, after the trace has read
+// the bundles, so the trace asks to read what this step added.
+export function afterRootAbsoluteRefs(
+  compilation: Compilation,
+  run: AfterRootAbsoluteRefs
+): void {
+  const waiting = afterByCompilation.get(compilation) ?? []
+
+  waiting.push(run)
+  afterByCompilation.set(compilation, waiting)
+}
+
+export async function runAfterRootAbsoluteRefs(
+  compilation: Compilation
+): Promise<void> {
+  for (const run of afterByCompilation.get(compilation) ?? []) await run()
+}
