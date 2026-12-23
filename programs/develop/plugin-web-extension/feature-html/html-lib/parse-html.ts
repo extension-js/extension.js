@@ -201,6 +201,10 @@ export function parseHtml(
     ]
     const relTokens = rel ? rel.toLowerCase().split(/\s+/) : []
 
+    // rel="stylesheet/less" is no stylesheet to the browser: a script of the
+    // page fetches the file and compiles it, so the link stays as written.
+    if (relTokens.some((token) => token.startsWith('stylesheet/'))) return
+
     if (relTokens.some((token) => nonStylesheetRelTokens.includes(token))) {
       onResourceFound({
         filePath: href,
