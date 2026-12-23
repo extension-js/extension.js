@@ -30,9 +30,11 @@ let lastWarnings: Array<{message: string; name?: string}> = []
 function resolveWith(
   root: string,
   resources: string[],
-  manifestRel = 'manifest.json'
+  manifestRel = 'manifest.json',
+  already: {read?: string[]; shipped?: string[]} = {}
 ) {
   const emitted = new Map<string, string>()
+  const shipped = new Set(already.shipped || [])
   const compilation = {
     options: {
       mode: 'production',
@@ -44,14 +46,16 @@ function resolveWith(
     warnings: [],
     assets: {},
     getAsset: (name: string) =>
-      emitted.has(name)
+      emitted.has(name) || shipped.has(name)
         ? {name, source: {source: () => emitted.get(name)}}
         : undefined,
     getAssets: () => [],
     emitAsset: (name: string, source: {source: () => unknown}) => {
       emitted.set(name, String(source.source()))
     },
-    fileDependencies: new Set<string>(),
+    fileDependencies: new Set<string>(
+      (already.read || []).map((file) => path.join(root, file))
+    ),
     contextDependencies: new Set<string>()
   } as unknown as Compilation
 
@@ -117,6 +121,59 @@ describe('web_accessible_resources globs', () => {
     const root = project({'manifest.json': '{}', 'notes.txt': 'n'})
 
     expect(resolveWith(root, ['*']).size).toBe(0)
+  })
+
+  it('names the files a root wildcard leaves out of the build', () => {
+    const root = project({
+      'manifest.json': '{}',
+      'package.json': '{}',
+      'rspack.config.js': 'module.exports = {}',
+      'player/video.js': 'var v = 1',
+      'player/video.css': 'a{}',
+      'player/source.ts': 'export const s: number = 1',
+      'public/served.js': 'var s = 1'
+    })
+
+    const emitted = resolveWith(root, ['*'])
+
+    expect(emitted.size).toBe(0)
+    expect(lastWarnings).toHaveLength(1)
+    expect(lastWarnings[0].name).toBe('WARBarePatternLeavesOut')
+    expect(lastWarnings[0].message).toContain('NOT SHIPPED player/video.css')
+    expect(lastWarnings[0].message).toContain('NOT SHIPPED player/video.js')
+    expect(lastWarnings[0].message).toContain('like player/*')
+    expect(lastWarnings[0].message).not.toContain('source.ts')
+    expect(lastWarnings[0].message).not.toContain('served.js')
+    expect(lastWarnings[0].message).not.toContain('config.js')
+  })
+
+  it('keeps the extension filter of a root wildcard when naming files', () => {
+    const root = project({
+      'manifest.json': '{}',
+      'a.css': 'a{}',
+      'b.js': 'var b = 1'
+    })
+
+    resolveWith(root, ['a.*'])
+
+    expect(lastWarnings).toHaveLength(1)
+    expect(lastWarnings[0].message).toContain('NOT SHIPPED a.css')
+    expect(lastWarnings[0].message).not.toContain('b.js')
+  })
+
+  it('says nothing for a root wildcard when the build read every match', () => {
+    const root = project({
+      'manifest.json': '{}',
+      'bundled.js': 'var b = 1',
+      'icon.png': 'i'
+    })
+
+    resolveWith(root, ['*'], 'manifest.json', {
+      read: ['bundled.js'],
+      shipped: ['icon.png']
+    })
+
+    expect(lastWarnings).toEqual([])
   })
 
   it('copies nothing for a pattern with a parent segment and warns by name', () => {

@@ -23,6 +23,7 @@ describe('diagnosticCode', () => {
   it.each([
     ['WARInvalidMatchPattern', 'E_WAR_INVALID'],
     ['WARStringEntryInMv3', 'E_WAR_INVALID'],
+    ['WARBarePatternLeavesOut', 'W_WAR_INVALID'],
     ['WARPatternLeavesRoot', 'W_WAR_INVALID'],
     ['WARStylesheetTargetNotShipped', 'W_WAR_INVALID'],
     ['LocalesFolderWithoutMessages', 'E_LOCALES_LAYOUT'],
