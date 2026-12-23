@@ -270,6 +270,21 @@ export function entryFolderMiscased(
   )
 }
 
+export function pagesFolderBesideManifest(folder: string, pages: string[]) {
+  const one = pages.length === 1
+  const shown = pages.slice(0, 10)
+  const more = pages.length - shown.length
+
+  return (
+    `${colors.yellow(`${folder}/`)} is not read as the pages folder: the build reads ${colors.yellow('pages/')} at the project root, so ` +
+    `${one ? 'a page' : `${pages.length} pages`} in it ${one ? 'is' : 'are'} not built.\n` +
+    shown.map((page) => `NOT BUILT ${colors.underline(page)}`).join('\n') +
+    (more > 0 ? `\nand ${more} more` : '') +
+    `\nSet ${colors.blue(`folders: {pages: '${folder}'}`)} in ${colors.yellow('extension.config.js')} to build ${one ? 'it' : 'them'} from where ${one ? 'it sits' : 'they sit'}, ` +
+    `or name ${one ? 'the page' : 'each page'} in ${colors.yellow('manifest.json')}.`
+  )
+}
+
 // One block per name, so each file left out sits beside the one that won.
 export function entryNameCollision(
   collisions: Array<{name: string; used: string; dropped: string[]}>,
