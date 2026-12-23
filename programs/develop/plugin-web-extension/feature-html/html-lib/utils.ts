@@ -17,6 +17,7 @@ import {hasPrivateFileName} from '../../../lib/public-private-files'
 import {isOsPathUnder} from '../../../lib/real-path'
 import type {FilepathList} from '../../../types'
 import {externalAssetOutputPath} from '../../feature-manifest/normalize-manifest-path'
+import {manifestIconOutputOf} from '../../shared/manifest-icon-outputs'
 import {type HtmlStaticAttribute, parseHtml, rewriteCssUrl} from './parse-html'
 import {readHtmlText} from './read-html'
 
@@ -509,6 +510,10 @@ export function htmlStaticAssetOutputName(
   output?: AssetHashOptions,
   compilation?: object
 ): string {
+  // A manifest icon already ships at its own name, so the page shares it.
+  const iconOutput = manifestIconOutputOf(compilation, absolutePath)
+  if (iconOutput) return iconOutput
+
   if (!/\.html?$/i.test(absolutePath)) {
     try {
       return bundledAssetOutputName(
