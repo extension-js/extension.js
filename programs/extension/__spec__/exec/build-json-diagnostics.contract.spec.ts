@@ -381,7 +381,7 @@ const DIAGNOSTIC_ROWS: DiagnosticRow[] = [
                 warnings_count: 1,
                 errors_count: 0,
                 warnings: [
-                  "W_CSS_PARSE: The CSS in this file doesn't parse, so it was copied as-is.\nPATH a.css\nREASON Unclosed block\nBrowsers skip rules they can't parse, so the build kept going.\nPostCSS and Tailwind processing wasn't applied to this file.\nFix the CSS to re-enable processing."
+                  "W_CSS_PARSE: The CSS in this file doesn't parse, so it was copied as-is.\nPATH a.css:1:1\nREASON Unclosed block\nBrowsers skip rules they can't parse, so the build kept going.\nPostCSS and Tailwind processing wasn't applied to this file.\nFix the CSS to re-enable processing."
                 ],
                 toolchain: {
                   node: '<node>',
@@ -396,7 +396,7 @@ const DIAGNOSTIC_ROWS: DiagnosticRow[] = [
           },
           error: null,
           warnings: [
-            "W_CSS_PARSE: The CSS in this file doesn't parse, so it was copied as-is.\nPATH a.css\nREASON Unclosed block\nBrowsers skip rules they can't parse, so the build kept going.\nPostCSS and Tailwind processing wasn't applied to this file.\nFix the CSS to re-enable processing."
+            "W_CSS_PARSE: The CSS in this file doesn't parse, so it was copied as-is.\nPATH a.css:1:1\nREASON Unclosed block\nBrowsers skip rules they can't parse, so the build kept going.\nPostCSS and Tailwind processing wasn't applied to this file.\nFix the CSS to re-enable processing."
           ]
         }
       ],
@@ -414,7 +414,7 @@ const DIAGNOSTIC_ROWS: DiagnosticRow[] = [
         '   └─ content-0.css (N KB)',
         '',
         "⏵⏵⏵ Warning: The CSS in this file doesn't parse, so it was copied as-is.",
-        'PATH a.css',
+        'PATH a.css:1:1',
         'REASON Unclosed block',
         "Browsers skip rules they can't parse, so the build kept going.",
         "PostCSS and Tailwind processing wasn't applied to this file.",
