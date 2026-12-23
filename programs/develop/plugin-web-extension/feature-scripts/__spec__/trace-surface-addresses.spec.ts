@@ -99,7 +99,7 @@ async function runTrace(
     browser
   }).apply(compiler)
 
-  await Promise.resolve()
+  await new Promise((resolve) => setImmediate(resolve))
 
   const textOf = (name: string) =>
     String(emitted.get(name)?.source.source() ?? '')
