@@ -70,6 +70,13 @@ export {EXTENSIONJS_BACKGROUND_LAYER}
 // A .vue file, or a block vue-loader names after it (`Button.vue.ts`).
 const VUE_BLOCK = /\.vue(\.[cm]?[jt]sx?)?$/
 
+// Packages marked "type": "module" are published with `./view` style imports,
+// which a strict ESM resolve refuses and every browser bundler accepts.
+const EXTENSIONLESS_ESM_IMPORTS_RULE: RuleSetRule = {
+  test: /\.m?js$/,
+  resolve: {fullySpecified: false}
+}
+
 // User-authored and default webpack rules arrive in many shapes; this loose
 // view names only the fields the merge/patch helpers probe.
 interface LooseRuleUse {
@@ -688,6 +695,7 @@ export class JsFrameworksPlugin {
       ...(maybeInstallSvelte?.loaders || []),
       ...missingFrameworkRules,
       ...(babelRules as RuleSetRule[]),
+      EXTENSIONLESS_ESM_IMPORTS_RULE,
       ...existingRules
     ].filter(Boolean)
 
