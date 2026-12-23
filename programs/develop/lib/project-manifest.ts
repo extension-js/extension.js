@@ -255,6 +255,27 @@ export function hasProjectDependency(
   return packageName in readProjectDependencies(projectDir)
 }
 
+// A framework is found the way Node resolves its import: a folder with no
+// package.json of its own reads the nearest one above it.
+export function hasFrameworkDependency(
+  projectDir: string,
+  packageName: string
+): boolean {
+  if (hasProjectDependency(projectDir, packageName)) return true
+
+  if (
+    PROJECT_MANIFEST_FILENAMES.some((filename) =>
+      fs.existsSync(path.join(projectDir, filename))
+    )
+  ) {
+    return false
+  }
+
+  const above = findNearestProjectManifestDirSync(path.dirname(projectDir))
+
+  return above ? hasProjectDependency(above, packageName) : false
+}
+
 export function findNearestProjectManifestDirSync(
   startPath: string,
   maxDepth = 6

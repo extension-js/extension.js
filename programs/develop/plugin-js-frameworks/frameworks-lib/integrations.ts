@@ -6,7 +6,7 @@
 //  ╚════╝ ╚══════╝      ╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝╚══════╝ ╚══╝╚══╝  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
-import {hasProjectDependency} from '../../lib/project-manifest'
+import {hasFrameworkDependency} from '../../lib/project-manifest'
 
 export function isUsingJSFramework(projectPath: string): boolean {
   const frameworks = [
@@ -18,5 +18,5 @@ export function isUsingJSFramework(projectPath: string): boolean {
     'preact'
   ]
 
-  return frameworks.some((fw) => hasProjectDependency(projectPath, fw))
+  return frameworks.some((fw) => hasFrameworkDependency(projectPath, fw))
 }
