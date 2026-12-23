@@ -150,6 +150,29 @@ function withoutPageUrlSuffixes(
   return next
 }
 
+// The fields package joins an icon's query or fragment to its file name.
+// The browser reads the file before it, so the file check does too.
+function withoutIconUrlSuffixes<T>(icons: T): T {
+  if (typeof icons === 'string') {
+    const {path: file, suffix} = splitPageUrlSuffix(icons)
+
+    return (suffix && !fs.existsSync(icons) ? file : icons) as T
+  }
+
+  if (Array.isArray(icons)) return icons.map(withoutIconUrlSuffixes) as T
+
+  if (icons && typeof icons === 'object') {
+    return Object.fromEntries(
+      Object.entries(icons).map(([key, value]) => [
+        key,
+        withoutIconUrlSuffixes(value)
+      ])
+    ) as T
+  }
+
+  return icons
+}
+
 // The fields package joins an address or a bare query to the manifest folder
 // as if it were a file, so those slots leave the view before anyone reads it.
 function withoutUnbuildableSlots(html: HtmlView, authored: Manifest): HtmlView {
@@ -220,7 +243,10 @@ export function getResolvedManifestFieldsData(options: {
         ),
         webkit.dropped
       ),
-      icons: omitWebkitDroppedEntries(data.icons, webkit.dropped),
+      icons: omitWebkitDroppedEntries(
+        withoutIconUrlSuffixes(data.icons),
+        webkit.dropped
+      ),
       json: omitWebkitDroppedEntries(data.json, webkit.dropped),
       scripts: omitWebkitDroppedEntries(data.scripts, webkit.dropped)
     }
