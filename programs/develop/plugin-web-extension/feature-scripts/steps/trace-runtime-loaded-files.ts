@@ -2542,7 +2542,12 @@ export class TraceRuntimeLoadedFiles {
           run.warn(
             'InjectedScriptFilesMissing',
             assetName,
-            messages.injectedFileDependencyMissing(assetName, literal, distRel)
+            messages.injectedFileDependencyMissing(
+              assetName,
+              literal,
+              distRel,
+              sourceNamedElsewhere(run.manifestDir, distRel)
+            )
           ),
         // The literal spells the source of a file this build compiles, so
         // the browser would request a path that is not in the output.
@@ -2607,7 +2612,12 @@ export class TraceRuntimeLoadedFiles {
           run.warn(
             'InjectedScriptFilesMissing',
             sourceName,
-            messages.injectedFileDependencyMissing(sourceName, literal, distRel)
+            messages.injectedFileDependencyMissing(
+              sourceName,
+              literal,
+              distRel,
+              sourceNamedElsewhere(run.manifestDir, distRel)
+            )
           ),
         onSourceSpelling: (emitPath) =>
           run.warn(
@@ -5538,6 +5548,57 @@ function foldersHolding(manifestDir: string, fileName: string): string[] {
     )
     .map((entry) => entry.name)
     .sort()
+}
+
+const SOURCE_SEARCH_DEPTH = 6
+const SOURCE_SEARCH_FOLDERS = 2000
+
+// A script the code names by its compiled name, whose source sits in another
+// folder. Only a single match is an answer, since two would be a guess.
+function sourceNamedElsewhere(
+  manifestDir: string,
+  distRel: string
+): string | undefined {
+  if (!/\.js$/i.test(distRel)) return undefined
+
+  const stem = path.posix.basename(distRel).slice(0, -'.js'.length)
+  const wanted = new Set(SOURCE_SIBLING_EXTENSIONS.map((ext) => stem + ext))
+  const found: string[] = []
+  const queue: Array<{dir: string; depth: number}> = [{dir: '', depth: 0}]
+  let visited = 0
+
+  for (const {dir, depth} of queue) {
+    if (++visited > SOURCE_SEARCH_FOLDERS) return undefined
+
+    let entries: fs.Dirent[]
+
+    try {
+      entries = fs.readdirSync(path.join(manifestDir, dir), {
+        withFileTypes: true
+      })
+    } catch {
+      continue
+    }
+
+    for (const entry of entries) {
+      const rel = dir ? `${dir}/${entry.name}` : entry.name
+
+      if (entry.isFile() && wanted.has(entry.name)) {
+        found.push(rel)
+      } else if (
+        entry.isDirectory() &&
+        depth < SOURCE_SEARCH_DEPTH &&
+        !entry.name.startsWith('.') &&
+        entry.name !== 'node_modules' &&
+        entry.name !== 'dist' &&
+        rel !== 'public'
+      ) {
+        queue.push({dir: rel, depth: depth + 1})
+      }
+    }
+  }
+
+  return found.length === 1 ? found[0] : undefined
 }
 
 // Extract the file paths a runtime injection call ships to the browser. JS and
