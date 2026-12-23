@@ -18,6 +18,10 @@ function withoutStar(text: string): string {
   return text.replace(/\/?\*$/, '')
 }
 
+function slashed(file: string): string {
+  return file.split(path.sep).join('/')
+}
+
 // What the resolver reads of a tsconfig: the file itself, unless a `paths`
 // entry there would send an import somewhere the type checker never does.
 export function resolverTsConfig(configPath: string): {
@@ -58,7 +62,7 @@ export function resolverTsConfig(configPath: string): {
       continue
     }
 
-    kept[key] = targets.map((target) => path.resolve(base, target))
+    kept[key] = targets.map((target) => slashed(path.resolve(base, target)))
 
     // A key that opens with a dot reads as a relative path to the resolver,
     // which never asks `paths` about one.
@@ -76,9 +80,13 @@ export function resolverTsConfig(configPath: string): {
     'extension-js-tsconfig',
     `${createHash('sha1').update(configPath).digest('hex').slice(0, 16)}.json`
   )
+  // No `extends`: the resolver reads a drive-letter path there as a package
+  // name, and `paths` with the base it hangs on is all it takes from the file.
   const text = JSON.stringify({
-    extends: configPath,
-    compilerOptions: {paths: kept}
+    compilerOptions: {
+      ...(typeof options?.baseUrl === 'string' ? {baseUrl: slashed(base)} : {}),
+      paths: kept
+    }
   })
 
   try {
