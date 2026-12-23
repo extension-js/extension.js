@@ -25,7 +25,7 @@ import {
   ensureOptionalPackageResolved,
   formatInstallHint
 } from '../../lib/optional-deps-resolver'
-import {hasProjectDependency} from '../../lib/project-manifest'
+import {hasFrameworkDependency} from '../../lib/project-manifest'
 import {hasProjectPlugin} from '../../lib/project-plugins'
 import type {JsFramework} from '../../types'
 import {
@@ -333,7 +333,7 @@ export function shareProjectVueCompiler(
 // vue-loader reads webpack's own files, and webpack is a peer that Yarn leaves
 // out. The shipped loader takes the same options and needs no webpack.
 function canRunOwnVueLoader(projectPath: string): boolean {
-  if (!hasProjectDependency(projectPath, 'vue-loader')) return false
+  if (!hasFrameworkDependency(projectPath, 'vue-loader')) return false
 
   try {
     const fromProject = createRequire(path.join(projectPath, 'package.json'))

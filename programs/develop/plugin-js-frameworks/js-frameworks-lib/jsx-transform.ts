@@ -46,6 +46,9 @@ interface SwcParserOptions {
   tsx?: boolean
   jsx?: boolean
   dynamicImport: boolean
+  // `using` runs as written in the browsers a build targets, and the
+  // JavaScript parser refuses it unless told.
+  explicitResourceManagement?: boolean
 }
 
 // The file extension decides the parser: a .ts file never holds JSX and a
@@ -66,8 +69,18 @@ export function swcParserForFile(
   }
 
   if (ext === '.jsx' || ext === '.mjsx') {
-    return {syntax: 'ecmascript', jsx: true, dynamicImport: true}
+    return {
+      syntax: 'ecmascript',
+      jsx: true,
+      dynamicImport: true,
+      explicitResourceManagement: true
+    }
   }
 
-  return {syntax: 'ecmascript', jsx: jsxInPlainJs, dynamicImport: true}
+  return {
+    syntax: 'ecmascript',
+    jsx: jsxInPlainJs,
+    dynamicImport: true,
+    explicitResourceManagement: true
+  }
 }

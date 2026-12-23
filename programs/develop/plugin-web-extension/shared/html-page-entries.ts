@@ -54,7 +54,12 @@ export function htmlPageEntries(options: HtmlPageEntriesOptions): FilepathList {
 
   return {
     ...forThisMode(
-      discoverRuntimeSurfacePages(manifestPath, manifestScripts, manifestHtml)
+      discoverRuntimeSurfacePages(
+        manifestPath,
+        manifestScripts,
+        manifestHtml,
+        options.specialFolderPages
+      )
     ),
     ...discoverWebkitOpenedDroppedPages(
       manifestPath,
