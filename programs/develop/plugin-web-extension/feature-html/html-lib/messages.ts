@@ -391,6 +391,14 @@ export function pageFileWithheld(
 
 // A page the pages folder or a script names has no manifest field to
 // point at, so the message names the file the build looked for.
+export function pageIsNotHtml(pageName: string, file: string) {
+  return [
+    `The page ${colors.blue(pageName)} is ${colors.underline(file)}, which is not an HTML file.`,
+    'The build compiles no page templates, so the browser shows the template text as written.',
+    'Compile it to HTML with its own tool before the build, and name that HTML file in manifest.json.'
+  ].join('\n')
+}
+
 export function pageFileMissing(pageName: string, missingFilePath: string) {
   const lines: string[] = []
   lines.push(`Can't find the file of the page ${colors.blue(pageName)}.`)
