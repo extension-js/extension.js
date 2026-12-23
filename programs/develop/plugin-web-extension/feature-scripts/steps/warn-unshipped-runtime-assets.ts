@@ -107,6 +107,10 @@ function isDataFileName(name: string): boolean {
   return /^\.[a-z0-9]{1,8}$/.test(extension) && !CODE_EXTENSIONS.has(extension)
 }
 
+// A project's own papers, with or without .txt, which sit beside assets.
+const PROJECT_FILE_RE =
+  /^(?:licen[sc]e|copying|notice|authors|contributors|changelog|changes|history|readme|makefile|dockerfile)(?:[-.][\w.-]*)?$/i
+
 // Neither code, which the build compiles, nor a note or a dotfile, which no
 // script loads.
 function isOddlyNamedAsset(name: string): boolean {
@@ -114,6 +118,7 @@ function isOddlyNamedAsset(name: string): boolean {
 
   return (
     !name.startsWith('.') &&
+    !PROJECT_FILE_RE.test(name) &&
     !CODE_EXTENSIONS.has(extension) &&
     !['.md', '.markdown'].includes(extension)
   )
