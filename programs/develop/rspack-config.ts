@@ -459,6 +459,16 @@ export default function webpackConfig(
           return callback(null, 'undefined', 'var')
         }
 
+        // An import() whose whole path is computed takes in every file of
+        // its folder. A page there is no module, so it answers with nothing.
+        if (
+          contextInfo?.issuer === '' &&
+          request.startsWith('.') &&
+          /\.html?$/i.test(request.split(/[?#]/)[0])
+        ) {
+          return callback(null, 'undefined', 'var')
+        }
+
         // A CSS url()/new URL() to an asset missing on disk: leave it verbatim
         // instead of failing, recorded so it is reported as a dead reference.
         if (
