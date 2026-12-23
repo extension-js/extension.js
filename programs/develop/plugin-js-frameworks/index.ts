@@ -49,6 +49,7 @@ import {
 import {
   getJsxImportSource,
   isUsingJsxFramework,
+  swcJsxRuntime,
   swcParserForFile
 } from './js-frameworks-lib/jsx-transform'
 import * as messages from './js-frameworks-lib/messages'
@@ -513,6 +514,11 @@ export class JsFrameworksPlugin {
       transformFlags.jsxImportSource
         ? transformFlags.jsxImportSource
         : getJsxImportSource(projectPath)
+    const jsxRuntime = swcJsxRuntime(
+      projectPath,
+      jsxImportSource,
+      transformFlags
+    )
     const isPlatformModule = (resourcePath: string) =>
       platformModulePaths.has(toResourceKey(resourcePath))
 
@@ -543,8 +549,7 @@ export class JsFrameworksPlugin {
             ...decorators,
             ...useDefineForClassFields,
             react: {
-              runtime: 'automatic',
-              importSource: jsxImportSource,
+              ...jsxRuntime,
               refresh: options.refresh
             }
           }
