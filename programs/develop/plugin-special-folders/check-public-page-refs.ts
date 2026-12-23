@@ -49,7 +49,14 @@ function htmlFilesUnder(publicDir: string): string[] {
 }
 
 function loadedFilesOf(html: string): string[] {
-  const markup = html.replace(HTML_COMMENT, '')
+  // Removing one comment can join the halves of another, so read it again.
+  let markup = html
+
+  for (let before = ''; before !== markup; ) {
+    before = markup
+    markup = markup.replace(HTML_COMMENT, '')
+  }
+
   const written: string[] = []
 
   for (const [tag] of markup.matchAll(SCRIPT_TAG)) {
