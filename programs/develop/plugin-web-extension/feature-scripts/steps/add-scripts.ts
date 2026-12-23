@@ -137,8 +137,15 @@ export function createSequentialEntryModule(
 
   const source = [
     `/* Extension.js sequential entry: ${feature} */`,
+    // A plain library listed before a module script still runs as the
+    // browser would run it, so the global its header sets is there to read.
     ...jsFiles.map(
-      (entryImport) => `import ${JSON.stringify(String(entryImport))};`
+      (entryImport) =>
+        `import ${JSON.stringify(
+          concatEligible(entryImport) && isClassicScript(entryImport)
+            ? classicEntryRequest(entryImport)
+            : String(entryImport)
+        )};`
     )
   ].join('\n')
 
