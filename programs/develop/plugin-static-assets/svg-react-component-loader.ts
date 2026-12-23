@@ -42,9 +42,18 @@ function propOf(name: string, value: string): [string, unknown] {
 export function svgParts(
   source: string
 ): {props: Record<string, unknown>; inner: string} | undefined {
-  const root = ROOT.exec(
-    source.replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!DOCTYPE[^>]*>/gi, '')
-  )
+  // Removing one comment can join the halves of another, so read it again.
+  let markup = source
+
+  for (let before = ''; before !== markup; ) {
+    before = markup
+    markup = markup.replace(
+      /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!DOCTYPE[^>]*>/gi,
+      ''
+    )
+  }
+
+  const root = ROOT.exec(markup)
   if (!root) return undefined
 
   const props: Record<string, unknown> = {}
