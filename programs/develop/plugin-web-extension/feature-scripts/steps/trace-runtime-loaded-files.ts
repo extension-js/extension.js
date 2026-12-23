@@ -2035,13 +2035,25 @@ export class TraceRuntimeLoadedFiles {
     const markupPaths = asset
       ? run.scan(asset, 'markupPaths', extractMarkupAttributePaths)
       : extractMarkupAttributePaths(item.content)
-    if (pagePaths.length === 0 && markupPaths.length === 0) return []
-
-    const refs: StringNamedRef[] = []
     // A script in a web page resolves a relative path against the site.
     const inWebPage =
       item.assetName.startsWith('content_scripts/') ||
       item.assetName.startsWith('scripts/')
+    const pageNames = inWebPage
+      ? []
+      : asset
+        ? run.scan(asset, 'pageNames', extractPageNameLiterals)
+        : extractPageNameLiterals(item.content)
+
+    if (
+      pagePaths.length === 0 &&
+      markupPaths.length === 0 &&
+      pageNames.length === 0
+    ) {
+      return []
+    }
+
+    const refs: StringNamedRef[] = []
     // The pages that run the script. A worker shows no markup itself.
     const pages = inWebPage
       ? []
@@ -2122,6 +2134,10 @@ export class TraceRuntimeLoadedFiles {
         }
       }
     }
+
+    // A name kept in a constant and opened by a helper of the project
+    // proves no call. Held beside the manifest, it is a page of the extension.
+    for (const literal of pageNames) add(literal, '', literal, literal)
 
     for (const literal of inWebPage ? [] : markupPaths) {
       const rooted = literal.startsWith('/')
@@ -4690,6 +4706,23 @@ export function extractPagePathLiterals(source: string): string[] {
   for (const match of blankComments(source).matchAll(PAGE_PATH)) {
     // Two leading slashes name a host.
     if (!match[1].startsWith('//')) literals.add(match[1])
+  }
+
+  return [...literals]
+}
+
+const PAGE_NAME =
+  /(["'`])([\w@%-](?:[\w@.%-]*[\w@%-])?\.html?)(?:\1|[?#](?:(?!\1)[^\\\n])*\1)/gi
+
+// A page spelled as a bare file name, as a whole string or with a query
+// or hash after it.
+export function extractPageNameLiterals(source: string): string[] {
+  if (!/\.html?["'`?#]/i.test(source)) return []
+
+  const literals = new Set<string>()
+
+  for (const match of blankComments(source).matchAll(PAGE_NAME)) {
+    literals.add(match[2])
   }
 
   return [...literals]
