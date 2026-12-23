@@ -21,6 +21,7 @@ export const DEVELOP_BUILD_ENTRIES: readonly string[] = [
   'feature-scripts-native-geturl-import-loader',
   'feature-scripts-classic-traced-globals-loader',
   'feature-scripts-worker-document-guard-loader',
+  'svg-react-component-loader',
   'css-parse-guard-loader',
   'dead-css-url-loader',
   'sfc-style-block-loader',

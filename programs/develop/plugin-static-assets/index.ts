@@ -14,6 +14,7 @@ import {
   FONT_EXTENSIONS,
   IMAGE_EXTENSIONS
 } from '../lib/asset-output-name'
+import {resolveDevelopDistFile} from '../lib/develop-context'
 import {debugLine, isDebug} from '../lib/messaging'
 import {RAW_RESOURCE_QUERY} from '../lib/resource-query'
 import {CheckNamespaceImports} from './check-namespace-imports'
@@ -402,7 +403,19 @@ export class StaticAssetsPlugin {
       ...queryRule('?raw', {
         resourceQuery: RAW_RESOURCE_QUERY,
         type: 'asset/source'
-      })
+      }),
+      // Vite's ?react on an SVG: a component, where the asset rule would
+      // hand React a data URL to use as a tag name.
+      ...(hasCustomSvgRule
+        ? []
+        : queryRule('?react', {
+            test: /\.svg$/i,
+            resourceQuery: /(?:^\?|&)react(?:&|=|$)/,
+            type: 'javascript/auto',
+            use: [
+              {loader: resolveDevelopDistFile('svg-react-component-loader')}
+            ]
+          }))
     ]
 
     compiler.options.module.rules = [
