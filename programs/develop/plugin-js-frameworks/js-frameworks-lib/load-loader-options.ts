@@ -12,6 +12,7 @@ import {pathToFileURL} from 'node:url'
 import {codedError} from '../../lib/coded-error'
 import {CODES, debugLine, isDebug} from '../../lib/messaging'
 import type {AnyModule} from '../../lib/optional-deps-resolver'
+import {findNearestProjectManifestDirSync} from '../../lib/project-manifest'
 import {readEsModuleSourceUnderPnp} from '../../lib/yarn-pnp'
 import * as messages from './messages'
 import type {Notice} from './session-notices'
@@ -28,6 +29,37 @@ export function resolveLoaderConfigPath(
   ]
 
   return candidates.find((p) => fs.existsSync(p)) || null
+}
+
+// The file every Svelte project keeps its preprocessors in. It is read for
+// that key alone: the rest of it configures tools this build does not run.
+export async function loadSvelteConfigPreprocess(
+  projectPath: string
+): Promise<unknown> {
+  const above = findNearestProjectManifestDirSync(projectPath)
+  const folders =
+    above && above !== projectPath ? [projectPath, above] : [projectPath]
+  const configPath = folders
+    .flatMap((folder) =>
+      ['svelte.config.js', 'svelte.config.mjs', 'svelte.config.cjs'].map(
+        (name) => path.join(folder, name)
+      )
+    )
+    .find((candidate) => fs.existsSync(candidate))
+
+  if (!configPath) return undefined
+
+  try {
+    readEsModuleSourceUnderPnp()
+
+    const module = await import(pathToFileURL(configPath).href)
+
+    return (module.default || module)?.preprocess
+  } catch {
+    // A config written for another tool can import what this project
+    // lacks. The build goes on as if it named no preprocessor.
+    return undefined
+  }
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

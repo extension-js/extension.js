@@ -108,6 +108,40 @@ describe('the Svelte component loader', () => {
     expect(code).toMatch(/^module .*"dev":true/)
   })
 
+  const TYPED = '<script lang="ts">\n  let el: HTMLFormElement\n</script>\n'
+  const THROWS =
+    'throw Object.assign(new Error("Unexpected token"), {name: "ParseError"})'
+
+  it('says a typed script needs a preprocessor before Svelte 5', async () => {
+    const {error} = await run(
+      {compilerPath: compilerFile('4.2.20', THROWS)},
+      TYPED
+    )
+
+    expect(String(error)).toContain('ParseError')
+    expect(String(error)).toContain('svelte.config.js')
+    expect(String(error)).toContain('svelte-preprocess')
+  })
+
+  it('adds no hint when a preprocessor ran or the script is plain', async () => {
+    const preprocessed = await run(
+      {
+        compilerPath: compilerFile('4.2.20', THROWS),
+        preprocess: {
+          markup: ({content}: {content: string}) => ({code: content})
+        }
+      },
+      TYPED
+    )
+    const plain = await run(
+      {compilerPath: compilerFile('4.2.20', THROWS)},
+      '<script>\n  let el\n</script>\n'
+    )
+
+    expect(String(preprocessed.error)).not.toContain('svelte.config.js')
+    expect(String(plain.error)).not.toContain('svelte.config.js')
+  })
+
   it('reports a compile error instead of throwing', async () => {
     const {error} = await run({
       compilerPath: compilerFile(

@@ -110,11 +110,26 @@ function makeHotFor(
   })
 }
 
-function describeCompileError(error: unknown, major: number): Error {
+const TYPED_SCRIPT = /<script\b[^>]*\slang\s*=\s*["']?(?:ts|typescript)\b/i
+
+// Before Svelte 5 the compiler reads JavaScript only, and its parse error
+// on a type annotation does not say so.
+function typedScriptHint(source: string, major: number, bare: boolean): string {
+  if (major >= 5 || !bare || !TYPED_SCRIPT.test(source)) return ''
+
+  return (
+    '\nThis file has <script lang="ts">, and Svelte ' +
+    `${major} reads TypeScript only through a preprocessor.` +
+    '\nInstall svelte-preprocess and name it in svelte.config.js: ' +
+    'export default {preprocess: sveltePreprocess()}'
+  )
+}
+
+function describeCompileError(error: unknown, major: number, hint = ''): Error {
   const text = String(error)
   if (major >= 5 && text.startsWith('CompileError:')) return new Error(text)
 
-  return new Error(`${(error as Error)?.name}: ${text}`)
+  return new Error(`${(error as Error)?.name}: ${text}${hint}`)
 }
 
 export default function svelteComponentLoader(
@@ -197,7 +212,15 @@ export default function svelteComponentLoader(
       compiled = svelte.compile(processed.toString(), compileOptions)
       report(compiled.warnings)
     } catch (error) {
-      throw describeCompileError(error, major)
+      const bare =
+        !options.preprocess ||
+        (Array.isArray(options.preprocess) && options.preprocess.length === 0)
+
+      throw describeCompileError(
+        error,
+        major,
+        typedScriptHint(source, major, bare)
+      )
     }
 
     const {js, css} = compiled
