@@ -90,6 +90,18 @@
 - A stale `--root` answers with its code on every route, and a lowered `--max-chars` warns.
 - An install the build runs for the project says when it wrote a new lockfile.
 - A missing page is reported at its project path, and a localized extension name is resolved in the output.
+- What a script a page names from the extension root loads at runtime now ships, and so do scripts that one file names and another file injects.
+- The files a piece of markup a page loads names ship, such as the images of a fetched partial.
+- Every built address of a page that two manifest keys name is followed.
+- A script that joins an icon path from parts no longer has the tail of that path read as a file.
+- A `LICENSE`, `README` or similar file of the project is left out of a folder of assets a script names.
+- A `const enum` one file declares and another imports is linked.
+- `__filename` stays a name in a script that writes to it.
+- A Chromium build warns about a keyboard shortcut that holds Ctrl and Alt.
+- A warning explains an `import()` in a `try` block that does not resolve, and names a page that only an attribute of the author's own points at.
+- Builds of large bundles are faster: where a script spells its paths is read in one pass, which took a minute on a 3 MB bundle before.
+- `--help` and the docs say that `--out-dir` keeps the session files in `dist/extension-js`.
+- An eval in Firefox holds every debugger step to its timeout, so a stuck step ends with an error.
 
 ## Upgrade notes
 
