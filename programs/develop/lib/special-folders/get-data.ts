@@ -195,6 +195,17 @@ export function isNodeToolingScript(
   return false
 }
 
+const BROWSER_GLOBAL = /\b(?:window|document|chrome|browser|navigator)\s*[.[]/
+
+// A script a computed path injects is named nowhere, and still reads the page.
+function usesBrowserGlobals(abs: string): boolean {
+  try {
+    return BROWSER_GLOBAL.test(fs.readFileSync(abs, 'utf8'))
+  } catch {
+    return true
+  }
+}
+
 function filterNodeToolingScripts(
   list: FilepathList | undefined,
   projectRoot: string
@@ -221,7 +232,9 @@ function filterNodeToolingScripts(
 
       if (tooling.includes(abs)) return false
 
-      return tooling.length === 0 || namedByExtension(abs)
+      return (
+        tooling.length === 0 || namedByExtension(abs) || usesBrowserGlobals(abs)
+      )
     })
     if (kept.length === 0) continue
 
