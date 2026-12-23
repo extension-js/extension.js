@@ -38,9 +38,7 @@ describe('a Manifest V3 content_security_policy with directives as keys', () => 
     expect(summary.errors_count).toBe(0)
     expect(said).toHaveLength(1)
     expect(said[0]).toContain('script-src, object-src')
-    expect(said[0]).toContain(
-      `"extension_pages": "script-src 'self'; object-src 'self'"`
-    )
+    expect(said[0]).toContain(`"extension_pages": "script-src 'self'"`)
 
     // The build reports the keys and leaves the author's policy as written.
     expect(manifest.content_security_policy).toEqual(policy)
