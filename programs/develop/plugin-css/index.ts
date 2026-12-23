@@ -219,6 +219,12 @@ export class CssPlugin {
             manifestPath,
             this.browser,
             projectPath
+          ),
+          listedSheets: findDeclaredContentScriptFiles(
+            manifestPath,
+            this.browser,
+            projectPath,
+            'css'
           )
         }
       },
@@ -639,7 +645,8 @@ export class CssPlugin {
 export function findDeclaredContentScriptFiles(
   manifestPath: string,
   browser: DevOptions['browser'],
-  projectPath: string
+  projectPath: string,
+  field: 'js' | 'css' = 'js'
 ): string[] {
   try {
     const manifest = filterKeysForThisBrowser(
@@ -647,12 +654,16 @@ export function findDeclaredContentScriptFiles(
       browser
     )
     const groups = Array.isArray(manifest.content_scripts)
-      ? (manifest.content_scripts as Array<{js?: unknown}>)
+      ? (manifest.content_scripts as Array<{js?: unknown; css?: unknown}>)
       : []
     const manifestDir = path.dirname(manifestPath)
 
     return groups
-      .flatMap((group) => (Array.isArray(group?.js) ? group.js : []))
+      .flatMap((group) => {
+        const files = group?.[field]
+
+        return Array.isArray(files) ? files : []
+      })
       .filter((file): file is string => typeof file === 'string' && !!file)
       .map((file) =>
         toResourceKey(resolveScriptEntryPath(file, manifestDir, projectPath))
