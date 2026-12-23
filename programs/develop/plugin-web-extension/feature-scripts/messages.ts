@@ -225,6 +225,11 @@ function moveFileHint(expectedPath: string, foundOutside?: string) {
     return `The file exists at ${colors.blue(foundOutside)}, outside the manifest folder. Declare it under ${colors.blue('web_accessible_resources')} so it ships at that path, or move it to ${colors.blue(expectedPath)} or ${colors.blue('public/')}.`
   }
 
+  // A page in public/ ships as written, so its scripts would go uncompiled.
+  if (/\.html?$/i.test(expectedPath)) {
+    return `Put the page at ${colors.blue(expectedPath)} in the project, where the build compiles its scripts and styles and ships it at that path. A page in ${colors.blue('public/')} ships as written, with nothing compiled.`
+  }
+
   return `Move the file to ${colors.blue(expectedPath)} or ${colors.blue('public/')} so it ships with the extension.`
 }
 

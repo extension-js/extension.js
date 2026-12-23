@@ -157,7 +157,11 @@ export function checkIgnoreSource(stdout: string): string | undefined {
   return match?.[1] || undefined
 }
 
-function isAlreadyIgnoredByGit(projectPath: string): boolean {
+// The same question for any path of the project, such as a generated file.
+function isIgnoredByTrackedRule(
+  projectPath: string,
+  entry = '.extension-js/'
+): boolean {
   try {
     const top = runGit(['rev-parse', '--show-toplevel'], projectPath)
     if (top.status !== 0) return false
@@ -167,9 +171,7 @@ function isAlreadyIgnoredByGit(projectPath: string): boolean {
     const projectFromRoot = toPosix(
       path.relative(canonicalRoot, canonicalPath(projectPath))
     )
-    const target = projectFromRoot
-      ? `${projectFromRoot}/.extension-js/`
-      : '.extension-js/'
+    const target = projectFromRoot ? `${projectFromRoot}/${entry}` : entry
 
     const match = runGit(['check-ignore', '-v', '--', target], repoRoot)
     if (match.status !== 0) return false
@@ -220,7 +222,7 @@ export function ensureSessionStateInProjectGitignore(
       return
     }
 
-    if (isAlreadyIgnoredByGit(projectPath)) return
+    if (isIgnoredByTrackedRule(projectPath)) return
 
     const prefix = content.length > 0 && !content.endsWith('\n') ? '\n' : ''
     fs.appendFileSync(
@@ -231,6 +233,40 @@ export function ensureSessionStateInProjectGitignore(
     // The project file changed, so the line is owed in every mode, and the
     // printer moves it to stderr while a machine owns stdout.
     humanLine(messages.sessionStateIgnoreAdded(gitignorePath))
+  } catch {
+    // A hygiene guard must never break a dev session or build.
+  }
+}
+
+const TYPES_FILE = 'extension-env.d.ts'
+
+// A created project ignores its generated types file, and an adopted one has
+// no rule for it. A copy the repository already tracks is left to its owner.
+export function ensureTypesFileInProjectGitignore(projectPath: string): void {
+  try {
+    const gitignorePath = path.resolve(projectPath, '.gitignore')
+    if (!fs.existsSync(gitignorePath)) return
+
+    const content = fs.readFileSync(gitignorePath, 'utf8')
+    const lines = content.split(/\r?\n/).map((line) => line.trim())
+
+    if (lines.includes(TYPES_FILE) || lines.includes(`/${TYPES_FILE}`)) return
+
+    const tracked = runGit(
+      ['ls-files', '--error-unmatch', '--', TYPES_FILE],
+      projectPath
+    )
+    if (tracked.status === 0) return
+
+    if (isIgnoredByTrackedRule(projectPath, TYPES_FILE)) return
+
+    const prefix = content.length > 0 && !content.endsWith('\n') ? '\n' : ''
+    fs.appendFileSync(
+      gitignorePath,
+      `${prefix}\n# Extension.js generated types\n${TYPES_FILE}\n`
+    )
+
+    humanLine(messages.typesFileIgnoreAdded(gitignorePath))
   } catch {
     // A hygiene guard must never break a dev session or build.
   }

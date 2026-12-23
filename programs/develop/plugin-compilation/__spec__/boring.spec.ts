@@ -145,4 +145,38 @@ describe('BoringPlugin done tap vs invalid manifest JSON', () => {
     expect(line).toContain('Lance compiled')
     expect(line).not.toContain('__MSG_')
   })
+
+  it('reads a __MSG_ manifest name from a locales folder kept in public/', () => {
+    fs.mkdirSync(path.join(tmpDir, 'public', '_locales', 'en_US'), {
+      recursive: true
+    })
+
+    fs.writeFileSync(
+      path.join(tmpDir, 'public', '_locales', 'en_US', 'messages.json'),
+      JSON.stringify({extName: {message: 'Calendar Helper'}})
+    )
+
+    fs.writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        manifest_version: 3,
+        name: '__MSG_extName__',
+        default_locale: 'en_US',
+        version: '0.1.0'
+      })
+    )
+
+    const {compiler, getDoneTap} = makeCompiler()
+    compiler.options.context = tmpDir
+    new BoringPlugin({
+      manifestPath,
+      browser: 'chromium',
+      browserLaunchEnabled: false
+    }).apply(compiler as never)
+
+    getDoneTap()(makeStats())
+    const line = String(logSpy.mock.calls[0][0])
+    expect(line).toContain('Calendar Helper compiled')
+    expect(line).not.toContain('__MSG_')
+  })
 })

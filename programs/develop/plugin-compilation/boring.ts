@@ -13,6 +13,7 @@ import {readManifestText} from '../lib/manifest/source-manifest'
 import {humanLine, humanLineAt} from '../lib/messaging'
 import {parseJsonSafe} from '../lib/parse-json-safe'
 import {isInsidePath, isSameOrInsidePath} from '../lib/real-path'
+import {resolvePublicFolder} from '../lib/special-folders/resolve-public-folder'
 import {isEmitTimeWarning} from '../lib/stats-handler'
 import type {PluginInterface} from '../types'
 import * as messages from './compilation-lib/messages'
@@ -116,7 +117,12 @@ export class BoringPlugin {
           ),
           [
             path.dirname(this.manifestPath),
-            String(compiler.options?.context || '')
+            String(compiler.options?.context || ''),
+            // The locales folder may ship from public/, as the card reads it.
+            resolvePublicFolder(
+              this.manifestPath,
+              String(compiler.options?.context || '') || undefined
+            ) || ''
           ]
         )
 
