@@ -331,7 +331,7 @@ export function manifestPlaceholderValues(
 }
 
 export function manifestPlaceholderValue(field: string, value: string) {
-  const shown = value.length > 60 ? `${value.slice(0, 57)}...` : value
+  const shown = value.length > 60 ? `${value.slice(0, 59)}…` : value
 
   return [
     `${prefix('warn')} ${colors.blue(field)} in manifest.json is ${colors.yellow(`"${shown}"`)}, which is not a value the browser can use.`,
