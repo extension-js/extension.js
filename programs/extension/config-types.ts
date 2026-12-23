@@ -348,7 +348,8 @@ export interface BuildCommandConfig extends SafariConfig {
   /**
    * Base folder for the build output, relative to the project root. The
    * build writes `<outDir>/<browser>` instead of `dist/<browser>`, zip
-   * included, so it can run beside a dev session that serves `dist`.
+   * included, so it can run beside a dev session that serves `dist`. The
+   * run's own files stay in `dist/extension-js`, where tools read them.
    */
   outDir?: string
   polyfill?: boolean
