@@ -2940,6 +2940,9 @@ class TraceRun {
       return resolver
     }
 
+    const others: string[] = []
+    let someCallIsOpen = false
+
     try {
       for (const file of this.compilation.fileDependencies ?? []) {
         if (typeof file !== 'string' || !isLocalScriptSource(file)) continue
@@ -2952,12 +2955,18 @@ class TraceRun {
         }
 
         open.push(...found.open)
+        someCallIsOpen ||= found.hasOpenCall
+        if (!found.hasOpenCall) others.push(file)
+      }
+
+      if (someCallIsOpen) {
+        for (const file of others) open.push(...injectablePathStringsOf(file))
       }
     } catch {
       // Ignore, a source that cannot be read names nothing
     }
 
-    return {constants, open}
+    return {constants, open: [...new Set(open)]}
   }
 
   // The project file and line that spell a string, so a build line names
@@ -5358,9 +5367,12 @@ export function extractInjectedFileLiterals(
 function sourceInjectedFiles(
   file: string,
   resolveImport: () => LocalImportResolver
-): {constants: string[]; open: string[]} {
+): {constants: string[]; open: string[]; hasOpenCall: boolean} {
   const source = readScriptText(file)
-  if (!source || !INJECTION_CALL.test(source)) return {constants: [], open: []}
+
+  if (!source || !INJECTION_CALL.test(source)) {
+    return {constants: [], open: [], hasOpenCall: false}
+  }
 
   const readImported: ImportedModuleReader = (specifier, fromFile = file) => {
     const resolved = resolveImport()(fromFile, specifier)
@@ -5373,7 +5385,11 @@ function sourceInjectedFiles(
     constants: collectInjectedFiles(source, readImported)
       .filter((entry) => entry.viaConstant)
       .map((entry) => entry.value),
-    open: extractOpenInjectionPaths(source, readImported)
+    open: extractOpenInjectionPaths(source, readImported),
+    hasOpenCall: hasOpenInjectionCall(
+      blankComments(source),
+      literalLookup(blankComments(source), readImported)
+    )
   }
 }
 
@@ -5489,6 +5505,11 @@ export function extractOpenInjectionPaths(
 
   if (!hasOpenInjectionCall(code, literalLookup(code, readImported))) return []
 
+  return injectablePathStrings(code)
+}
+
+// Every string of a source that reads as the path of a script or a sheet.
+function injectablePathStrings(code: string): string[] {
   const imported = new Set(collectModuleSpecifiers(code))
 
   return [
@@ -5501,6 +5522,15 @@ export function extractOpenInjectionPaths(
       )
     )
   ]
+}
+
+// The list an open call injects is often built in another file and sent
+// over a message, so that file's strings count once some call is open.
+function injectablePathStringsOf(file: string): string[] {
+  const source = readScriptText(file)
+  if (!source || !/\.(?:m?js|css)["'`]/.test(source)) return []
+
+  return injectablePathStrings(blankComments(source))
 }
 
 // The bases that all resolve to the asset's own URL at run time.
