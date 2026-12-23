@@ -160,12 +160,15 @@ describe('getSpecialFoldersDataForCompiler on a real project', () => {
       'scripts/lib/limits.js': 'module.exports.limits = 3\n',
       'scripts/shared.js': "module.exports = 'shared'\n",
       'scripts/deploy.js': "console.log('deploying')\n",
+      'scripts/computed.js':
+        "window.computedMark = 'injected by a built path'\n",
       'scripts/inject.ts': "document.title = 'injected'\n",
       'src/worker.js':
         "chrome.scripting.executeScript({target: {tabId: 1}, files: ['scripts/inject.js']})\n"
     })
 
     expect(scanOf(root).scripts).toEqual({
+      'scripts/computed': at(root, 'scripts/computed.js'),
       'scripts/inject': at(root, 'scripts/inject.ts'),
       'scripts/shared': at(root, 'scripts/shared.js')
     })
