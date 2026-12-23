@@ -390,14 +390,15 @@ describe('extensionPreview, which runs what a build left', () => {
     )
     const fetched = refuseNetwork()
 
-    // The archive was fetched by an earlier run, so this one reads the cache.
+    // An earlier run fetched the archive and the host does not answer now,
+    // so this one reads the cache.
     writeProjectFiles(landed, {'manifest.json': builtManifest()})
     writeRemoteSource(landed, url.split('?')[0])
     vi.stubEnv('XDG_CACHE_HOME', cache)
 
     await preview(url, {browser: 'firefox'})
 
-    expect(fetched).not.toHaveBeenCalled()
+    expect(fetched).toHaveBeenCalled()
     expect(launched().outPath).toBe(landed)
 
     const printed = logged.join('\n')

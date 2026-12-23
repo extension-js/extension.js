@@ -480,11 +480,15 @@ describe('a remote archive, read by create and by develop', () => {
       fs.readFileSync(path.join(landed, '.extension-source.json'), 'utf-8')
     ).not.toContain('good-token')
 
-    const hitsBefore = tokenHits.length
+    const stampBefore = fs.statSync(path.join(landed, 'manifest.json')).mtimeMs
     const second = await runCli(args, {env: {XDG_CACHE_HOME: cacheHome}})
 
+    // The host is asked whether the archive changed, and the copy stays.
     expect(second.status, second.stdout + second.stderr).toBe(0)
-    expect(tokenHits.length).toBe(hitsBefore)
+    expect(fs.statSync(path.join(landed, 'manifest.json')).mtimeMs).toBe(
+      stampBefore
+    )
+
     expect(second.stderr).toContain(
       'Using the extension already downloaded here'
     )
