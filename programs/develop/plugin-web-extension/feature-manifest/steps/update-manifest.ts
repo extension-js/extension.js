@@ -65,6 +65,7 @@ import {
   translatesGeckoServiceWorker
 } from './patch-gecko-background'
 import {patchWebkitBackground} from './patch-webkit-background'
+import {reportGeckoExecuteScriptFunctionKey} from './warn-gecko-execute-script-function'
 import {reportGeckoUnsupportedApis} from './warn-gecko-unsupported-apis'
 
 export class UpdateManifest {
@@ -587,6 +588,12 @@ export class UpdateManifest {
               patchedManifest,
               projectPath,
               this.reportedUnsupportedApis
+            )
+
+            reportGeckoExecuteScriptFunctionKey(
+              compilation,
+              compiler,
+              this.browser
             )
 
             const source = JSON.stringify(patchedManifest, null, 2)
