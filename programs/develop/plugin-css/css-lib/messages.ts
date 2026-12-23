@@ -348,6 +348,19 @@ export function lateCssImportIgnored(issuerPath: string, line?: number) {
   ].join('\n')
 }
 
+export function styleImportReadAsText(
+  issuerPath: string,
+  found: {name: string; request: string; line: number}
+) {
+  return [
+    `${prefix('warn')} A stylesheet import is used as CSS text, and in a content script it holds an address.`,
+    `${colors.gray('PATH')} ${colors.underline(`${issuerPath}:${found.line}`)}`,
+    `${colors.gray('IMPORT')} ${colors.blue(`import ${found.name} from '${found.request}'`)}`,
+    `There ${colors.blue(found.name)} is the sheet as a ${colors.blue('data:')} URL, so the text set from it styles nothing.`,
+    `Import the text itself: ${colors.blue(`import ${found.name} from '${found.request}?inline'`)}.`
+  ].join('\n')
+}
+
 // The remedies differ by how the script reaches the page: only a declared
 // script has a manifest entry to list a sheet in, or a sheet shipped beside it.
 export function unplacedStyleImport(

@@ -161,6 +161,7 @@ export const NAMED_CODES: Record<string, ErrorCode> = {
   PageNamedNotExposedWarning: CODES.W_WAR_EXPOSURE,
   InjectedScriptResourceExposedWarning: CODES.W_WAR_EXPOSURE,
   CssUnplacedImport: CODES.W_CSS_NOT_APPLIED,
+  CssImportReadAsText: CODES.W_CSS_NOT_APPLIED,
   InjectedSheetImportKept: CODES.W_CSS_NOT_APPLIED,
   PublicInjectedSheetImportIgnored: CODES.W_CSS_NOT_APPLIED,
   PublicInjectedSheetPageRelativeTarget: CODES.W_CSS_NOT_APPLIED,

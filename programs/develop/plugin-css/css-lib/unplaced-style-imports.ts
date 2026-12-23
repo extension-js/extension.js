@@ -71,3 +71,45 @@ export function findUnplacedStyleImports(
 export function namesShadowHost(source: string): boolean {
   return SHADOW_HOST_MARKER.test(source)
 }
+
+const DEFAULT_IMPORT =
+  /(^|[;{}\n])[ \t]*import[ \t]+([A-Za-z_$][\w$]*)[ \t]+from[ \t]*(['"])([^'"\n]+)\3/g
+
+// The places a value lands when it is taken for the text of a sheet.
+function readsAsText(code: string, name: string): boolean {
+  const id = name.replace(/\$/g, '\\$')
+
+  return [
+    `\\.(?:textContent|innerHTML|innerText|cssText)\\s*=\\s*${id}\\b(?!\\s*[.(\\[])`,
+    `\\b(?:replaceSync|replace|createTextNode)\\(\\s*${id}\\s*\\)`,
+    `\\bcss\\s*:\\s*${id}\\b(?!\\s*[.(\\[])`,
+    `<style[^>]*>\\s*\\$\\{\\s*${id}\\s*\\}`
+  ].some((pattern) => new RegExp(pattern).test(code))
+}
+
+// A plain sheet bound to a name and then used as CSS text. In a content
+// script the name holds a data: URL, so the text never reaches the page.
+export function findStyleImportsReadAsText(
+  source: string
+): Array<UnplacedStyleImport & {name: string}> {
+  if (!/\bimport\b/.test(source)) return []
+
+  const code = blankComments(source)
+  const found: Array<UnplacedStyleImport & {name: string}> = []
+
+  for (const match of code.matchAll(DEFAULT_IMPORT)) {
+    const [, , name, , request] = match
+
+    if (!STYLE_REQUEST.test(request) || STYLE_MODULE_REQUEST.test(request)) {
+      continue
+    }
+
+    if (!readsAsText(code, name)) continue
+
+    const at = (match.index || 0) + match[0].indexOf('import')
+
+    found.push({name, request, line: code.slice(0, at).split('\n').length})
+  }
+
+  return found
+}
