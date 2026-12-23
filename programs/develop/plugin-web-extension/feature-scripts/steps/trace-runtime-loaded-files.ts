@@ -2279,15 +2279,13 @@ export class TraceRuntimeLoadedFiles {
       )
       // A prefix only ever handed to getURL is read from the root alone.
       const fromRoot = run.scan(asset, 'rootPrefixes', (text) =>
-        literals.filter((literal) => everyMentionOpensGetURL(text, literal))
+        pathsEveryMentionFollows(text, literals, OPENS_GET_URL)
       )
 
       // Set as an element's address in a page whose own address is known,
       // a prefix is read from that page alone.
       const fromPage = run.scan(asset, 'pagePrefixes', (text) =>
-        literals.filter((literal) =>
-          everyMentionOpensElementAddress(text, literal)
-        )
+        pathsEveryMentionFollows(text, literals, SETS_ELEMENT_ADDRESS)
       )
       const loaders = pages.get(asset.name)
       const pageAddressKnown =
@@ -5577,33 +5575,42 @@ function extractFetchedFileLiterals(source: string): string[] {
   return literals
 }
 
-// True when a script spells the start of a path only as what opens a value
-// set as an element's src or href, which the browser reads against the page.
-function everyMentionOpensElementAddress(
+// What stands right before a string that a getURL call takes, and before
+// one set as an element's src or href.
+export const OPENS_GET_URL = /\bruntime\s*\.\s*getURL\(\s*$/
+export const SETS_ELEMENT_ADDRESS = /\.(?:src|href)\s*=(?!=)\s*$/
+
+// The paths a script spells only right after what `opener` matches. Read in
+// one pass over the text: a search per path took a minute on a 3 MB bundle.
+export function pathsEveryMentionFollows(
   text: string,
-  literal: string
-): boolean {
-  const spelled = literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const mentions = text.match(new RegExp(`["'\`]${spelled}`, 'g')) ?? []
-  const set =
-    text.match(
-      new RegExp(`\\.(?:src|href)\\s*=(?!=)\\s*["'\`]${spelled}`, 'g')
-    ) ?? []
+  literals: string[],
+  opener: RegExp
+): string[] {
+  const wanted = new Set(literals.filter(Boolean))
+  if (wanted.size === 0) return []
 
-  return set.length > 0 && set.length === mentions.length
-}
+  const lengths = [...new Set([...wanted].map((literal) => literal.length))]
+  const starts = new Set([...wanted].map((literal) => literal[0]))
+  const seen = new Map<string, boolean>()
+  const quote = /["'`]/g
 
-// True when a script spells the start of a path only as what opens a
-// getURL argument, which the browser reads from the root of the extension.
-function everyMentionOpensGetURL(text: string, literal: string): boolean {
-  const spelled = literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const mentions = text.match(new RegExp(`["'\`]${spelled}`, 'g')) ?? []
-  const handed =
-    text.match(
-      new RegExp(`\\bruntime\\s*\\.\\s*getURL\\(\\s*["'\`]${spelled}`, 'g')
-    ) ?? []
+  while (quote.exec(text)) {
+    const at = quote.lastIndex
+    if (!starts.has(text[at])) continue
 
-  return handed.length > 0 && handed.length === mentions.length
+    let before: boolean | undefined
+
+    for (const length of lengths) {
+      const literal = text.substr(at, length)
+      if (!wanted.has(literal) || seen.get(literal) === false) continue
+
+      before ??= opener.test(text.slice(Math.max(0, at - 64), at - 1))
+      seen.set(literal, before)
+    }
+  }
+
+  return literals.filter((literal) => seen.get(literal) === true)
 }
 
 // The scripts of background.scripts run in a page the browser generates at
