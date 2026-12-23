@@ -21,6 +21,7 @@ import {withheldCssRef} from '../lib/css/messages'
 import {
   checkedCssSheets,
   cssUrlRefFiles,
+  misplacedCssRef,
   toPosixPath
 } from '../lib/dead-url-refs'
 import {resolveDevelopDistFile} from '../lib/develop-context'
@@ -419,7 +420,18 @@ export class CssPlugin {
       const error = new WebpackError(
         withheld
           ? withheldCssRef(issuerPath, raw, withheld, strict)
-          : messages.deadCssRef(issuerPath, raw, strict, imports(issuer, raw))
+          : messages.deadCssRef(
+              issuerPath,
+              raw,
+              strict,
+              imports(issuer, raw),
+              misplacedCssRef(
+                raw,
+                path.dirname(issuer),
+                manifestDir,
+                (file) => !whyNotRead(file, projectPath)
+              )
+            )
       )
       ;(error as Error & {file?: string}).file = issuerPath
       error.name = withheld ? WITHHELD_CSS_REF : 'CssDeadRef'

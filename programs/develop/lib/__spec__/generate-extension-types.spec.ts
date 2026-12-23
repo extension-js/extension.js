@@ -261,6 +261,61 @@ describe('generate-extension-types', () => {
     expect(content).toContain('reference types="extension/types/polyfill"')
   })
 
+  it('names a localized extension by its message when it writes the file', async () => {
+    const root = makeTempDir('extjs-gen-localized-')
+    fs.writeFileSync(
+      path.join(root, 'manifest.json'),
+      JSON.stringify({name: '__MSG_name__', default_locale: 'en'})
+    )
+
+    fs.mkdirSync(path.join(root, 'public', '_locales', 'en'), {recursive: true})
+    fs.writeFileSync(
+      path.join(root, 'public', '_locales', 'en', 'messages.json'),
+      JSON.stringify({name: {message: 'Localized Notes'}})
+    )
+
+    const printed: string[] = []
+    const logSpy = vi
+      .spyOn(console, 'log')
+      .mockImplementation((...args: unknown[]) => {
+        printed.push(args.map(String).join(' '))
+      })
+
+    try {
+      await generateExtensionTypes(root, root, {mode: 'production'})
+    } finally {
+      logSpy.mockRestore()
+    }
+
+    const line = printed.find((text) => text.includes('Writing')) || ''
+    expect(line).toContain('Writing the type definitions for Localized Notes')
+    expect(line).not.toContain('__MSG_')
+  })
+
+  it('says the extension when no messages file holds the name', async () => {
+    const root = makeTempDir('extjs-gen-unresolved-')
+    fs.writeFileSync(
+      path.join(root, 'manifest.json'),
+      JSON.stringify({name: '__MSG_name__', default_locale: 'en'})
+    )
+
+    const printed: string[] = []
+    const logSpy = vi
+      .spyOn(console, 'log')
+      .mockImplementation((...args: unknown[]) => {
+        printed.push(args.map(String).join(' '))
+      })
+
+    try {
+      await generateExtensionTypes(root, root, {mode: 'production'})
+    } finally {
+      logSpy.mockRestore()
+    }
+
+    const line = printed.find((text) => text.includes('Writing')) || ''
+    expect(line).toContain('Writing the type definitions for the extension')
+  })
+
   it('leaves an up to date extension-env.d.ts alone and says when it changes one', async () => {
     const root = makeTempDir('extjs-gen-rewrite-')
     fs.writeFileSync(

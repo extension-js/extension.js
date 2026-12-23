@@ -237,17 +237,22 @@ export function pageRefWithheld(
   return lines.join('\n')
 }
 
+// The policy has a say over a stylesheet only when it names styles. With no
+// such rule the file loads, and the cost is a fetch on every page open.
 export function remoteResourceWarning(
   errorSourcePath: string,
   remoteUrl: string,
-  kind: 'script' | 'style'
+  kind: 'script' | 'style',
+  policyRestrictsStyles = true
 ) {
   const label = kind === 'script' ? '<script>' : '<link>'
   const lines: string[] = []
   lines.push(
     kind === 'script'
       ? `The page loads a remote ${colors.blue(label)}, which the MV3 CSP blocks.`
-      : `The page loads a remote ${colors.blue(label)}, which the CSP can block.`
+      : policyRestrictsStyles
+        ? `The page loads a remote ${colors.blue(label)}, which the CSP can block.`
+        : `The page loads a remote ${colors.blue(label)}, so that file is fetched from the network each time the page opens.`
   )
 
   lines.push(`${colors.gray('PATH')} ${colors.underline(errorSourcePath)}`)

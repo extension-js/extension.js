@@ -80,8 +80,23 @@ export function perfBudgetWarning(assets: OversizedAsset[]): string {
   const wasmCategories = Array.from(
     new Set(assets.filter(isWasm).map((a) => a.category))
   )
+  // A service worker has no import(), so the build inlines what it reaches
+  // and splitting advice cannot shrink that file.
+  const isWorker = (a: OversizedAsset) =>
+    a.category === 'service-worker' &&
+    /(?:^|\/)service[_-]worker\.js$/i.test(a.name)
   const remediation = [
-    ...(assets.some((a) => a.category !== 'public' && !isWasm(a))
+    ...(assets.some(isWorker)
+      ? [
+          'A service worker cannot run import(), so every module it reaches ' +
+            'is built into that one file. Move heavy work to an offscreen ' +
+            'document or a page, load large data with fetch(), or replace ' +
+            'large SDKs with thin fetch wrappers.'
+        ]
+      : []),
+    ...(assets.some(
+      (a) => a.category !== 'public' && !isWasm(a) && !isWorker(a)
+    )
       ? [
           'Lazy-load with dynamic import(), code-split per route, or replace ' +
             'large SDKs with thin fetch wrappers.\n' +

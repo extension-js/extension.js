@@ -4088,11 +4088,19 @@ async function compileTracedFile(
         // Stats only count the parent's own diagnostics, so a broken traced
         // source has to fail the build from here.
         for (const childError of childCompilation.errors) {
-          compilation.errors.push(childError)
+          compilation.errors.push(
+            nameChildDiagnostic(childError, compiler.context)
+          )
         }
 
         for (const childWarning of childCompilation.warnings) {
-          compilation.warnings.push(childWarning)
+          if (isIgnoredWarning(compiler, childWarning, childCompilation)) {
+            continue
+          }
+
+          compilation.warnings.push(
+            nameChildDiagnostic(childWarning, compiler.context)
+          )
         }
 
         try {
@@ -4113,6 +4121,64 @@ async function compileTracedFile(
       resolve(error ? undefined : childCompilation)
     })
   })
+}
+
+// A child is handed no ignoreWarnings, so the parent's rules are asked here
+// before a warning the main entries stay quiet about is passed up.
+function isIgnoredWarning(
+  compiler: Compiler,
+  warning: Error,
+  childCompilation: Compilation
+): boolean {
+  const rules = compiler.options.ignoreWarnings
+  if (!Array.isArray(rules)) return false
+
+  return rules.some((rule) => {
+    if (typeof rule !== 'function') return false
+
+    try {
+      return rule(warning, childCompilation) === true
+    } catch {
+      return false
+    }
+  })
+}
+
+const RENDERED_GLYPH_PATTERN =
+  /^\s*(?:\u001b\[[0-9;]*m)*[×⚠](?:\u001b\[[0-9;]*m)*\s+/
+
+// The parent's stats cannot look up a child's module, so the report would
+// open with a line and column only. A copy names the file in its place.
+function nameChildDiagnostic<T extends Error>(
+  diagnostic: T,
+  projectRoot: string
+): T {
+  const report = diagnostic as T & {
+    file?: string
+    details?: string
+    module?: {resource?: unknown} | null
+  }
+  const resource = report.module?.resource
+
+  if (report.file || typeof resource !== 'string' || !resource) {
+    return diagnostic
+  }
+
+  const relative = path
+    .relative(projectRoot, resource.replace(/[?#].*$/, ''))
+    .split(path.sep)
+    .join('/')
+
+  // The copy is rendered again, so the glyph the child drew comes off.
+  const named = new WebpackError(
+    report.message.replace(RENDERED_GLYPH_PATTERN, '').trimEnd()
+  ) as Error & {file?: string; details?: string; hideStack?: boolean}
+  named.name = report.name
+  named.file = relative.startsWith('..') ? relative : `./${relative}`
+  named.details = report.details
+  named.hideStack = true
+
+  return named as unknown as T
 }
 
 export function withEagerDynamicImports(

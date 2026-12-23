@@ -7,7 +7,7 @@
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
 import colors from 'pintor'
-import {deadCssUrlRef} from '../../lib/css/messages'
+import {deadCssUrlRef, type MisplacedCssRef} from '../../lib/css/messages'
 import {prefix} from '../../lib/messaging'
 
 export function cssIntegrationsEnabled(integrations: string[]) {
@@ -330,11 +330,12 @@ export function deadCssRef(
   issuerPath: string,
   request: string,
   strict: boolean,
-  viaImport: boolean
+  viaImport: boolean,
+  misplaced?: MisplacedCssRef
 ) {
   return viaImport
     ? deadCssImportRef(issuerPath, request, strict)
-    : deadCssUrlRef(issuerPath, request, strict)
+    : deadCssUrlRef(issuerPath, request, strict, misplaced)
 }
 
 export function lateCssImportIgnored(issuerPath: string, line?: number) {

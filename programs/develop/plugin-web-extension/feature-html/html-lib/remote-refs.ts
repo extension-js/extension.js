@@ -52,3 +52,24 @@ export function remoteRefsFromHtml(html: string): RemoteRef[] {
 
   return refs
 }
+
+// The default extension policy names scripts and objects only, so a remote
+// stylesheet is refused only when the manifest's own policy speaks of styles.
+export function policyRestrictsStyles(manifest: {
+  content_security_policy?: unknown
+}): boolean {
+  const declared = manifest.content_security_policy
+  const policy =
+    typeof declared === 'string'
+      ? declared
+      : (declared as {extension_pages?: unknown} | undefined)?.extension_pages
+
+  if (typeof policy !== 'string') return false
+
+  return policy
+    .split(';')
+    .map((directive) => directive.trim().split(/\s+/)[0].toLowerCase())
+    .some((name) =>
+      ['default-src', 'style-src', 'style-src-elem'].includes(name)
+    )
+}

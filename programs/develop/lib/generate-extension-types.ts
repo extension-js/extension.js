@@ -17,9 +17,11 @@ import {
   projectBringsOwnChromeTypes,
   renderExtensionEnvTypes
 } from './extension-env-template'
+import {resolveLocalizedManifestName} from './localized-manifest-name'
 import {readManifest} from './manifest/source-manifest'
 import * as messages from './messages'
 import {CODES, humanLine, humanLineAt} from './messaging'
+import {resolvePublicFolder} from './special-folders/resolve-public-folder'
 import {tsconfigCanIncludeFile} from './tsconfig-includes-file'
 import {getUserTypeScriptConfigFile} from './user-tsconfig'
 
@@ -96,10 +98,15 @@ export async function generateExtensionTypes(
     humanLine(messages.updatingTypeDefinitions(extensionEnvFile))
     await fs.writeFile(extensionEnvFile, fileContent)
   } catch {
-    const manifest = readManifest(path.join(manifestDir, 'manifest.json'), {
-      emptyAsObject: true
-    })
-    humanLine(messages.writingTypeDefinitions(manifest))
+    const manifestPath = path.join(manifestDir, 'manifest.json')
+    const manifest = readManifest(manifestPath, {emptyAsObject: true})
+    // A __MSG_ name reads as its message, wherever the locales folder ships from.
+    const name = resolveLocalizedManifestName(
+      manifest,
+      [manifestDir, resolvePublicFolder(manifestPath, packageJsonDir) || ''],
+      {whenUnresolved: ''}
+    )
+    humanLine(messages.writingTypeDefinitions({...manifest, name}))
 
     try {
       await fs.writeFile(extensionEnvFile, fileContent)

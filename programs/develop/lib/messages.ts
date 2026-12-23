@@ -1121,11 +1121,22 @@ function getWarningArtifact(warning: LooseBuildWarning): string {
   return ''
 }
 
+// The lines the bundler draws a source excerpt with: its corners, the line
+// numbers before a bar, and the underline row.
+const CODE_FRAME_LINE = /^\s*(?:[╭╰·]|\d+\s*│)/
+
 function classifyWarning(
   message: string,
   source: string
 ): BuildWarningCategory {
-  const haystack = `${message} ${source}`.toLowerCase()
+  // A code frame and a file path hold the author's own words, so neither
+  // decides the label. Frame lines and a source that is a path are left out.
+  const said = message
+    .split('\n')
+    .filter((line) => !CODE_FRAME_LINE.test(line))
+    .join('\n')
+  const namedSource = /[\\/!|]/.test(source) ? '' : source
+  const haystack = `${said} ${namedSource}`.toLowerCase()
 
   if (
     haystack.includes('performance') ||
