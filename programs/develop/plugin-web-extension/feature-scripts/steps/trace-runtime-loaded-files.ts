@@ -620,9 +620,10 @@ export class TraceRuntimeLoadedFiles {
       )
       if (!distRel || !/\.js$/i.test(distRel) || seen.has(distRel)) continue
       if (run.hasAsset(distRel)) continue
+      // A file written as JavaScript ships as written, by the copy step.
+      if (isFile(path.join(run.manifestDir, distRel))) continue
 
       const plan = run.plan({sourceRel: distRel, distRel, loadsAs: 'by-shape'})
-      // A file already there is the copy step's, which reports a missing one.
       if (plan.kind !== 'compile') continue
 
       seen.add(distRel)
