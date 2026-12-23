@@ -139,6 +139,40 @@ export function warPatternLeavesRoot(pattern: string) {
   return lines.join('\n')
 }
 
+export function warBarePatternLeavesOut(
+  pattern: string,
+  named: string[],
+  total: number
+) {
+  const many = total !== 1
+  const first = named[0]
+  const example = first.includes('/')
+    ? `${first.slice(0, first.lastIndexOf('/'))}/*`
+    : first
+  const lines: string[] = []
+  lines.push(
+    `${colors.blue('web_accessible_resources')} lists ${colors.yellow(pattern)}, a pattern that covers only the files the build ships.`
+  )
+
+  for (const file of named) {
+    lines.push(`${colors.gray('NOT SHIPPED')} ${colors.underline(file)}`)
+  }
+
+  if (total > named.length) {
+    lines.push(`${colors.gray('AND')} ${total - named.length} more`)
+  }
+
+  lines.push(
+    `Nothing the build reads names ${many ? 'these files' : 'this file'}, so ${many ? 'they stay' : 'it stays'} out of the package and the browser answers a request for ${many ? 'one' : 'it'} with a 404.`
+  )
+
+  lines.push(
+    `If code loads ${many ? 'one' : 'it'} at run time, list it in ${colors.blue('web_accessible_resources')} by path, like ${colors.yellow(example)}, or move it to ${colors.blue('public/')}. Otherwise nothing is missing.`
+  )
+
+  return lines.join('\n')
+}
+
 export function warSheetTargetsNotShipped(sheet: string, targets: string[]) {
   const many = targets.length !== 1
 

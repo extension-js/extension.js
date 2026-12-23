@@ -266,6 +266,92 @@ function emitGlobMatches(
   compilation.contextDependencies?.add(base)
 }
 
+// What a page or a script loads as it is. Project files of other kinds
+// beside the manifest are tooling and prose, never a packaged resource.
+const LOADED_AS_WRITTEN =
+  /\.(?:m?js|css|html?|wasm|png|apng|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf|mp3|wav|ogg|mp4|webm)$/i
+const TOOLING_FILE = /(?:^|\/)[^/]*\.config\.[a-z]+$/i
+const MAX_LEFT_OUT_NAMED = 5
+
+// A pattern with no folder copies nothing, so a file only code names at run
+// time stays out while the built manifest still reads as if it were served.
+function warnFilesBarePatternLeavesOut(
+  compilation: Compilation,
+  manifestDir: string,
+  projectPath: string,
+  res: string,
+  mayShip: (abs: string) => boolean
+): void {
+  const pattern = unixify(res).replace(/^\.?\//, '')
+  if (pattern.slice(0, pattern.indexOf('*')).includes('/')) return
+
+  const matcher = new RegExp(
+    `^${pattern
+      .split('*')
+      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+      .join('.*')}$`
+  )
+  const outputPath = compilation.outputOptions?.path
+  const leftOut: string[] = []
+
+  const walk = (dir: string) => {
+    let entries: fs.Dirent[]
+
+    try {
+      entries = fs.readdirSync(dir, {withFileTypes: true})
+    } catch {
+      return
+    }
+
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      const full = path.join(dir, entry.name)
+
+      if (entry.name.startsWith('.') || !mayShip(full)) continue
+
+      if (entry.isDirectory()) {
+        const isPublic =
+          dir === projectPath && entry.name.toLowerCase() === 'public'
+
+        if (GLOB_SKIP_DIRS.has(entry.name) || isPublic) continue
+        if (outputPath && path.resolve(outputPath).startsWith(full)) continue
+
+        walk(full)
+        continue
+      }
+
+      if (!entry.isFile()) continue
+
+      const outName = unixify(path.relative(manifestDir, full))
+
+      if (
+        !matcher.test(outName) ||
+        !LOADED_AS_WRITTEN.test(outName) ||
+        TOOLING_FILE.test(outName) ||
+        compilation.getAsset(outName) ||
+        compilation.fileDependencies.has(full)
+      ) {
+        continue
+      }
+
+      leftOut.push(outName)
+    }
+  }
+
+  walk(manifestDir)
+  if (leftOut.length === 0) return
+
+  const warn = new WebpackError(
+    warMessages.warBarePatternLeavesOut(
+      res,
+      leftOut.slice(0, MAX_LEFT_OUT_NAMED),
+      leftOut.length
+    )
+  ) as Error & {file?: string; name?: string}
+  warn.file = 'manifest.json'
+  warn.name = 'WARBarePatternLeavesOut'
+  compilation.warnings.push(warn)
+}
+
 function isDirectory(abs: string): boolean {
   try {
     return fs.statSync(abs).isDirectory()
@@ -631,6 +717,8 @@ export function resolveUserDeclaredWAR(
     reportWithheld(abs, unixify(path.relative(manifestDir, abs)))
   }
 
+  // Asked about once every entry has shipped what it names.
+  const patterns: string[] = []
   let authorGroupHasNoMatches = false
 
   const pushResource = (
@@ -742,6 +830,8 @@ export function resolveUserDeclaredWAR(
       )
 
       if (!folderWithheld) pushResource(matches, res, extra)
+
+      patterns.push(res)
 
       return
     }
@@ -945,6 +1035,16 @@ export function resolveUserDeclaredWAR(
 
     authorGroupHasNoMatches = false
   })
+
+  for (const pattern of new Set(patterns)) {
+    warnFilesBarePatternLeavesOut(
+      compilation,
+      manifestDir,
+      projectPath,
+      pattern,
+      mayShipWalked
+    )
+  }
 
   warnCopiedSheetsWithUnshippedTargets(compilation)
 

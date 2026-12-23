@@ -33,6 +33,7 @@ interface IssueLike {
 export const NAMED_CODES: Record<string, ErrorCode> = {
   WARInvalidMatchPattern: CODES.E_WAR_INVALID,
   WARStringEntryInMv3: CODES.E_WAR_INVALID,
+  WARBarePatternLeavesOut: CODES.W_WAR_INVALID,
   WARPatternLeavesRoot: CODES.W_WAR_INVALID,
   WARStylesheetTargetNotShipped: CODES.W_WAR_INVALID,
   ThemeArrayInvalid: CODES.E_THEME_INVALID,
