@@ -6,6 +6,7 @@
 // ╚══════╝ ╚═════╝╚═╝  ╚═╝╚═╝╚═╝        ╚═╝   ╚══════╝
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
+import * as fs from 'node:fs'
 import colors from 'pintor'
 import {prefix} from '../../lib/messaging'
 import {withheldFileLines} from '../../lib/withheld-file'
@@ -696,7 +697,36 @@ export function scriptsMissingFile(
 
   lines.push(`${colors.gray('NOT FOUND')} ${colors.underline(notFound)}`)
 
+  const beside = sourceBesideMissingFile(file, notFound)
+
+  if (beside) {
+    lines.push(
+      `${beside} sits beside it. A manifest names the source file, and the build compiles it: write ${beside} in the ${field} field.`
+    )
+  }
+
   return lines.join('\n')
+}
+
+// The source a missing script was most likely compiled from by another tool:
+// the same name with a TypeScript or JSX extension, in the same folder.
+function sourceBesideMissingFile(
+  file: string,
+  notFound: string
+): string | undefined {
+  const named = /^(.*)\.[cm]?js$/i.exec(file)
+  const missing = /^(.*)\.[cm]?js$/i.exec(notFound)
+  if (!named || !missing) return undefined
+
+  const extension = ['.ts', '.tsx', '.mts', '.cts', '.jsx'].find((ext) => {
+    try {
+      return fs.statSync(`${missing[1]}${ext}`).isFile()
+    } catch {
+      return false
+    }
+  })
+
+  return extension ? `${named[1]}${extension}` : undefined
 }
 
 // A file on disk the build will not bundle: saying it does not exist would
