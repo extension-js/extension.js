@@ -353,6 +353,7 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "pageConvertedToUtf8: function(2)",
     "pageFileMissing: function(2)",
     "pageFileWithheld: function(4)",
+    "pageIsNotHtml: function(2)",
     "pageNotUtf8: function(2)",
     "pageRefWithheld: function(5)",
     "publicFolderOffRef: function(3)",

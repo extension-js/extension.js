@@ -48,6 +48,7 @@ export const NAMED_CODES: Record<string, ErrorCode> = {
   ScriptsMissingFile: CODES.E_ENTRY_NOT_FOUND,
   ManifestPageMissing: CODES.E_ENTRY_NOT_FOUND,
   ManifestPageNamesNoFile: CODES.E_ENTRY_NOT_FOUND,
+  ManifestPageNotHtml: CODES.E_ENTRY_NOT_FOUND,
   ManifestFilesNotEmitted: CODES.E_ENTRY_NOT_FOUND,
   JSONPathIsFolder: CODES.E_ENTRY_NOT_FOUND,
   ManifestNamedFileNotShipped: CODES.E_ENTRY_NOT_FOUND,
