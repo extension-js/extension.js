@@ -57,6 +57,46 @@ describe('findInjectedOnlyPermissionUses', () => {
     expect(hits.has('storage')).toBe(false)
   })
 
+  it('reads the script of a component file, not the markup around it', () => {
+    const opensOnly = write(
+      'src/About.svelte',
+      '<script>\n  export let file\n  const open = () => {\n    if (chrome.tabs && chrome.tabs.create) chrome.tabs.create({url: file.url})\n  }\n</script>\n\n<a href={file.url} title={file.title} on:click={open}>{file.title}</a>\n'
+    )
+    const reads = write(
+      'src/Tabs.svelte',
+      '<h1>Tabs</h1>\n<script lang="ts">\n  let shown: string[] = []\n  chrome.tabs.query({}, (tabs) => {\n    shown = tabs.map((tab) => tab.url ?? "")\n  })\n</script>\n'
+    )
+
+    expect(
+      findInjectedOnlyPermissionUses(compilationWith([opensOnly]), new Set(), [
+        'tabs'
+      ]).size
+    ).toBe(0)
+
+    expect(
+      findInjectedOnlyPermissionUses(compilationWith([reads]), new Set(), [
+        'tabs'
+      ]).get('tabs')
+    ).toMatchObject({file: reads, line: 5, field: 'url'})
+  })
+
+  it('names the same file whatever order the modules come in', () => {
+    const source = 'chrome.tabs.query({}, (tabs) => console.log(tabs[0].url))\n'
+    const first = write('src/a.js', source)
+    const second = write('src/b.js', source)
+
+    for (const order of [
+      [first, second],
+      [second, first]
+    ]) {
+      expect(
+        findInjectedOnlyPermissionUses(compilationWith(order), new Set(), [
+          'tabs'
+        ]).get('tabs')?.file
+      ).toBe(first)
+    }
+  })
+
   it('stays silent when the manifest declares the permission', () => {
     const sw = write('sw.js', 'browser.storage.sync.get("k")\n')
     const hits = findInjectedOnlyPermissionUses(
