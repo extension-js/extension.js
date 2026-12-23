@@ -24,7 +24,11 @@ import {
 interface UnplacedStyleImportLoaderContext {
   resourcePath: string
   rootContext?: string
-  getOptions?: () => {projectPath?: string; declaredEntries?: string[]}
+  getOptions?: () => {
+    projectPath?: string
+    declaredEntries?: string[]
+    listedSheets?: string[]
+  }
   emitWarning(warning: Error): void
   _compilation?: {warnings: Error[]}
 }
@@ -84,10 +88,22 @@ export default function unplacedStyleImportLoader(
   this: UnplacedStyleImportLoaderContext,
   source: string
 ): string {
-  const unplaced = findUnplacedStyleImports(source)
-  if (unplaced.length === 0) return source
+  const found = findUnplacedStyleImports(source)
+  if (found.length === 0) return source
 
   const options = this.getOptions?.() || {}
+  const listed = (options.listedSheets || []).map(toResourceKey)
+  // The browser applies a sheet the manifest lists, whatever the import does.
+  const unplaced = found.filter(
+    ({request}) =>
+      !request.startsWith('.') ||
+      !isDeclaredEntry(
+        toResourceKey(path.resolve(path.dirname(this.resourcePath), request)),
+        listed
+      )
+  )
+  if (unplaced.length === 0) return source
+
   const projectPath = options.projectPath || this.rootContext || ''
   // Both sides take the same key: a short 8.3 temp path and its long form
   // are one file, and only the file system can tell.
