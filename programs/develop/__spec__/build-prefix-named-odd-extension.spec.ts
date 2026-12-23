@@ -34,6 +34,9 @@ describe('a folder of assets a script names by its start', () => {
       'apps/react.png': 'PNG',
       'apps/sentry.io': 'PNG',
       'apps/README.md': 'notes',
+      'apps/LICENSE': 'MIT',
+      'apps/Makefile': 'all:',
+      'apps/github': 'PNG',
       'apps/.DS_Store': 'x',
       'apps/make-icons.js': 'console.log("tool")\n'
     })
@@ -44,6 +47,6 @@ describe('a folder of assets a script names by its start', () => {
       .sort()
 
     expect(summary.errors_count).toBe(0)
-    expect(shipped).toEqual(['react.png', 'sentry.io'])
+    expect(shipped).toEqual(['github', 'react.png', 'sentry.io'])
   }, 120_000)
 })
