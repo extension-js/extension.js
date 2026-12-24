@@ -22,7 +22,7 @@
     "dist"
   ],
   "name": "extension-install",
-  "version": "4.5.2",
+  "version": "4.6.0",
   "description": "Managed browser installer/uninstaller for Extension.js",
   "author": {
     "name": "Cezar Augusto",
