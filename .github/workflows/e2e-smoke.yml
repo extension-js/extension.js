@@ -59,7 +59,7 @@ jobs:
 
       - name: Hydrate templates from examples repo
         env:
-          PINNED_EXAMPLES_REF: 9f20c21a4addb1a9dd00e4518331524a898ddc1b
+          PINNED_EXAMPLES_REF: a02560f4e4e09c9db110bf2da29edd383760b057
           REQUESTED_EXAMPLES_REF: ${{ inputs.examples_ref }}
         run: |
           EXAMPLES_REF="${REQUESTED_EXAMPLES_REF:-$PINNED_EXAMPLES_REF}" \
