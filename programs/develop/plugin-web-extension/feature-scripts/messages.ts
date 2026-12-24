@@ -553,7 +553,7 @@ export function movedPageRelativeUrl(
 ) {
   const lines: string[] = []
   lines.push(
-    `${sourcePath} sets a src or href to '${literal}', and the build moves the page that runs it.`
+    `${sourcePath} sets a src or href to '${literal}' or opens it, and the build moves the page that runs it.`
   )
 
   lines.push(`${colors.gray('PAGE')} ${colors.underline(page)}`)
