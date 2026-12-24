@@ -1874,11 +1874,34 @@ export class TraceRuntimeLoadedFiles {
           const missSpeaks =
             item.kind === 'js' && /\.[a-zA-Z0-9]{1,8}$/.test(distRel)
 
+          // A page copied as written is compiled by nobody, so a script or
+          // sheet it loads beside itself is checked here or nowhere.
+          const copiedPageLoads =
+            item.kind === 'html' &&
+            !item.links &&
+            !literal.startsWith('/') &&
+            /\.(?:m?js|css)$/i.test(distRel)
+
           const sayMissing = () => {
             const {expectedPath, foundOutside} = this.missingFileHint(
               run,
               sourceRel
             )
+
+            if (copiedPageLoads) {
+              run.warn(
+                'CopiedPageFileMissing',
+                assetName,
+                messages.copiedPageFileMissing(
+                  item.sourceBase ?? assetName,
+                  literal,
+                  expectedPath,
+                  foundOutside
+                )
+              )
+
+              return
+            }
 
             // A surface is a reference like a page's own, so strict
             // references fail the build over it the same way.
@@ -1925,7 +1948,7 @@ export class TraceRuntimeLoadedFiles {
               shippedByWar ??= this.webAccessibleOutputs(run)
               if (shippedByWar.has(distRel)) return
 
-              if (missSpeaks) sayMissing()
+              if (missSpeaks || copiedPageLoads) sayMissing()
             },
             // A withheld file is said where a miss stays quiet, since the
             // file is there and the author cannot tell why it did not ship.
