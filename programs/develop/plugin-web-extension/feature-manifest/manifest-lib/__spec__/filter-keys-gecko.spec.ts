@@ -45,6 +45,35 @@ describe('dropGeckoUnsupportedKeys', () => {
     ])
   })
 
+  it('leaves out the Chrome-only key and version floor without a notice', () => {
+    const {manifest, dropped} = dropGeckoUnsupportedKeys(
+      asManifest({
+        name: 'x',
+        version: '1.0.0',
+        manifest_version: 3,
+        key: 'MIIBIjANBgkq',
+        minimum_chrome_version: '120'
+      }),
+      'firefox'
+    )
+
+    expect(manifest).not.toHaveProperty('key')
+    expect(manifest).not.toHaveProperty('minimum_chrome_version')
+    expect(dropped).toEqual([])
+  })
+
+  it('keeps the key and version floor on a chrome build', () => {
+    const declared = asManifest({
+      name: 'x',
+      version: '1.0.0',
+      manifest_version: 3,
+      key: 'MIIBIjANBgkq',
+      minimum_chrome_version: '120'
+    })
+
+    expect(dropGeckoUnsupportedKeys(declared, 'chrome').manifest).toBe(declared)
+  })
+
   it('removes a list the drop empties', () => {
     const {manifest} = dropGeckoUnsupportedKeys(
       {...source, permissions: ['sidePanel']},
