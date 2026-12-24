@@ -374,7 +374,7 @@ describe('UpdateManifest (browser-prefixed background keys)', () => {
   })
 
   for (const browser of ['waterfox', 'librewolf', 'zen', 'floorp']) {
-    it(`maps firefox: keys onto key for a ${browser} build`, () => {
+    it(`maps firefox: keys onto the key for a ${browser} build`, () => {
       const out = runUpdateManifest({
         mode: 'production',
         browser,
@@ -382,12 +382,12 @@ describe('UpdateManifest (browser-prefixed background keys)', () => {
           manifest_version: 3,
           name: 'x',
           version: '1.0.0',
-          'chrome:key': 'chromium-only-key',
-          'firefox:key': 'firefox-only-key'
+          'chrome:short_name': 'chromium-only-name',
+          'firefox:short_name': 'firefox-only-name'
         }
       })
 
-      expect(out.key).toBe('firefox-only-key')
+      expect(out.short_name).toBe('firefox-only-name')
     })
   }
 

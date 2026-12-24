@@ -138,6 +138,11 @@ export function dropGeckoUnsupportedKeys(
     else next[listName] = kept
   }
 
+  // Firefox warns about key at every load and never reads Chrome's version
+  // floor. Neither changes how it runs, so both go without a notice.
+  delete next.key
+  delete next.minimum_chrome_version
+
   // Firefox has no split mode and loads the extension as not_allowed.
   if (next.incognito === 'split') {
     reinterpreted.push({
