@@ -38,7 +38,12 @@ function run(
   options: Record<string, unknown>,
   source = '<p/>',
   resourcePath = RESOURCE,
-  context: {target?: string; mode?: string} = {}
+  context: {
+    target?: string
+    mode?: string
+    rootContext?: string
+    _compilation?: ReturnType<typeof buildInProgress>
+  } = {}
 ) {
   const addDependency = vi.fn()
   const emitWarning = vi.fn()
@@ -67,6 +72,92 @@ function run(
     )
   })
 }
+
+// A compiler that reports the same deprecation twice and one real warning.
+function deprecatingCompiler() {
+  return compilerFile(
+    '5.59.1',
+    `return {
+      js: {code: 'export default 1'},
+      css: null,
+      warnings: [
+        {code: 'event_directive_deprecated', toString: () => 'on:click is deprecated'},
+        {code: 'event_directive_deprecated', toString: () => 'on:click is deprecated'},
+        {code: 'a11y_missing_attribute', toString: () => 'img needs alt'}
+      ]
+    }`
+  )
+}
+
+function buildInProgress() {
+  const finished: Array<() => void> = []
+
+  return {
+    warnings: [] as Error[],
+    hooks: {
+      finishModules: {
+        tap: (_name: string, fn: () => void) => void finished.push(fn)
+      }
+    },
+    finish: () => {
+      for (const fn of finished) fn()
+    }
+  }
+}
+
+describe('a deprecation Svelte repeats', () => {
+  it('is listed once and counted in one line for the build', async () => {
+    const build = buildInProgress()
+    const compilerPath = deprecatingCompiler()
+    const root = path.join(path.sep, 'p')
+    const listed: string[] = []
+
+    for (const name of ['App.svelte', 'Row.svelte']) {
+      const {emitWarning} = await run(
+        {compilerPath},
+        '<p/>',
+        path.join(root, name),
+        {rootContext: root, _compilation: build}
+      )
+
+      listed.push(...emitWarning.mock.calls.map(([warning]) => String(warning)))
+    }
+
+    expect(listed).toEqual([
+      'Error: on:click is deprecated',
+      'Error: img needs alt',
+      'Error: img needs alt'
+    ])
+
+    build.finish()
+
+    expect(build.warnings.map((warning) => warning.message)).toEqual([
+      'Svelte reported event_directive_deprecated 3 more times, in App.svelte, Row.svelte.\n' +
+        'Only the first is listed. Set onwarn in svelte.config.js to list or silence each one.'
+    ])
+  })
+
+  it('goes whole to a handler the project sets', async () => {
+    const build = buildInProgress()
+    const onwarn = vi.fn()
+
+    await run({compilerPath: deprecatingCompiler(), onwarn}, '<p/>', RESOURCE, {
+      _compilation: build
+    })
+
+    expect(onwarn).toHaveBeenCalledTimes(3)
+
+    build.finish()
+
+    expect(build.warnings).toEqual([])
+  })
+
+  it('is listed every time when the build cannot be told the count', async () => {
+    const {emitWarning} = await run({compilerPath: deprecatingCompiler()})
+
+    expect(emitWarning).toHaveBeenCalledTimes(3)
+  })
+})
 
 describe('the Svelte component loader', () => {
   it.each([

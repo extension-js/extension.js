@@ -13,7 +13,74 @@ import * as path from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 interface SvelteWarning {
+  code?: string
   toString(): string
+}
+
+// One build, as far as the repeat count below needs it.
+interface BuildInProgress {
+  warnings: Error[]
+  hooks?: {finishModules?: {tap(name: string, fn: () => void): void}}
+}
+
+interface RepeatedDeprecation {
+  more: number
+  files: Set<string>
+}
+
+// Two copies of this file can load, so the count is kept on the build.
+const REPEATS = Symbol.for('extensionjs.svelte.repeatedDeprecations')
+
+// A project moving to a newer Svelte gets the same deprecation once per use.
+// The first of each kind is listed, the rest are counted in one line.
+function isRepeatOfDeprecation(
+  build: BuildInProgress | undefined,
+  warning: SvelteWarning,
+  file: string
+): boolean {
+  const code = warning.code
+  const tap = build?.hooks?.finishModules
+
+  if (!build || !tap || !code?.endsWith('_deprecated')) return false
+
+  const kept = build as BuildInProgress & {
+    [REPEATS]?: Map<string, RepeatedDeprecation>
+  }
+  let seen = kept[REPEATS]
+
+  if (!seen) {
+    const counts = new Map<string, RepeatedDeprecation>()
+
+    seen = kept[REPEATS] = counts
+    tap.tap('svelte-component-loader', () => {
+      for (const [kind, {more, files}] of counts) {
+        if (more === 0) continue
+
+        const named = [...files].slice(0, 5).join(', ')
+        const rest = files.size > 5 ? ` and ${files.size - 5} more` : ''
+
+        build.warnings.push(
+          new Error(
+            `Svelte reported ${kind} ${more} more ${more === 1 ? 'time' : 'times'}, in ${named}${rest}.\n` +
+              `Only the first is listed. Set onwarn in svelte.config.js to list or silence each one.`
+          )
+        )
+      }
+    })
+  }
+
+  const entry = seen.get(code)
+
+  if (!entry) {
+    seen.set(code, {more: 0, files: new Set()})
+
+    return false
+  }
+
+  entry.more++
+  entry.files.add(file)
+
+  return true
 }
 
 interface CompiledCode {
@@ -68,6 +135,8 @@ interface SvelteLoaderContext {
   async(): (error: Error | null, code?: string, map?: unknown) => void
   addDependency(file: string): void
   emitWarning(warning: Error): void
+  rootContext?: string
+  _compilation?: BuildInProgress
   utils: {contextify(context: string, request: string): string}
 }
 
@@ -153,10 +222,18 @@ export default function svelteComponentLoader(
   const warn = (warning: SvelteWarning) =>
     this.emitWarning(new Error(String(warning)))
 
+  const file = path.relative(
+    this.rootContext ?? process.cwd(),
+    this.resourcePath
+  )
+
   const report = (warnings: SvelteWarning[]) => {
     for (const warning of warnings) {
+      // A handler of the project's own decides what it lists.
       if (options.onwarn) options.onwarn(warning, warn)
-      else warn(warning)
+      else if (!isRepeatOfDeprecation(this._compilation, warning, file)) {
+        warn(warning)
+      }
     }
   }
 
