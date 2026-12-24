@@ -559,6 +559,56 @@ describe('a page a compiled page links to', () => {
     expect(compilation.warnings).toHaveLength(0)
   })
 
+  it('names a script and a sheet a linked page loads that do not exist', async () => {
+    const dir = createTempProject({
+      'popup/video.html':
+        '<link rel="stylesheet" href="video.css"><img src="gone.png"><script src="lib/player.js"></script><script src="/served.js"></script>'
+    })
+    const {shipped, compilation} = await runTrace(dir, {
+      ...popup('<a href="video.html">Video</a>'),
+      [POPUP_SCRIPT]: ''
+    })
+
+    // A miss is said once the round ends, after the files are in.
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(shipped).toEqual(['action/video.html'])
+
+    const said = compilation.warnings.map((warning) => warning.message)
+
+    expect(said).toHaveLength(2)
+    expect(compilation.warnings.map((warning) => warning.name)).toEqual([
+      'CopiedPageFileMissing',
+      'CopiedPageFileMissing'
+    ])
+
+    expect(said[0]).toContain(
+      "popup/video.html ships as written and loads 'video.css'"
+    )
+
+    expect(said[1]).toContain(
+      "popup/video.html ships as written and loads 'lib/player.js'"
+    )
+
+    expect(said[1]).toContain('Point the tag at a file that exists')
+  })
+
+  it('stays quiet when the linked page loads files that exist', async () => {
+    const dir = createTempProject({
+      'popup/video.html': '<script src="lib/player.js"></script>',
+      'popup/lib/player.js': 'console.log("play")'
+    })
+    const {shipped, compilation} = await runTrace(dir, {
+      ...popup('<a href="video.html">Video</a>'),
+      [POPUP_SCRIPT]: ''
+    })
+
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(shipped).toEqual(['action/lib/player.js', 'action/video.html'])
+    expect(compilation.warnings).toHaveLength(0)
+  })
+
   it('ships a link of a moved page where that page now asks for it', async () => {
     const dir = createTempProject({
       'popup/about.html':

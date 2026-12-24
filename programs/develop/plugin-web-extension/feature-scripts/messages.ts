@@ -254,6 +254,30 @@ export function getURLDependencyMissing(
   return lines.join('\n')
 }
 
+// A page copied as written has no compile step to notice a missing script,
+// so the tag would only fail once the page is opened.
+export function copiedPageFileMissing(
+  page: string,
+  literal: string,
+  expectedPath: string,
+  foundOutside?: string
+) {
+  const lines: string[] = []
+  lines.push(
+    `${page} ships as written and loads '${literal}', but the file isn't in the output.`
+  )
+
+  lines.push(`${colors.gray('NOT FOUND')} ${colors.underline(expectedPath)}`)
+  lines.push(`The page opens without it.`)
+  lines.push(
+    foundOutside
+      ? moveFileHint(expectedPath, foundOutside)
+      : `Point the tag at a file that exists, or remove the tag.`
+  )
+
+  return lines.join('\n')
+}
+
 // The value names a file that exists, so staying quiet would hide why the
 // extension cannot read it once installed.
 export function manifestNamedFileNotShipped(
