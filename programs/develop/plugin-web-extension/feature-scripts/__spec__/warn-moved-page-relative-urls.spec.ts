@@ -26,6 +26,43 @@ describe('src and href literals a script sets', () => {
     ).toEqual(['a.png', 'c.png', 'd.png', 'b.css'])
   })
 
+  it('reads a template up to the query or hash that closes its path', () => {
+    expect(
+      extractUrlAttributeLiterals(
+        [
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: fixture source text, the placeholder is literal
+          'a.href = `options.html#/rule?id=${ruleId}`',
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: fixture source text, the placeholder is literal
+          'const link = <a href={`history.html?id=${id}`} />',
+          'img.src = `plain.png`',
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: fixture source text, the placeholder is literal
+          'img.src = `icons/icon-${size}.png`'
+        ].join('\n')
+      )
+    ).toEqual(['options.html#/rule?id=', 'history.html?id=', 'plain.png'])
+  })
+
+  it('reads a window the page opens and a place it goes to', () => {
+    expect(
+      extractUrlAttributeLiterals(
+        [
+          'window.open("help.html")',
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: fixture source text, the placeholder is literal
+          'window.open(`options.html#/history?id=${id}`, "_blank")',
+          "location.assign('welcome.html')",
+          'location.replace("done.html#end")',
+          'request.open("GET", "data.json")',
+          'window.open(url)'
+        ].join('\n')
+      )
+    ).toEqual([
+      'help.html',
+      'options.html#/history?id=',
+      'welcome.html',
+      'done.html#end'
+    ])
+  })
+
   it('leaves a comparison, a computed value and a comment alone', () => {
     expect(
       extractUrlAttributeLiterals(
@@ -80,6 +117,37 @@ describe('findMovedPageRelativeUrls', () => {
         literal: './img/deep.svg',
         requested: 'sidebar/img/deep.svg',
         emitted: 'img/deep.svg'
+      }
+    ])
+  })
+
+  it('names a page a template opens with a hash, by the path the template spells', () => {
+    const pages = new Set([...shipped, 'options.html'])
+
+    expect(
+      findMovedPageRelativeUrls(
+        [
+          {
+            source: 'popup.html',
+            output: 'action/index.html',
+            scripts: [
+              {
+                assetName: 'action/index.js',
+                // biome-ignore lint/suspicious/noTemplateCurlyInString: fixture source text, the placeholder is literal
+                text: 'window.open(`options.html#/rule?id=${e}`)'
+              }
+            ]
+          }
+        ],
+        (distRel) => pages.has(distRel)
+      )
+    ).toEqual([
+      {
+        page: 'action/index.html',
+        assetName: 'action/index.js',
+        literal: 'options.html#/rule?id=',
+        requested: 'action/options.html',
+        emitted: 'options.html'
       }
     ])
   })

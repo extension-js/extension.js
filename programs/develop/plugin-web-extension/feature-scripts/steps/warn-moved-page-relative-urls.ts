@@ -22,17 +22,38 @@ const MAX_REPORTED = 20
 
 // src: "x" in a props object, el.src = "x", and src="x" or src={"x"} in JSX.
 const URL_ATTRIBUTE_RE =
-  /\b(?:src|href)["']?\s*[:=]\s*\{?\s*(["'])((?:(?!\1)[^\\\n])+)\1/g
+  /\b(?:src|href)["']?\s*[:=]\s*\{?\s*(["'`])((?:(?!\1)[^\\\n])+)\1/g
 const SET_ATTRIBUTE_RE =
-  /\bsetAttribute\s*\(\s*["'](?:src|href)["']\s*,\s*(["'])((?:(?!\1)[^\\\n])+)\1/g
+  /\bsetAttribute\s*\(\s*["'](?:src|href)["']\s*,\s*(["'`])((?:(?!\1)[^\\\n])+)\1/g
+// A window the page opens and a place it goes to are read against the page.
+const OPENED_ADDRESS_RE =
+  /\b(?:window\s*\.\s*open|location\s*\.\s*(?:assign|replace))\s*\(\s*(["'`])((?:(?!\1)[^\\\n])+)\1/g
 
-// The literal values a script gives a src or href, the way markup would.
+// A template names a file only up to its first expression, and only when a
+// query or a hash has already closed the path by then.
+function writtenPath(literal: string): string | undefined {
+  const at = literal.indexOf('${')
+  if (at === -1) return literal
+
+  const head = literal.slice(0, at)
+
+  return /[?#]/.test(head) ? head : undefined
+}
+
+// The paths a script gives a src or href the way markup would, or opens.
 export function extractUrlAttributeLiterals(source: string): string[] {
   const code = blankComments(source)
   const literals = new Set<string>()
 
-  for (const pattern of [URL_ATTRIBUTE_RE, SET_ATTRIBUTE_RE]) {
-    for (const match of code.matchAll(pattern)) literals.add(match[2])
+  for (const pattern of [
+    URL_ATTRIBUTE_RE,
+    SET_ATTRIBUTE_RE,
+    OPENED_ADDRESS_RE
+  ]) {
+    for (const match of code.matchAll(pattern)) {
+      const literal = writtenPath(match[2])
+      if (literal) literals.add(literal)
+    }
   }
 
   return [...literals]
