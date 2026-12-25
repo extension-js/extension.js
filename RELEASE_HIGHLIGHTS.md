@@ -45,6 +45,13 @@
 
 ## Highlights
 
+- **`extension --ai-help --save` writes the AI help into the project**, as `extension-ai-help.md` or a file you name, so a coding agent reads it without running the CLI.
+
 ## Also
+
+- A Firefox build leaves out the Chrome-only `key` and `minimum_chrome_version` manifest fields.
+- A page the build copies as written now warns when it loads a script or a stylesheet that is missing.
+- The warning for a page that moved in the output also covers links written as template strings and pages opened with `window.open`, `location.assign` and `location.replace`.
+- A Svelte deprecation that repeats across components is listed once with a count of the rest.
 
 ## Upgrade notes
