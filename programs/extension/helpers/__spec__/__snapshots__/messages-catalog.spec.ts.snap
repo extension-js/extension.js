@@ -218,6 +218,8 @@ exports[`extension message catalogs > matches the exported message surface 1`] =
     "actionNotDeclared: function(1)",
     "actionNotDeclaredPlain: function(1)",
     "actionNotDeclaredStep: function(1)",
+    "aiHelpSaveFailed: function(2)",
+    "aiHelpSaved: function(1)",
     "alreadyNamesEngine: function(2)",
     "availableCommandsBlock: function(0)",
     "binaryFlagOtherEngine: function(4)",

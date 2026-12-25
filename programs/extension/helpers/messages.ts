@@ -543,6 +543,7 @@ ${'Common options'}
 - ${code('--ai-help')}                                 Show AI-assistant oriented help and tips
 - ${code('--output')} ${arg('<pretty|json>')}          Result format for ${code('--ai-help')} and machine-readable command results (default: pretty)
   ${code('--format')} and ${code('--wait-format')} still work as deprecated aliases of ${code('--output')}
+- ${code('--save')} ${arg('[file]')}                   With ${code('--ai-help')}, write the help into the project for a coding agent to read (default: extension-ai-help.md)
 - ${code('--help')}                                    Show help output
 - ${code('--port')} ${arg('<number>')}                 Development server port (default: 8080, use 0 for OS-assigned)
 - ${code('--strict-port')}                             Fail when the port is in use instead of moving to the next free one
@@ -1099,6 +1100,11 @@ export function programAIHelpJSON(version: string): ProgramAIHelpJSON {
           'Result format for --ai-help (--format is a deprecated alias)'
       },
       {
+        name: '--save',
+        description:
+          'With --ai-help, write the help to a file in the project instead of printing it. Takes an optional file path. Defaults to extension-ai-help.md, or extension-ai-help.json with --output json.'
+      },
+      {
         name: '--verbosity',
         values: ['silent', 'error', 'warn', 'info', 'debug'],
         default: 'info',
@@ -1273,6 +1279,20 @@ export function invalidAIHelpFormat(value: string) {
   return (
     `${getLoggingPrefix('error')} ${label}\n` +
     `${colors.red('Pass')} ${arg('pretty')} ${colors.red('or')} ${arg('json')}${colors.red(', for example')} ${code('extension --ai-help --output json')}${colors.red('.')}`
+  )
+}
+
+export function aiHelpSaved(file: string) {
+  return (
+    `${getLoggingPrefix('success')} Saved the AI help to ${colors.underline(file)}\n` +
+    `Point your coding agent at that file. Run the command again after an upgrade to refresh it.`
+  )
+}
+
+export function aiHelpSaveFailed(file: string, reason: string) {
+  return (
+    `${getLoggingPrefix('error')} Can't save the AI help to ${colors.underline(file)}\n` +
+    `${colors.red(reason)}`
   )
 }
 

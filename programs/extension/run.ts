@@ -6,6 +6,9 @@
 //  ╚═════╝╚══════╝╚═╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import {stripVTControlCharacters} from 'node:util'
 import {Command, CommanderError, Option} from 'commander'
 import {registerActCommands} from './commands/act'
 import {registerBuildCommand} from './commands/build'
@@ -132,6 +135,23 @@ function resolveAIHelpFormatFromArgv(argv: string[]): string {
   }
 
   return 'pretty'
+}
+
+// Where --ai-help --save writes, or undefined when the text is only printed.
+// A value that starts with a dash is the next flag, not a file.
+function resolveAIHelpSaveFile(
+  argv: string[],
+  format: string
+): string | undefined {
+  const given = scanArgvValue(argv, '--save')
+  if (given === undefined) return undefined
+
+  const named = given !== '' && !given.startsWith('-')
+
+  return path.resolve(
+    process.cwd(),
+    named ? given : `extension-ai-help.${format === 'json' ? 'json' : 'md'}`
+  )
 }
 
 // Resolves with the exit code the run ended on, or 0 for a session that
@@ -327,6 +347,10 @@ async function runUntilEnd(argv: string[], deps: RunDeps): Promise<number> {
     .version(String(cliPackageJson.version))
     .option('--no-telemetry', 'disable anonymous telemetry for this run')
     .option('--ai-help', 'show AI-assistant oriented help and tips')
+    .option(
+      '--save [file]',
+      'with --ai-help, write the help into the project for a coding agent'
+    )
     .addOption(
       // Deprecated alias of --output, --ai-help only. A visible root --output
       // would swallow every subcommand's own --output, so commander never
@@ -368,28 +392,45 @@ async function runUntilEnd(argv: string[], deps: RunDeps): Promise<number> {
   async function runAIHelp(): Promise<number> {
     const format = resolveAIHelpFormatFromArgv(argv).trim().toLowerCase()
 
-    if (format === 'json') {
-      deps.stdout(
-        `${JSON.stringify(
-          messages.programAIHelpJSON(String(cliPackageJson.version)),
-          null,
-          2
-        )}\n`
-      )
-
-      await exitAfterDrain(0, {exit: deps.exit})
-
-      return 0
-    }
-
-    if (format !== 'pretty') {
+    if (format !== 'json' && format !== 'pretty') {
       deps.stderr(`${messages.invalidAIHelpFormat(format)}\n`)
       await exitAfterDrain(1, {exit: deps.exit})
 
       return 1
     }
 
-    deps.stdout(`${messages.programAIHelp()}\n`)
+    const text =
+      format === 'json'
+        ? `${JSON.stringify(
+            messages.programAIHelpJSON(String(cliPackageJson.version)),
+            null,
+            2
+          )}\n`
+        : `${messages.programAIHelp()}\n`
+    const saveFile = resolveAIHelpSaveFile(argv, format)
+
+    if (!saveFile) {
+      deps.stdout(text)
+      await exitAfterDrain(0, {exit: deps.exit})
+
+      return 0
+    }
+
+    try {
+      fs.mkdirSync(path.dirname(saveFile), {recursive: true})
+      // An agent reads the file as plain text, so the terminal colors stay out.
+      fs.writeFileSync(saveFile, stripVTControlCharacters(text).trimStart())
+    } catch (error) {
+      deps.stderr(
+        `${messages.aiHelpSaveFailed(saveFile, (error as Error).message)}\n`
+      )
+
+      await exitAfterDrain(1, {exit: deps.exit})
+
+      return 1
+    }
+
+    deps.stdout(`${messages.aiHelpSaved(saveFile)}\n`)
     await exitAfterDrain(0, {exit: deps.exit})
 
     return 0
