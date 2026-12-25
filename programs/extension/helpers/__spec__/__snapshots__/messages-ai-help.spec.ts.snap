@@ -224,6 +224,10 @@ exports[`programAIHelp > matches the published AI-help JSON contract shape 1`] =
       ],
     },
     {
+      "description": "With --ai-help, write the help to a file in the project instead of printing it. Takes an optional file path. Defaults to extension-ai-help.md, or extension-ai-help.json with --output json.",
+      "name": "--save",
+    },
+    {
       "default": "info",
       "description": "How much build, dev, start, preview, create and install print. silent keeps only the message of a failure that ends the run. --silent equals silent and --debug equals debug, and a flag that names a different level beside it fails with E_INVALID_OPTION. Also the verbosity key of a commands block in extension.config.js, which a flag overrides. Machine output (--output json frames, ready.json, events.ndjson) is never filtered.",
       "name": "--verbosity",

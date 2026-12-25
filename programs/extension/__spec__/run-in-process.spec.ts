@@ -1,3 +1,6 @@
+import * as fs from 'node:fs'
+import * as os from 'node:os'
+import * as path from 'node:path'
 import {stripVTControlCharacters} from 'node:util'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {type RunDeps, run} from '../run'
@@ -116,6 +119,79 @@ describe('run() in process', () => {
       '⏵⏵⏵ Error: Missing value for --output.\n' +
         'Pass pretty or json, for example extension --ai-help --output json.\n'
     )
+  })
+
+  describe('--ai-help --save', () => {
+    let project: string
+    let cwd: ReturnType<typeof vi.spyOn>
+
+    beforeEach(() => {
+      project = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-help-save-'))
+      cwd = vi.spyOn(process, 'cwd').mockReturnValue(project)
+    })
+
+    afterEach(() => {
+      cwd.mockRestore()
+      fs.rmSync(project, {recursive: true, force: true})
+    })
+
+    it('writes the help into the project without terminal colors', async () => {
+      const fake = fakeDeps()
+
+      expect(await run(argv('--ai-help', '--save'), fake.deps)).toBe(0)
+
+      const file = path.join(project, 'extension-ai-help.md')
+      const saved = fs.readFileSync(file, 'utf8')
+
+      expect(saved).toContain('Managed dependencies (important)')
+      // eslint-disable-next-line no-control-regex
+      expect(saved).not.toMatch(/\u001b\[/)
+      expect(saved.startsWith('\n')).toBe(false)
+      expect(fake.stdout()).toContain(`Saved the AI help to ${file}\n`)
+      expect(fake.stdout()).not.toContain('Managed dependencies (important)')
+    })
+
+    it('writes the JSON help to a named file in a new folder', async () => {
+      const fake = fakeDeps()
+
+      expect(
+        await run(
+          argv('--ai-help', '--output', 'json', '--save', 'docs/agents.json'),
+          fake.deps
+        )
+      ).toBe(0)
+
+      const saved = JSON.parse(
+        fs.readFileSync(path.join(project, 'docs', 'agents.json'), 'utf8')
+      )
+
+      expect(Array.isArray(saved.commands)).toBe(true)
+    })
+
+    it('reads a flag after --save as a flag, and names the JSON default', async () => {
+      const fake = fakeDeps()
+
+      expect(
+        await run(argv('--ai-help', '--save', '--output', 'json'), fake.deps)
+      ).toBe(0)
+
+      expect(fs.existsSync(path.join(project, 'extension-ai-help.json'))).toBe(
+        true
+      )
+    })
+
+    it('says why when the file cannot be written', async () => {
+      const fake = fakeDeps()
+
+      fs.writeFileSync(path.join(project, 'taken'), '')
+
+      expect(
+        await run(argv('--ai-help', '--save', 'taken/help.md'), fake.deps)
+      ).toBe(1)
+
+      expect(fake.stdout()).toBe('')
+      expect(fake.stderr()).toContain("Can't save the AI help to")
+    })
   })
 
   it('refuses a removed flag before parsing', async () => {
