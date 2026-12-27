@@ -53,5 +53,7 @@
 - A page the build copies as written now warns when it loads a script or a stylesheet that is missing.
 - The warning for a page that moved in the output also covers links written as template strings and pages opened with `window.open`, `location.assign` and `location.replace`.
 - A Svelte deprecation that repeats across components is listed once with a count of the rest.
+- A file named by a script the service worker loads with `importScripts`, such as an icon passed to `action.setIcon`, ships beside the worker, where Chromium reads it.
+- In a headed Chromium dev session, an options page the extension opens on install no longer carries the "unsupported command-line flag" bar.
 
 ## Upgrade notes
