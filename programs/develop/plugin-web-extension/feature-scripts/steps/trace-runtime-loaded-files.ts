@@ -1099,7 +1099,10 @@ export class TraceRuntimeLoadedFiles {
       )) {
         // Runtime resolution base is the asset's own URL directory: page
         // scripts sit beside their page in dist, workers fetch off the worker URL.
-        const distRel = resolveExtensionPath(literal, ownAddressOf(asset.name))
+        const distRel = resolveExtensionPath(
+          literal,
+          ownAddressOf(run, asset.name)
+        )
         if (!distRel || seen.has(distRel)) continue
 
         seen.add(distRel)
@@ -2351,7 +2354,9 @@ export class TraceRuntimeLoadedFiles {
         asset.name.startsWith('content_scripts/') ||
         asset.name.startsWith('scripts/')
       const loaders = pages.get(asset.name)
-      const bases = inWebPage ? [] : (loaders ?? [ownAddressOf(asset.name)])
+      const bases = inWebPage
+        ? []
+        : (loaders ?? [ownAddressOf(run, asset.name)])
       // The build hash is a string of every dev entry, so the whole list is
       // new on each build. The paths in it and what they prove are not.
       const literals = run.scan(asset, 'namedPaths', (text) => {
@@ -2453,7 +2458,7 @@ export class TraceRuntimeLoadedFiles {
         asset.name.startsWith('scripts/')
       const bases = inWebPage
         ? []
-        : (pages.get(asset.name) ?? [ownAddressOf(asset.name)])
+        : (pages.get(asset.name) ?? [ownAddressOf(run, asset.name)])
       // A prefix a markup string holds is cut out of a longer string, so
       // the walk over whole strings never meets it.
       const inMarkup = inWebPage
@@ -3322,9 +3327,16 @@ class TraceRun {
       return [{dist: '', source: ''}]
     }
 
-    if (assetName === EMITTED_WORKER_PATH) {
+    // A file the worker imports runs in the worker, so the browser reads
+    // its relative paths from the worker's address, not the file's own.
+    if (this.workerScope.has(assetName)) {
       return typeof workerRef === 'string'
-        ? [{dist: assetName, source: unixify(workerRef).replace(/^\/+/, '')}]
+        ? [
+            {
+              dist: EMITTED_WORKER_PATH,
+              source: unixify(workerRef).replace(/^\/+/, '')
+            }
+          ]
         : undefined
     }
 
@@ -6240,8 +6252,11 @@ export function pathsEveryMentionFollows(
 
 // The scripts of background.scripts run in a page the browser generates at
 // the root, so a relative path in them is read from there, not background/.
-function ownAddressOf(assetName: string): string {
-  return assetName === EMITTED_BACKGROUND_SCRIPTS_PATH ? '' : assetName
+function ownAddressOf(run: TraceRun, assetName: string): string {
+  if (assetName === EMITTED_BACKGROUND_SCRIPTS_PATH) return ''
+
+  // A file the worker imports reads its paths from where the worker sits.
+  return run.workerScope.has(assetName) ? EMITTED_WORKER_PATH : assetName
 }
 
 // A whole string set as an element's src or href, which the browser reads
