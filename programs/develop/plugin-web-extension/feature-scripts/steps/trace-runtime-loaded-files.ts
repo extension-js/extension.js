@@ -2580,6 +2580,26 @@ export class TraceRuntimeLoadedFiles {
             entryDir &&
             path.resolve(entryDir) !== path.resolve(manifestDir)
           ) {
+            // Chromium asks beside the worker, where the author kept none,
+            // so the call fails in the source too and the fix is theirs.
+            if (
+              base === EMITTED_WORKER_PATH &&
+              nearby.length === 0 &&
+              names.length > 0 &&
+              !isGeckoBasedBrowser(String(this.browser))
+            ) {
+              run.warn(
+                'WorkerRelativePathMissesRootFiles',
+                asset.name,
+                messages.workerRelativePathMissesRootFiles(
+                  asset.name,
+                  literal,
+                  unixify(path.relative(manifestDir, entryDir)),
+                  reference.folder
+                )
+              )
+            }
+
             continue
           }
 

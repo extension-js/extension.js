@@ -47,4 +47,43 @@ describe('a file named by a script the worker imports', () => {
     expect(list('background/lit')).toEqual(['on.png'])
     expect(list('js')).toEqual(['bg.js'])
   }, 120_000)
+
+  it('warns when a worker kept in a folder names root files by a relative path', async () => {
+    const root = tempFolder('extjs-foldered-worker-root-files-')
+
+    writeProjectFiles(root, {
+      'package.json': JSON.stringify({
+        private: true,
+        name: 'foldered-worker-root-files',
+        version: '0.0.0'
+      }),
+      'manifest.json': JSON.stringify({
+        manifest_version: 3,
+        name: 'foldered-worker-root-files',
+        version: '1.0.0',
+        action: {},
+        background: {service_worker: 'js/sw.js'}
+      }),
+      'js/sw.js': 'importScripts("/js/bg.js")\n',
+      'js/bg.js':
+        'function show(tabId, icon) {\n  chrome.action.setIcon({tabId, path: "apps/" + icon})\n}\nchrome.runtime.onMessage.addListener((m, s) => show(s.tab.id, m.icon))\n',
+      'apps/a.png': 'PNG',
+      'apps/b.png': 'PNG'
+    })
+
+    const summary = await buildProject(root, {mode: 'production'})
+    const dist = path.join(root, 'dist', 'chrome')
+    const said = JSON.stringify(summary)
+
+    expect(summary.errors_count).toBe(0)
+    expect(summary.warnings_count).toBe(1)
+    expect(said).toContain("names files that start with 'apps/'")
+    expect(said).toContain('/apps/')
+    expect(fs.existsSync(path.join(dist, 'background', 'apps'))).toBe(false)
+    expect(fs.existsSync(path.join(dist, 'js', 'apps'))).toBe(false)
+    expect(fs.readdirSync(path.join(dist, 'apps')).sort()).toEqual([
+      'a.png',
+      'b.png'
+    ])
+  }, 120_000)
 })

@@ -529,6 +529,7 @@ exports[`develop message catalogs > matches the exported message surface 1`] = `
     "webkitDroppedPageOpened: function(4)",
     "workerFileMissing: function(6)",
     "workerFileNotBesideCaller: function(6)",
+    "workerRelativePathMissesRootFiles: function(4)",
     "workerStartedFromPageContext: function(2)",
   ],
   "plugin-web-extension/feature-web-resources/web-resources-lib/messages.ts": [
