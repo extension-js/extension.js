@@ -6,7 +6,12 @@
 // ╚═════╝ ╚══════╝  ╚═══╝     ╚═╝    ╚═════╝  ╚═════╝ ╚══════╝╚══════╝
 // MIT License (c) 2020–present Cezar Augusto & the Extension.js authors, presence implies inheritance
 
-import {createExtensionsPageTab, handleFirstRun} from './define-initial-tab'
+import {
+  createExtensionsPageTab,
+  handleFirstRun,
+  swapTakenStartTab,
+  watchBlankStartTab
+} from './define-initial-tab'
 import {readSessionFlags, sessionBrowser} from './session-flags'
 import {isStartPage} from './start-pages'
 
@@ -133,7 +138,8 @@ MIT (c) ${new Date().getFullYear()} - Cezar Augusto and the Extension.js authors
         return
       }
 
-      createExtensionsPageTab(initialTab)
+      watchBlankStartTab(initialTab, url)
+      createExtensionsPageTab(await swapTakenStartTab(initialTab, url))
     })
   } catch {
     // Ignore

@@ -170,7 +170,12 @@ function swapStartTab(tabId: number, url?: string, browser?: string) {
 
           const at = String(current.url || current.pendingUrl || '')
 
-          if (at && !isStartPage(at, browser)) return
+          if (at && !isStartPage(at, browser)) {
+            // The extension's own page can land in it after the check.
+            void swapTakenStartTab(current, at)
+
+            return
+          }
 
           chrome.tabs.remove(tabId, () => void chrome.runtime.lastError)
         })
@@ -179,6 +184,70 @@ function swapStartTab(tabId: number, url?: string, browser?: string) {
   } catch {
     reuse()
   }
+}
+
+// An options page the extension opens on install loads into the start tab,
+// which carries the launch warnings, so a copy in a new tab takes its place.
+export async function swapTakenStartTab(
+  tab: chrome.tabs.Tab,
+  url: string
+): Promise<chrome.tabs.Tab> {
+  if (typeof tab.id !== 'number') return tab
+
+  const owners = (await getDevExtensions()).map(
+    (extension) => `chrome-extension://${extension.id}/`
+  )
+
+  if (!owners.some((owner) => url.startsWith(owner))) return tab
+
+  return new Promise((resolve) => {
+    try {
+      chrome.tabs.create(
+        {url, active: tab.active !== false, index: tab.index ?? 0},
+        (created) => {
+          if (chrome.runtime.lastError || typeof created?.id !== 'number') {
+            resolve(tab)
+
+            return
+          }
+
+          chrome.tabs.remove(tab.id as number, () => {
+            void chrome.runtime.lastError
+            resolve(created)
+          })
+        }
+      )
+    } catch {
+      resolve(tab)
+    }
+  })
+}
+
+// How long a blank start tab is watched for the extension's own page.
+const TAKEN_START_TAB_WATCH_MS = 10000
+
+// A start tab still blank when it is checked can be taken a moment later.
+export function watchBlankStartTab(tab: chrome.tabs.Tab, url: string) {
+  if (typeof tab.id !== 'number' || (url && url !== 'about:blank')) return
+
+  const onUpdated = (
+    id: number,
+    _change: chrome.tabs.OnUpdatedInfo,
+    updated: chrome.tabs.Tab
+  ) => {
+    const at = String(updated.url || updated.pendingUrl || '')
+
+    if (id !== tab.id || !at || at === 'about:blank') return
+
+    chrome.tabs.onUpdated.removeListener(onUpdated)
+    void swapTakenStartTab(updated, at)
+  }
+
+  chrome.tabs.onUpdated.addListener(onUpdated)
+  setTimeout(
+    () => chrome.tabs.onUpdated.removeListener(onUpdated),
+    TAKEN_START_TAB_WATCH_MS
+  )
 }
 
 export type FirstRunOptions = {
