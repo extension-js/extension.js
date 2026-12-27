@@ -22,6 +22,7 @@ let startTabNow: Tab
 let didRun: boolean
 let refuseExtensionsTab: boolean
 let onUpdatedListeners: Array<OnUpdatedListener>
+let devExtensions: unknown[]
 
 function later(fn: () => void) {
   setTimeout(fn, 0)
@@ -36,6 +37,7 @@ function installChrome() {
   didRun = false
   refuseExtensionsTab = false
   onUpdatedListeners = []
+  devExtensions = []
 
   const chromeMock = {
     runtime: {
@@ -44,7 +46,7 @@ function installChrome() {
       getURL: (p: string) => `chrome-extension://companion/${p}`
     },
     management: {
-      getAll: (cb: (list: unknown[]) => void) => later(() => cb([]))
+      getAll: (cb: (list: unknown[]) => void) => later(() => cb(devExtensions))
     },
     storage: {
       local: {
@@ -153,6 +155,89 @@ describe('companion first run', () => {
 
     expect(removed).toEqual([])
     expect(updates.some((u) => u.url)).toBe(false)
+  })
+
+  it('swaps a start tab the extension loaded its own page into', async () => {
+    const taken = {
+      id: START_TAB.id,
+      url: 'chrome-extension://dev/options.html',
+      index: 0,
+      active: true
+    }
+
+    activeQueries = [taken]
+    devExtensions = [
+      {
+        id: 'dev',
+        name: 'dev',
+        type: 'extension',
+        installType: 'development',
+        enabled: true
+      }
+    ]
+
+    await initManagerUI()
+    await settle()
+
+    expect(creates[0]).toEqual({
+      url: 'chrome-extension://dev/options.html',
+      active: true,
+      index: 0
+    })
+
+    expect(removed).toEqual([START_TAB.id])
+  })
+
+  it('swaps a blank start tab the extension takes after the check', async () => {
+    activeQueries = [{id: START_TAB.id, url: 'about:blank'}]
+    devExtensions = [
+      {
+        id: 'dev',
+        name: 'dev',
+        type: 'extension',
+        installType: 'development',
+        enabled: true
+      }
+    ]
+
+    await initManagerUI()
+    await settle()
+
+    expect(removed).toEqual([])
+
+    for (const listener of onUpdatedListeners) {
+      listener(
+        START_TAB.id,
+        {status: 'complete'},
+        {id: START_TAB.id, url: 'chrome-extension://dev/options.html'}
+      )
+    }
+
+    await settle()
+
+    expect(removed).toEqual([START_TAB.id])
+    expect(
+      creates.some((c) => c.url === 'chrome-extension://dev/options.html')
+    ).toBe(true)
+  })
+
+  it('keeps a start tab that holds a page of no extension in development', async () => {
+    activeQueries = [{id: START_TAB.id, url: 'chrome-extension://other/a.html'}]
+    devExtensions = [
+      {
+        id: 'dev',
+        name: 'dev',
+        type: 'extension',
+        installType: 'development',
+        enabled: true
+      }
+    ]
+
+    await initManagerUI()
+    await settle()
+
+    expect(removed).toEqual([])
+    expect(creates.some((c) => c.url?.includes('other'))).toBe(false)
   })
 
   it('reuses the start tab when the new extensions tab is refused', async () => {
