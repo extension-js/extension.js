@@ -652,6 +652,36 @@ export function workerFileNotBesideCaller(
   return lines.join('\n')
 }
 
+const LEADING_DOT_SLASH = /^\.?\//
+
+// A worker kept in a folder names files the author keeps at the root, by a
+// path Chromium reads from the worker's folder, so the source fails as well.
+export function workerRelativePathMissesRootFiles(
+  assetName: string,
+  literal: string,
+  workerFolder: string,
+  rootFolder: string
+) {
+  const rooted = `/${literal.replace(LEADING_DOT_SLASH, '')}`
+  const lines: string[] = []
+  lines.push(
+    `${assetName} names files that start with '${literal}', and Chromium reads that path from the folder of the service worker, where no such file is.`
+  )
+
+  lines.push(
+    `${colors.gray('ASKED')} ${colors.underline(`${workerFolder}/${rootFolder}/`)}`
+  )
+
+  lines.push(`${colors.gray('FOUND')} ${colors.underline(`${rootFolder}/`)}`)
+  lines.push(
+    `Firefox reads the path from the extension root, so the same call works there.`
+  )
+
+  lines.push(`Start the path at the extension root: ${colors.blue(rooted)}.`)
+
+  return lines.join('\n')
+}
+
 // Markup kept in a string asks for its files beside the page that shows it,
 // and no page of the build loads the script that holds this one.
 export function markupStringFileAddressGuessed(

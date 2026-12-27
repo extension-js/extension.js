@@ -55,5 +55,6 @@
 - A Svelte deprecation that repeats across components is listed once with a count of the rest.
 - A file named by a script the service worker loads with `importScripts`, such as an icon passed to `action.setIcon`, ships beside the worker, where Chromium reads it.
 - In a headed Chromium dev session, an options page the extension opens on install no longer carries the "unsupported command-line flag" bar.
+- A Chromium build warns when a service worker kept in a folder names files at the extension root by a relative path, and names the leading slash that fixes it.
 
 ## Upgrade notes

@@ -84,6 +84,7 @@ export const NAMED_CODES: Record<string, ErrorCode> = {
   PageWorkerFileMissing: CODES.E_SCRIPT_DEP_MISSING,
   PageWorkerFileNotBesidePage: CODES.E_SCRIPT_DEP_MISSING,
   PageWorkerCompiledSource: CODES.E_SCRIPT_DEP_MISSING,
+  WorkerRelativePathMissesRootFiles: CODES.E_SCRIPT_DEP_MISSING,
   MarkupStringFileAddressGuessed: CODES.E_SCRIPT_DEP_MISSING,
   WebkitDroppedPageOpened: CODES.E_SCRIPT_DEP_MISSING,
   NodeBuiltinNotAvailable: CODES.E_MODULE_NOT_FOUND,
