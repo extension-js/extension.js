@@ -22,13 +22,13 @@
       "launch-editor": "^2.14.2",
       "follow-redirects": "^1.16.2",
       "which": "^4.0.0",
-      "js-yaml@4": "^4.3.2",
+      "js-yaml@4": "^4.3.3",
       "read-yaml-file": "^2.1.0",
       "image-size@2": "2.0.4",
       "probe-image-size": "^7.5.0",
       "parse5": "^8.1.1",
-      "minimatch@10": "^11.0.10",
-      "minimatch@3": "^11.0.10",
+      "minimatch@10": "^11.0.25",
+      "minimatch@3": "^11.0.25",
       "css-what": "^8.1.0"
     }
   },

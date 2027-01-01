@@ -121,7 +121,7 @@
     "semver": "^7.7.3",
     "vivaldi-location2": "2.1.1",
     "waterfox-location": "2.1.1",
-    "ws": "^8.23.0",
+    "ws": "^8.23.4",
     "wsl-support": "0.1.0",
     "yandex-location": "2.1.1",
     "zen-location": "1.0.0"
