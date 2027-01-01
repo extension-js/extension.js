@@ -346,12 +346,24 @@ function runInFakeSafari(
   const systemEvents = {
     processes: {
       whose:
-        ({name, unixId}: {name?: string; unixId?: number}) =>
+        ({
+          name,
+          unixId,
+          frontmost
+        }: {
+          name?: string
+          unixId?: number
+          frontmost?: boolean
+        }) =>
         () =>
           Object.entries(processes)
-            .filter(([key, el]) =>
-              unixId === undefined ? key === name : el.attrs.pid === unixId
-            )
+            .filter(([key, el]) => {
+              if (frontmost) return el.attrs.frontmost === true
+
+              return unixId === undefined
+                ? key === name
+                : el.attrs.pid === unixId
+            })
             .map(([, el]) => jxa(el))
     }
   }
@@ -557,6 +569,38 @@ describe('the real click that selects a row in Settings', () => {
       ok: false,
       error:
         'no Edit Websites… button for the selected row: a window of Safari Technology Preview lies over the row in Settings, so the row was not clicked. Move that window away, then run again'
+    })
+  })
+
+  it('a step that fails behind another app names the app that took the front', () => {
+    vi.useFakeTimers({toFake: ['Date']})
+    const answer = runInFakeSafari(otherWebsitesScript(checkbox, 'allow'), {
+      Safari: safariWithRow(),
+      Cursor: element('AXApplication', {
+        pid: 777,
+        name: 'Cursor',
+        frontmost: true
+      })
+    })
+
+    expect(answer).toEqual({
+      ok: false,
+      error:
+        'no Edit Websites… button for the selected row. Cursor took the front from Safari while this step ran, and the windows of Safari cannot be read from behind it: leave Safari in front, then run again'
+    })
+  })
+
+  it('a step that fails with Safari in front keeps its own words', () => {
+    vi.useFakeTimers({toFake: ['Date']})
+    const safari = safariWithRow()
+    safari.attrs.frontmost = true
+    const answer = runInFakeSafari(otherWebsitesScript(checkbox, 'allow'), {
+      Safari: safari
+    })
+
+    expect(answer).toEqual({
+      ok: false,
+      error: 'no Edit Websites… button for the selected row'
     })
   })
 

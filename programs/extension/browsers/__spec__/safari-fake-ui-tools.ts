@@ -239,7 +239,14 @@ export function fakeSafariUiTools(
         }
 
         case 'shortcut':
-          return ok({ok: true, listed: listed(), shortcut: state.shortcut})
+          return ok({
+            ok: true,
+            listed: listed(),
+            shortcut: state.shortcut,
+            ...(state.madeWindows && head?.automation
+              ? {madeWindows: state.madeWindows}
+              : {})
+          })
         case 'button':
           return ok({
             ok: true,

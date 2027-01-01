@@ -723,7 +723,9 @@ async function holdWebDriverSession(
 
   await closeSafariWebDriverSessions()
 
-  const outcome = await openSafariWebDriverSession(tools)
+  const outcome = await openSafariWebDriverSession(tools, {
+    browserName: app.pinned ? app.name : undefined
+  })
 
   if (outcome.session) {
     const {port, sessionId} = outcome.session

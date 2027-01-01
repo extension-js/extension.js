@@ -429,11 +429,20 @@ function selectRowOf(proc, id) {
 function detailsOf(w) {
   return first(w, (e) => role(e) === 'AXGroup' && String(attr(e, 'AXIdentifier') || '') === 'Extension Details Box')
 }
+// System Events reads no window of a Safari another app took the front from,
+// so a step that failed behind one names that app as the cause.
+function behindAnotherApp(text) {
+  if (/ is frontmost| holds it/.test(text)) return text
+  const front = frontmostName()
+  if (front === APP || front === 'no app' || front === 'an unknown app') return text
+  return text + '. ' + front + ' took the front from ' + APP + ' while this step ran, and the windows of ' + APP + ' cannot be read from behind it: leave ' + APP + ' in front, then run again'
+}
 function answer(value) {
   if (MADE_WINDOWS.length && value && typeof value === 'object') value.madeWindows = MADE_WINDOWS
+  if (value && value.ok === false && typeof value.error === 'string') value.error = behindAnotherApp(value.error)
   return JSON.stringify(value)
 }
-function failure(error) { return JSON.stringify({ok: false, error: String(error && error.message ? error.message : error)}) }
+function failure(error) { return JSON.stringify({ok: false, error: behindAnotherApp(String(error && error.message ? error.message : error))}) }
 `
 
 function literal(value: string): string {
@@ -669,8 +678,11 @@ ${everyWebsite}    if (!sites) return answer({ok: false, error: 'the Websites pa
 })()`
 }
 
-export function readShortcutScript(checkboxId: string): string {
-  return `${header({kind: 'shortcut', action: 'read', id: checkboxId})}${PRELUDE}
+export function readShortcutScript(
+  checkboxId: string,
+  automation = false
+): string {
+  return `${header({kind: 'shortcut', action: 'read', id: checkboxId, ...(automation ? {automation} : {})})}${PRELUDE}
 (() => {
   try {
     const proc = safari()

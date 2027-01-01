@@ -603,6 +603,29 @@ describe('safari ui readers', () => {
     })
   })
 
+  it('a shortcut read in the automation Safari closes the window it made', async () => {
+    const tools = fakeSafariUiTools({
+      unsigned: 1,
+      registered: true,
+      madeWindows: [41]
+    })
+
+    expect((await readShortcut({bundleId: BUNDLE}, tools, true)).listed).toBe(
+      true
+    )
+
+    expect(tools.state.closedWindows).toEqual([41])
+  })
+
+  it('a shortcut read in a regular Safari makes and closes no window', async () => {
+    const tools = fakeSafariUiTools({madeWindows: [41]})
+
+    await readShortcut({bundleId: BUNDLE}, tools)
+
+    expect(tools.state.closedWindows).toBeUndefined()
+    expect(tools.calls).not.toContain('close-windows')
+  })
+
   it('says when the button is not on the toolbar', async () => {
     const tools = fakeSafariUiTools({button: null})
     expect((await readToolbarButton({bundleId: BUNDLE}, tools)).found).toBe(

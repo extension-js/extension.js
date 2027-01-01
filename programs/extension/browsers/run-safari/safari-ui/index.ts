@@ -667,14 +667,29 @@ export interface ShortcutReading {
 
 export async function readShortcut(
   target: SafariExtensionTarget,
-  tools: SafariUiTools = createSafariUiTools()
+  tools: SafariUiTools = createSafariUiTools(),
+  automation = false
 ): Promise<ShortcutReading> {
   const checkboxId = extensionCheckboxId(
     target.bundleId,
     target.developmentTeam
   )
-  const answer = await runAnswer(tools, readShortcutScript(checkboxId))
+  const answer = await runAnswer(
+    tools,
+    readShortcutScript(checkboxId, automation)
+  )
   const shown = asText(answer.shortcut)
+  const made = Array.isArray(answer.madeWindows)
+    ? answer.madeWindows.filter((id): id is number => typeof id === 'number')
+    : []
+
+  // The plain window made to reach Settings in an automation Safari has no
+  // use once the read is done. A failed close leaves it open.
+  if (made.length > 0) {
+    try {
+      await tools.runScript(closeWindowsScript(made))
+    } catch {}
+  }
 
   return {
     listed: Boolean(answer.listed),

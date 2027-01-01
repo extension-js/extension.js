@@ -82,6 +82,16 @@ http
             message: 'Could not create a session: Allow Remote Automation is off'
           })
         }
+        const asked = JSON.parse(body).capabilities.alwaysMatch.browserName
+        if (mode === 'own-name' && asked !== 'Safari Technology Preview') {
+          return send(500, {
+            error: 'session not created',
+            message:
+              'Could not create a session: Browser name does not match (requested: ' +
+              asked +
+              '; available: Safari Technology Preview)'
+          })
+        }
         const child = raiseSafari()
         child.on('spawn', () =>
           send(200, {sessionId, capabilities: {browserName: 'Safari'}})
@@ -157,7 +167,7 @@ describe('safari dev session and its safaridriver', () => {
   }
 
   function standInTools(
-    mode: 'ok' | 'refuse' | 'refuse-url' | 'hang' | 'hang-raise',
+    mode: 'ok' | 'refuse' | 'refuse-url' | 'hang' | 'hang-raise' | 'own-name',
     automationMatch?: string
   ) {
     return fakeSafariTools({
@@ -561,6 +571,41 @@ describe('safari dev session and its safaridriver', () => {
     expect(outcome.reason).toBe(
       `the WebDriver session request failed: safaridriver did not answer the session request within 0.4 s. ${blocker}`
     )
+  })
+
+  it('a driver that answers to its own name only is asked again under it', async () => {
+    const tools = standInTools('own-name', fakeSafari)
+    const outcome = await openSafariWebDriverSession(tools, {createMs: 4000})
+
+    expect(outcome.session?.sessionId).toBe(sessionId)
+
+    const asked = fs
+      .readFileSync(driverLog, 'utf8')
+      .split('\n')
+      .filter((line) => line.startsWith('POST /session '))
+      .map((line) => JSON.parse(line.slice('POST /session '.length)))
+      .map((sent) => sent.capabilities.alwaysMatch.browserName)
+
+    expect(asked).toEqual(['safari', 'Safari Technology Preview'])
+    await closeSafariWebDriverSessions()
+  })
+
+  it('a named Safari is asked under its own name first', async () => {
+    const tools = standInTools('own-name', fakeSafari)
+    const outcome = await openSafariWebDriverSession(tools, {
+      createMs: 4000,
+      browserName: 'Safari Technology Preview'
+    })
+
+    expect(outcome.session?.sessionId).toBe(sessionId)
+    expect(
+      fs
+        .readFileSync(driverLog, 'utf8')
+        .split('\n')
+        .filter((line) => line.startsWith('POST /session ')).length
+    ).toBe(1)
+
+    await closeSafariWebDriverSessions()
   })
 
   it('a session request Safari never answers names why and asks once more', async () => {
