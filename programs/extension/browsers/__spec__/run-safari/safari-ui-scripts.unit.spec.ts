@@ -303,6 +303,8 @@ interface FakeElement {
   attrs: Record<string, unknown>
   children: FakeElement[]
   onClick?: () => void
+  // Called when a script writes an attribute, as AXSelected on a row.
+  onSet?: (name: string, value: unknown) => void
 }
 
 function element(
@@ -317,7 +319,16 @@ function element(
 function jxa(el: FakeElement): unknown {
   return {
     role: () => el.role,
-    attributes: {byName: (name: string) => ({value: () => el.attrs[name]})},
+    attributes: {
+      byName: (name: string) =>
+        Object.defineProperty({}, 'value', {
+          get: () => () => el.attrs[name],
+          set: (value: unknown) => {
+            el.attrs[name] = value
+            el.onSet?.(name, value)
+          }
+        })
+    },
     uiElements: () => el.children.map(jxa),
     click: () => el.onClick?.(),
     position: () => el.attrs.position ?? [0, 0],
@@ -528,6 +539,157 @@ describe('a script drives the Safari it was told to', () => {
     expect(
       runInFakeSafari(source, {'Safari Technology Preview': running}).running
     ).toBe(false)
+  })
+})
+
+describe('a row below the visible part of the Extensions list', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const checkbox = extensionCheckboxId(BUNDLE)
+
+  // Settings with a list whose visible part ends above the extension's row.
+  // Selecting the row through Accessibility shows the given details.
+  function safariWithLongList(details: FakeElement[] | null): FakeElement {
+    const window = settingsWindow('Extensions')
+    const row = element('AXRow', {position: [0, 300], size: [200, 40]}, [
+      element('AXCell', {}, [
+        element('AXStaticText', {
+          AXValue: 'My Ext',
+          position: [0, 300],
+          size: [100, 20]
+        }),
+        element('AXCheckBox', {AXIdentifier: checkbox, AXValue: 1})
+      ])
+    ])
+    const first = element('AXRow', {AXSelected: true}, [
+      element('AXCell', {}, [
+        element('AXStaticText', {AXValue: 'Add Extensions'})
+      ])
+    ])
+
+    row.onSet = (name, value) => {
+      if (name !== 'AXSelected' || !value || !details) return
+
+      first.attrs.AXSelected = false
+      window.children.push(
+        element('AXGroup', {AXIdentifier: 'Extension Details Box'}, details)
+      )
+    }
+
+    window.children.push(
+      element('AXScrollArea', {position: [0, 100], size: [200, 100]}, [
+        element('AXTable', {}, [first, row])
+      ])
+    )
+
+    return element(
+      'AXApplication',
+      {pid: 501, name: 'Safari', frontmost: true},
+      [window]
+    )
+  }
+
+  it('is selected through Accessibility, with no mouse click', () => {
+    vi.useFakeTimers({toFake: ['Date']})
+    const screen: FakeScreen = {ownerPid: null, posted: []}
+    const answer = runInFakeSafari(
+      readShortcutScript(checkbox),
+      {
+        Safari: safariWithLongList([element('AXTextField', {AXValue: '⌥⇧H'})])
+      },
+      screen
+    )
+
+    expect(answer).toEqual({ok: true, listed: true, shortcut: '⌥⇧H'})
+    expect(screen.posted).toEqual([])
+  })
+
+  it('a row that still shows no details says what the list holds', () => {
+    vi.useFakeTimers({toFake: ['Date']})
+    const answer = runInFakeSafari(otherWebsitesScript(checkbox, 'allow'), {
+      Safari: safariWithLongList(null)
+    })
+
+    expect(answer).toEqual({
+      ok: false,
+      error:
+        'no Edit Websites… button for the selected row: the Extensions list has 2 rows, "Add Extensions" is the selected one, and the row of this extension is outside the visible part of the list'
+    })
+  })
+
+  it('answers the question when it comes as a dialog window, not a sheet', () => {
+    vi.useFakeTimers({toFake: ['Date']})
+    const details: FakeElement[] = [
+      element('AXButton', {AXTitle: 'Edit Websites…'}),
+      element('AXStaticText', {
+        AXValue: 'You have not allowed this extension on any websites yet.'
+      })
+    ]
+    const safari = safariWithLongList(details)
+    let confirmed = 0
+    const dialog = element('AXWindow', {AXSubrole: 'AXDialog'}, [
+      element('AXButton', {AXTitle: 'Cancel'}),
+      element(
+        'AXButton',
+        {AXTitle: 'Always Allow on Every Website'},
+        [],
+        () => {
+          confirmed += 1
+          details.splice(1, 2)
+          safari.children.splice(safari.children.indexOf(dialog), 1)
+        }
+      )
+    ])
+
+    details.push(
+      element('AXButton', {AXTitle: 'Always Allow on Every Website…'}, [], () =>
+        safari.children.push(dialog)
+      )
+    )
+
+    const answer = runInFakeSafari(
+      otherWebsitesScript(checkbox, 'allow', true),
+      {Safari: safari}
+    )
+
+    expect(confirmed).toBe(1)
+    expect(answer).toMatchObject({
+      ok: true,
+      before: 'Ask',
+      after: 'Allow',
+      everyWebsite: true
+    })
+  })
+
+  it('takes a grant that comes with no confirm sheet in the automation Safari', () => {
+    vi.useFakeTimers({toFake: ['Date']})
+    const details: FakeElement[] = [
+      element('AXButton', {AXTitle: 'Edit Websites…'}),
+      element('AXStaticText', {
+        AXValue: 'You have not allowed this extension on any websites yet.'
+      })
+    ]
+
+    details.push(
+      element('AXButton', {AXTitle: 'Always Allow on Every Website…'}, [], () =>
+        details.splice(1, 2)
+      )
+    )
+
+    const answer = runInFakeSafari(
+      otherWebsitesScript(checkbox, 'allow', true),
+      {Safari: safariWithLongList(details)}
+    )
+
+    expect(answer).toMatchObject({
+      ok: true,
+      listed: true,
+      before: 'Ask',
+      after: 'Allow',
+      everyWebsite: true
+    })
   })
 })
 

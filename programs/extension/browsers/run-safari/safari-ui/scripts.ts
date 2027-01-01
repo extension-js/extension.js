@@ -408,7 +408,44 @@ function rightClick(point) {
   delay(0.12)
   mouse($.kCGEventRightMouseUp, $.kCGMouseButtonRight, point)
 }
+function rowOf(proc, id) {
+  const table = first(settingsWindow(proc), (e) => role(e) === 'AXTable')
+  if (!table) return null
+  return kids(table).filter((r) => role(r) === 'AXRow' && first(r, (e) => role(e) === 'AXCheckBox' && String(attr(e, 'AXIdentifier') || '') === id))[0] || null
+}
+function rowIsSelected(proc, id) {
+  const row = rowOf(proc, id)
+  return Boolean(row && attr(row, 'AXSelected'))
+}
+// What the list shows when the details box never came: how many rows it has,
+// which one is selected, and whether this extension's row is on screen.
+function describeRows(proc, id) {
+  try {
+    const table = first(settingsWindow(proc), (e) => role(e) === 'AXTable')
+    if (!table) return ''
+    const rows = kids(table).filter((r) => role(r) === 'AXRow')
+    const picked = rows.filter((r) => attr(r, 'AXSelected'))[0]
+    const label = picked ? first(picked, (e) => role(e) === 'AXStaticText') : null
+    const name = label ? String(attr(label, 'AXValue') || '') : ''
+    const row = rowOf(proc, id)
+    const area = first(settingsWindow(proc), (e) => role(e) === 'AXScrollArea' && kids(e).some((k) => role(k) === 'AXTable'))
+    let where = ''
+    if (row && area) {
+      const y = center(row).y
+      const top = area.position()[1]
+      if (y < top || y > top + area.size()[1]) where = ', and the row of this extension is outside the visible part of the list'
+    }
+    return ': the Extensions list has ' + rows.length + ' rows, ' + (name ? JSON.stringify(name) + ' is the selected one' : 'none of them selected') + where
+  } catch (e) { return '' }
+}
 function selectRowOf(proc, id) {
+  // A row below the visible part of the list takes no click, so the row is
+  // selected through Accessibility first and clicked only when that fails.
+  const row = rowOf(proc, id)
+  if (row) {
+    try { row.attributes.byName('AXSelected').value = true } catch (e) {}
+    if (wait(() => (rowIsSelected(proc, id) && detailsOf(settingsWindow(proc)) ? 1 : null), 2)) { CLICK_HELD_BY = null; return }
+  }
   const cell = first(settingsWindow(proc), (e) => role(e) === 'AXCell' && kids(e).some((k) => role(k) === 'AXCheckBox' && String(attr(k, 'AXIdentifier') || '') === id))
   const label = cell ? kids(cell).filter((k) => role(k) === 'AXStaticText')[0] : null
   const target = label || checkboxById(settingsWindow(proc), id)
@@ -629,13 +666,29 @@ export function otherWebsitesScript(
       if (!every && !notYet()) { closeSettings(proc); return answer({ok: true, listed: true, before: ${literal(OTHER_WEBSITES_ALLOW)}, after: ${literal(OTHER_WEBSITES_ALLOW)}}) }
       if (!every) return answer({ok: false, error: 'the Websites pane did not open and the row has no ${ALWAYS_ALLOW_TITLE} button'})
       every.click()
-      const confirm = wait(() => {
+      // Safari asks through a confirm sheet, or grants at once with none.
+      const isEvery = (e) => role(e) === 'AXButton' && String(attr(e, 'AXTitle') || '').indexOf(${literal(ALWAYS_ALLOW_TITLE)}) === 0
+      const granted = () => { const d = box(); return Boolean(d && !first(d, isEvery) && !notYet()) }
+      // The question comes as a sheet on Settings or as a dialog window.
+      const asking = () => {
         const sheet = kids(settingsWindow(proc)).filter((k) => role(k) === 'AXSheet')[0]
-        return sheet ? first(sheet, (e) => role(e) === 'AXButton' && String(attr(e, 'AXTitle') || '') === ${literal(ALWAYS_ALLOW_TITLE)}) : null
-      }, 6)
-      if (!confirm) return answer({ok: false, error: 'no confirm sheet after ${ALWAYS_ALLOW_TITLE}'})
-      confirm.click()
-      const gone = wait(() => (kids(settingsWindow(proc)).some((k) => role(k) === 'AXSheet') ? null : 1), 6)
+        if (sheet) return sheet
+        return windows(proc).filter((w) => String(attr(w, 'AXSubrole') || '') === 'AXDialog' && first(w, (e) => role(e) === 'AXButton' && String(attr(e, 'AXTitle') || '') === ${literal(ALWAYS_ALLOW_TITLE)}))[0] || null
+      }
+      const confirm = wait(() => {
+        const asked = asking()
+        if (asked) return first(asked, (e) => role(e) === 'AXButton' && String(attr(e, 'AXTitle') || '') === ${literal(ALWAYS_ALLOW_TITLE)})
+        if (!granted()) return null
+        // Read twice, so a question that shows a moment later is not missed.
+        delay(0.5)
+        return !asking() && granted() ? 'granted' : null
+      }, 8)
+      if (!confirm) return answer({ok: false, error: 'no confirm sheet after ${ALWAYS_ALLOW_TITLE}, and the row still reads as not allowed on any website'})
+      let gone = 1
+      if (confirm !== 'granted') {
+        confirm.click()
+        gone = wait(() => (asking() ? null : 1), 6)
+      }
       const still = notYet()
       closeSettings(proc)
       return answer({ok: true, listed: true, before: 'Ask', after: gone && !still ? ${literal(OTHER_WEBSITES_ALLOW)} : 'Ask', everyWebsite: true})
@@ -654,7 +707,7 @@ export function otherWebsitesScript(
     selectRowOf(proc, ${literal(checkboxId)})
     const box = () => detailsOf(settingsWindow(proc))
     const edit = wait(() => first(box(), (e) => role(e) === 'AXButton' && String(attr(e, 'AXTitle') || '') === ${literal(EDIT_WEBSITES_TITLE)}), 6)
-    if (!edit) return answer({ok: false, error: 'no ${EDIT_WEBSITES_TITLE} button for the selected row' + (CLICK_HELD_BY ? ': a window of ' + CLICK_HELD_BY + ' lies over the row in Settings, so the row was not clicked. Move that window away, then run again' : '')})
+    if (!edit) return answer({ok: false, error: 'no ${EDIT_WEBSITES_TITLE} button for the selected row' + (CLICK_HELD_BY ? ': a window of ' + CLICK_HELD_BY + ' lies over the row in Settings, so the row was not clicked. Move that window away, then run again' : describeRows(proc, ${literal(checkboxId)}))})
     edit.click()
     const sites = wait(() => (String(attr(settingsWindow(proc), 'AXTitle') || '') === 'Websites' ? settingsWindow(proc) : null), 6)
 ${everyWebsite}    if (!sites) return answer({ok: false, error: 'the Websites pane did not open'})
@@ -692,7 +745,7 @@ export function readShortcutScript(
     if (!cb) return answer({ok: true, listed: false, shortcut: null})
     selectRowOf(proc, ${literal(checkboxId)})
     const box = wait(() => detailsOf(settingsWindow(proc)), 6)
-    if (!box) return answer({ok: false, error: 'the row selection showed no details box'})
+    if (!box) return answer({ok: false, error: 'the row selection showed no details box' + describeRows(proc, ${literal(checkboxId)})})
     const field = wait(() => first(detailsOf(settingsWindow(proc)), (e) => role(e) === 'AXTextField'), 6)
     const value = field ? String(attr(field, 'AXValue') || '') : ''
     closeSettings(proc)
