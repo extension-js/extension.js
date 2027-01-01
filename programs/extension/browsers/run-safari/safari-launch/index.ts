@@ -1223,7 +1223,12 @@ async function runSafariPipeline(
 
   if (!host.enableExtension) {
     logger.info?.(
-      messages.safariNextSteps(config.appName, isSigned, signingNote)
+      messages.safariNextSteps(
+        config.appName,
+        isSigned,
+        signingNote,
+        safariApp.name
+      )
     )
   }
 
@@ -1284,7 +1289,12 @@ async function runSafariPipeline(
 
     if (!outcome.enabled) {
       logger.info?.(
-        messages.safariNextSteps(config.appName, isSigned, signingNote)
+        messages.safariNextSteps(
+          config.appName,
+          isSigned,
+          signingNote,
+          safariApp.name
+        )
       )
     }
   } else {

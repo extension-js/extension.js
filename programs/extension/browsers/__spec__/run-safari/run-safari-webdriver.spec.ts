@@ -644,6 +644,10 @@ describe('safari dev session and its safaridriver', () => {
     )
 
     expect(logs).not.toContain(messages.safariPidUnresolved('MyExt'))
+
+    const steps = logs.find((line) => line.includes('One-time setup'))
+    expect(steps).toContain(`${app.name} ▸ Settings ▸ Extensions`)
+    expect(steps).not.toContain('Safari ▸ Settings')
   })
 
   it('pinned Safari, automation off: opens it the plain way and names its own switch', async () => {

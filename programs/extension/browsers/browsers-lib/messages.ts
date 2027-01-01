@@ -1858,20 +1858,22 @@ export const SAFARI_APP_ICON_HELP =
 export function safariNextSteps(
   appName: string,
   signed?: boolean,
-  signing: SafariSigningNote = {}
+  signing: SafariSigningNote = {},
+  // The Safari whose menu the steps walk, when it is not the system one.
+  app = 'Safari'
 ) {
   const name = colors.yellow(appName)
   const unsignedStep = signed
     ? ''
-    : `  ${colors.gray('1.')} Safari ▸ Settings ▸ Developer ▸ Allow unsigned extensions (Safari turns it off at quit, so turn it on after each relaunch)\n`
-  const enableStep = `  ${colors.gray(signed ? '1.' : '2.')} Safari ▸ Settings ▸ Extensions ▸ turn on ${name}\n`
-  const websitesStep = `  ${colors.gray(signed ? '2.' : '3.')} Safari ▸ Settings ▸ Websites ▸ ${name} ▸ For other websites ▸ Allow\n`
+    : `  ${colors.gray('1.')} ${app} ▸ Settings ▸ Developer ▸ Allow unsigned extensions (Safari turns it off at quit, so turn it on after each relaunch)\n`
+  const enableStep = `  ${colors.gray(signed ? '1.' : '2.')} ${app} ▸ Settings ▸ Extensions ▸ turn on ${name}\n`
+  const websitesStep = `  ${colors.gray(signed ? '2.' : '3.')} ${app} ▸ Settings ▸ Websites ▸ ${name} ▸ For other websites ▸ Allow\n`
   const steps =
-    `${getLoggingPrefix('info')} One-time setup to load ${name} in Safari, or pass ${colors.blue('--enable-extension')} to let Extension.js do it:\n` +
+    `${getLoggingPrefix('info')} One-time setup to load ${name} in ${app}, or pass ${colors.blue('--enable-extension')} to let Extension.js do it:\n` +
     unsignedStep +
     enableStep +
     websitesStep +
-    `  ${colors.gray('→')} Use a regular Safari window for this, a trip to Settings from the automation window ends the WebDriver session.\n`
+    `  ${colors.gray('→')} Use a regular ${app} window for this, a trip to Settings from the automation window ends the WebDriver session.\n`
 
   if (signed) {
     const team = signing.team
