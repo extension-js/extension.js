@@ -27,6 +27,7 @@ import {
   stampReadyWebDriver
 } from '../../browsers-lib/ready-stamp'
 import type {BrowserLogger, CompilationLike} from '../../browsers-types'
+import {readPinnedSafariApp, type SafariApp, SYSTEM_SAFARI} from '../safari-app'
 import type {SafariBuildConfig, SafariPluginLike} from '../safari-types'
 import {
   appexPathFor,
@@ -362,9 +363,10 @@ async function enableThroughSafariUi(
   signedTeam: string | null,
   tools: SafariPipelineTools,
   earlierIds: string[],
-  automation = false
+  automation = false,
+  app: SafariApp = SYSTEM_SAFARI
 ): Promise<EnableOutcome> {
-  const uiTools = host.uiTools || createSafariUiTools()
+  const uiTools = host.uiTools || createSafariUiTools(app)
   const team = String(signedTeam || '').trim() || UNSIGNED
   const appexId = `${config.bundleIdentifier}.Extension`
   const stamp = enableStampFor(config, team, earlierIds)
@@ -401,7 +403,7 @@ async function enableThroughSafariUi(
       automation,
       promptWaitMs: host.promptWaitMs,
       onPromptWait: (step, seconds) => {
-        logger.info?.(messages.safariPromptWait(step, seconds))
+        logger.info?.(messages.safariPromptWait(step, seconds, app.name))
       },
       onStep: (step) => {
         stamp.step = step.step
@@ -415,7 +417,8 @@ async function enableThroughSafariUi(
               ? 'already on'
               : step.step === 'websites'
                 ? step.detail
-                : undefined
+                : undefined,
+            app.name
           )
         )
 
@@ -435,7 +438,8 @@ async function enableThroughSafariUi(
         messages.safariEnabled(
           config.appName,
           report.otherWebsites,
-          report.everyWebsite === true
+          report.everyWebsite === true,
+          app.name
         )
       )
 
@@ -707,7 +711,8 @@ async function holdWebDriverSession(
   tools: SafariPipelineTools,
   config: SafariBuildConfig,
   logger: BrowserLogger,
-  startingUrl?: string
+  startingUrl?: string,
+  app: SafariApp = SYSTEM_SAFARI
 ): Promise<HeldSession> {
   const runId = readReadyRunId(config.extensionDir)
   stampReadyWebDriver(
@@ -742,7 +747,7 @@ async function holdWebDriverSession(
     runId
   )
 
-  logger.info?.(messages.safariWebDriverUnavailable(outcome.reason))
+  logger.info?.(messages.safariWebDriverUnavailable(outcome.reason, app))
 
   if (startingUrl) {
     noteStartingUrl(
@@ -781,7 +786,8 @@ const requestWatchers = new Map<string, () => void>()
 function answerWebDriverRequests(
   tools: SafariPipelineTools,
   config: SafariBuildConfig,
-  logger: BrowserLogger
+  logger: BrowserLogger,
+  app: SafariApp = SYSTEM_SAFARI
 ): void {
   const requestPath = webdriverRequestPathFor(readyPathFor(config.extensionDir))
 
@@ -796,7 +802,7 @@ function answerWebDriverRequests(
   requestWatchers.set(
     requestPath,
     watchWebDriverRequests(requestPath, async () => {
-      await holdWebDriverSession(tools, config, logger)
+      await holdWebDriverSession(tools, config, logger, undefined, app)
     })
   )
 }
@@ -825,7 +831,12 @@ async function runSafariPipeline(
   logger: BrowserLogger,
   mode: SafariPipelineMode
 ): Promise<SafariPackageResult> {
-  const tools = host.tools || createSafariTools()
+  // The Safari --safari-binary names, or null when no app can be read there.
+  const pinnedApp = host.safariBinary
+    ? readPinnedSafariApp(host.safariBinary)
+    : null
+  const safariApp = pinnedApp || SYSTEM_SAFARI
+  const tools = host.tools || createSafariTools(safariApp)
   const config = resolveSafariBuildConfig(compilation, host)
   const converterArgs = composeConverterArgs(config)
   const xcodebuildArgs = composeXcodebuildArgs(config)
@@ -1138,17 +1149,29 @@ async function runSafariPipeline(
     )
   }
 
+  // A regular Safari that is open holds the session request, so a dev run
+  // asks the named Safari's driver first and opens it plainly without one.
+  const raisedByDriver = Boolean(pinnedApp && host.announceDevReady)
+
   if (config.safariBinary) {
-    await tools.openSafari(config.safariBinary)
+    logger[pinnedApp ? 'info' : 'warn']?.(
+      pinnedApp
+        ? messages.safariPinnedApp(pinnedApp)
+        : messages.safariBinaryUnreadable(config.safariBinary)
+    )
+
+    if (!raisedByDriver) await tools.openSafari(config.safariBinary)
   }
 
   // Which app is actually on screen decides what a tool should attach to:
   // Safari itself when the caller pinned a Safari binary, otherwise the
   // container app the converter built, which is what a plain run raises.
   const raisedBundleId = config.safariBinary
-    ? 'com.apple.Safari'
+    ? safariApp.bundleId
     : config.bundleIdentifier
-  const browserPid = await tools.resolvePid(raisedBundleId)
+  const browserPid = raisedByDriver
+    ? null
+    : await tools.resolvePid(raisedBundleId)
 
   // The identity and binary are known even when the pid lookup came back
   // empty, so the contract still names the appex a tool has to address.
@@ -1174,13 +1197,38 @@ async function runSafariPipeline(
     )
   }
 
-  if (!browserPid) {
+  if (!browserPid && !raisedByDriver) {
     logger.warn?.(messages.safariPidUnresolved(config.appName))
+  }
+
+  // Once the session request is answered: the named Safari is up through
+  // its driver, or it is opened the plain way, and its pid is stamped.
+  const stampNamedSafari = async (held: HeldSession) => {
+    if (!raisedByDriver || !config.safariBinary) return
+
+    if (!held.session) await tools.openSafari(config.safariBinary)
+
+    const pid = await tools.resolvePid(safariApp.bundleId)
+
+    if (pid) {
+      stampReadyBrowserLaunch(
+        config.extensionDir,
+        {browserPid: pid},
+        readReadyRunId(config.extensionDir)
+      )
+    } else {
+      logger.warn?.(messages.safariPidUnresolved(safariApp.name))
+    }
   }
 
   if (!host.enableExtension) {
     logger.info?.(
-      messages.safariNextSteps(config.appName, isSigned, signingNote)
+      messages.safariNextSteps(
+        config.appName,
+        isSigned,
+        signingNote,
+        safariApp.name
+      )
     )
   }
 
@@ -1209,8 +1257,10 @@ async function runSafariPipeline(
   // is turned on inside the Safari that session raised.
   const early =
     host.enableExtension && host.announceDevReady
-      ? await holdWebDriverSession(tools, config, logger)
+      ? await holdWebDriverSession(tools, config, logger, undefined, safariApp)
       : null
+
+  if (early) await stampNamedSafari(early)
 
   if (host.enableExtension) {
     const outcome = await enableThroughSafariUi(
@@ -1221,14 +1271,17 @@ async function runSafariPipeline(
       signature.team,
       tools,
       registration.earlierIds,
-      Boolean(early?.session)
+      Boolean(early?.session),
+      safariApp
     )
 
     stampReadySafariEnable(config.extensionDir, outcome.stamp, runId)
 
     if (early?.session && outcome.accessible !== false) {
       try {
-        await closeSafariSettings(host.uiTools || createSafariUiTools())
+        await closeSafariSettings(
+          host.uiTools || createSafariUiTools(safariApp)
+        )
       } catch {
         // Settings left open does not end the session this run already holds
       }
@@ -1236,7 +1289,12 @@ async function runSafariPipeline(
 
     if (!outcome.enabled) {
       logger.info?.(
-        messages.safariNextSteps(config.appName, isSigned, signingNote)
+        messages.safariNextSteps(
+          config.appName,
+          isSigned,
+          signingNote,
+          safariApp.name
+        )
       )
     }
   } else {
@@ -1257,7 +1315,15 @@ async function runSafariPipeline(
 
   if (host.announceDevReady) {
     if (!early) {
-      await holdWebDriverSession(tools, config, logger, host.startingUrl)
+      await stampNamedSafari(
+        await holdWebDriverSession(
+          tools,
+          config,
+          logger,
+          host.startingUrl,
+          safariApp
+        )
+      )
     } else if (host.startingUrl) {
       // The page is opened after the switch, so the extension is on for it.
       noteStartingUrl(
@@ -1274,7 +1340,7 @@ async function runSafariPipeline(
       )
     }
 
-    answerWebDriverRequests(tools, config, logger)
+    answerWebDriverRequests(tools, config, logger, safariApp)
     await announceSafariDevSession(host, config, appPath)
   }
 

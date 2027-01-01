@@ -7,9 +7,14 @@
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
 import {spawn} from 'node:child_process'
-import * as os from 'node:os'
-import * as path from 'node:path'
 import {isDebug} from '../../../helpers/messaging'
+import {
+  isAutomationSafariArgs,
+  isRegularSafariArgs,
+  type SafariApp,
+  SYSTEM_SAFARI,
+  safariExtensionRegistryPath
+} from '../safari-app'
 import {detectSafariToolchain, type SafariToolchain} from './toolchain'
 
 // xcodebuild output for a full app build easily reaches megabytes; keep only a
@@ -48,10 +53,10 @@ export interface SafariWebDriverProcess {
 // spawns the real tools; specs hand in fakes and drive the real control flow.
 // Safari keeps its per-extension switches here, keyed by appex id and the
 // team that signed it, which is what Safari Settings reads and writes.
-export const SAFARI_EXTENSION_REGISTRY_PATH = path.join(
-  os.homedir(),
-  'Library/Containers/com.apple.Safari/Data/Library/Safari/WebExtensions/Extensions.plist'
-)
+export const SAFARI_EXTENSION_REGISTRY_PATH =
+  safariExtensionRegistryPath(SYSTEM_SAFARI)
+
+export {isAutomationSafariArgs, isRegularSafariArgs} from '../safari-app'
 
 export interface SafariPipelineTools {
   detectToolchain(): SafariToolchain
@@ -87,23 +92,6 @@ export interface SafariPipelineTools {
     output: string,
     pixels: number
   ): Promise<SafariToolResult>
-}
-
-export function isRegularSafariArgs(args: string): boolean {
-  return (
-    /\/Safari\.app\/Contents\/MacOS\/Safari(\s|$)/.test(args.trim()) &&
-    !isAutomationSafariArgs(args)
-  )
-}
-
-// safaridriver raises Safari with `--automation` in its argv, which is the one
-// mark that tells its instance from a Safari the user opened.
-export function isAutomationSafariArgs(args: string): boolean {
-  const tokens = args.trim().split(/\s+/)
-  const exe = tokens[0] || ''
-  const name = exe.slice(exe.lastIndexOf('/') + 1)
-
-  return name === 'Safari' && tokens.includes('--automation')
 }
 
 // The container app's process is the executable inside its own bundle, which
@@ -260,7 +248,11 @@ export async function readXcodeTeamDefaults(
   return answers.join('\n')
 }
 
-export function createSafariTools(): SafariPipelineTools {
+// Every Safari step of the tools goes by `app`: its driver, its processes
+// and its registry. Unset means the Safari that ships with macOS.
+export function createSafariTools(
+  app: SafariApp = SYSTEM_SAFARI
+): SafariPipelineTools {
   return {
     detectToolchain: () => detectSafariToolchain(),
     runConverter: (args) => runTool('xcrun', args),
@@ -282,16 +274,18 @@ export function createSafariTools(): SafariPipelineTools {
     readSafariExtensionRegistry: async () => {
       const {ok, output} = await runTool(
         'plutil',
-        ['-convert', 'xml1', '-o', '-', SAFARI_EXTENSION_REGISTRY_PATH],
+        ['-convert', 'xml1', '-o', '-', safariExtensionRegistryPath(app)],
         {quiet: true}
       )
 
       return ok ? output : ''
     },
     startWebDriver: (port) =>
-      spawnWebDriverProcess('safaridriver', ['-p', String(port)]),
-    listAutomationPids: () => listPidsWhere(isAutomationSafariArgs),
-    listRegularSafariPids: () => listPidsWhere(isRegularSafariArgs),
+      spawnWebDriverProcess(app.driver, ['-p', String(port)]),
+    listAutomationPids: () =>
+      listPidsWhere((args) => isAutomationSafariArgs(args, app)),
+    listRegularSafariPids: () =>
+      listPidsWhere((args) => isRegularSafariArgs(args, app)),
     listAppPids: (appPath) =>
       listPidsWhere((args) => isContainerAppArgs(appPath, args)),
     readCodeSignature: (appPath) =>

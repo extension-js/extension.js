@@ -56,5 +56,8 @@
 - A file named by a script the service worker loads with `importScripts`, such as an icon passed to `action.setIcon`, ships beside the worker, where Chromium reads it.
 - In a headed Chromium dev session, an options page the extension opens on install no longer carries the "unsupported command-line flag" bar.
 - A Chromium build warns when a service worker kept in a folder names files at the extension root by a relative path, and names the leading slash that fixes it.
+- `extension safari` reads the Safari a running session named with `--safari-binary`, and `--enable-extension` no longer sends its click to a window of another app that lies over Safari Settings.
 
 ## Upgrade notes
+
+- `dev --browser safari --safari-binary <app>` now drives the Safari it names, such as Safari Technology Preview: the WebDriver session comes from that app's own `safaridriver`, `--enable-extension` sets that app's switches, and the log names it. That Safari is raised by its driver, and a regular window of it opens only when it grants no session. Safari Technology Preview keeps its own Allow remote automation switch.

@@ -7,6 +7,7 @@
 // MIT License (c) 2020–present Cezar Augusto, presence implies inheritance
 
 import {afterEach, describe, expect, it, vi} from 'vitest'
+import {SYSTEM_SAFARI} from '../../run-safari/safari-app'
 import {
   accessibilityProbeScript,
   closeSettingsScript,
@@ -27,7 +28,8 @@ import {
 import {
   hostAppName,
   isAccessibilityRefusal,
-  parseScriptAnswer
+  parseScriptAnswer,
+  scriptForApp
 } from '../../run-safari/safari-ui/tools'
 
 const BUNDLE = 'dev.extensionjs.PII-Shield'
@@ -317,33 +319,83 @@ function jxa(el: FakeElement): unknown {
     role: () => el.role,
     attributes: {byName: (name: string) => ({value: () => el.attrs[name]})},
     uiElements: () => el.children.map(jxa),
-    click: () => el.onClick?.()
+    click: () => el.onClick?.(),
+    position: () => el.attrs.position ?? [0, 0],
+    size: () => el.attrs.size ?? [10, 10],
+    unixId: () => el.attrs.pid,
+    name: () => el.attrs.name,
+    actions: {byName: () => ({perform: () => {}})}
   }
+}
+
+// The applications the last script asked JXA for, in order.
+let lastApplications: string[] = []
+
+// What macOS answers about the screen: which pid owns the element under a
+// point, and every mouse event a script posted.
+interface FakeScreen {
+  ownerPid: number | null
+  posted: unknown[]
 }
 
 function runInFakeSafari(
   source: string,
-  processes: Record<string, FakeElement>
+  processes: Record<string, FakeElement>,
+  screen: FakeScreen = {ownerPid: null, posted: []}
 ): Record<string, unknown> {
   const systemEvents = {
     processes: {
       whose:
-        ({name}: {name: string}) =>
+        ({name, unixId}: {name?: string; unixId?: number}) =>
         () =>
-          processes[name] ? [jxa(processes[name])] : []
+          Object.entries(processes)
+            .filter(([key, el]) =>
+              unixId === undefined ? key === name : el.attrs.pid === unixId
+            )
+            .map(([, el]) => jxa(el))
     }
+  }
+  const machine = {
+    AXUIElementCreateSystemWide: () => ({}),
+    AXUIElementCopyElementAtPosition: (
+      _all: unknown,
+      _x: number,
+      _y: number,
+      out: unknown[]
+    ) => {
+      if (screen.ownerPid === null) return -25200
+
+      out[0] = {}
+
+      return 0
+    },
+    AXUIElementGetPid: (_el: unknown, out: unknown[]) => {
+      out[0] = screen.ownerPid
+
+      return 0
+    },
+    CGPointMake: (x: number, y: number) => ({x, y}),
+    CGEventCreateMouseEvent: (...args: unknown[]) => args,
+    CGEventPost: (_tap: unknown, event: unknown) => screen.posted.push(event)
   }
   const safariApp = {activate: () => {}}
   const delay = (seconds: number) =>
     vi.setSystemTime(Date.now() + seconds * 1000)
   const body = source.replace(/\n\(\(\) => \{/, '\nreturn (() => {')
-  const run = new Function('ObjC', 'Application', 'delay', '$', body)
+  const asked: string[] = []
+  const run = new Function('ObjC', 'Application', 'delay', '$', 'Ref', body)
   const output = run(
     {import: () => {}},
-    (name: string) => (name === 'System Events' ? systemEvents : safariApp),
+    (name: string) => {
+      asked.push(name)
+
+      return name === 'System Events' ? systemEvents : safariApp
+    },
     delay,
-    {}
+    machine,
+    () => []
   )
+  lastApplications = asked
 
   return JSON.parse(String(output))
 }
@@ -423,5 +475,114 @@ describe('Settings pane switch failures name what holds them', () => {
       open: true,
       blocker: 'a sheet is open on Safari Settings and waits for an answer'
     })
+  })
+})
+
+describe('a script drives the Safari it was told to', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const preview = {
+    ...SYSTEM_SAFARI,
+    name: 'Safari Technology Preview',
+    bundleId: 'com.apple.SafariTechnologyPreview',
+    pinned: true
+  }
+  const running = element('AXApplication')
+
+  it('reads the Preview and never the system Safari beside it', () => {
+    vi.useFakeTimers({toFake: ['Date']})
+    const source = scriptForApp(safariRunningScript(), preview)
+
+    expect(
+      runInFakeSafari(source, {'Safari Technology Preview': running}).running
+    ).toBe(true)
+
+    expect(lastApplications).toEqual([
+      'System Events',
+      'Safari Technology Preview'
+    ])
+
+    expect(runInFakeSafari(source, {Safari: running}).running).toBe(false)
+  })
+
+  it('reads the system Safari when no other one was named', () => {
+    vi.useFakeTimers({toFake: ['Date']})
+    const source = scriptForApp(safariRunningScript(), SYSTEM_SAFARI)
+
+    expect(runInFakeSafari(source, {Safari: running}).running).toBe(true)
+    expect(lastApplications).toEqual(['System Events', 'Safari'])
+    expect(
+      runInFakeSafari(source, {'Safari Technology Preview': running}).running
+    ).toBe(false)
+  })
+})
+
+describe('the real click that selects a row in Settings', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const checkbox = extensionCheckboxId(BUNDLE)
+
+  function safariWithRow(): FakeElement {
+    const row = element('AXCell', {}, [
+      element('AXStaticText', {position: [200, 300], size: [100, 20]}),
+      element('AXCheckBox', {AXIdentifier: checkbox, AXValue: 1})
+    ])
+
+    return element('AXApplication', {pid: 501, name: 'Safari'}, [
+      settingsWindow('Extensions', [row])
+    ])
+  }
+
+  it('is held back when a window of another app lies over the row', () => {
+    vi.useFakeTimers({toFake: ['Date']})
+    const screen: FakeScreen = {ownerPid: 694, posted: []}
+    const answer = runInFakeSafari(
+      otherWebsitesScript(checkbox, 'allow'),
+      {
+        Safari: safariWithRow(),
+        'Safari Technology Preview': element('AXApplication', {
+          pid: 694,
+          name: 'Safari Technology Preview'
+        })
+      },
+      screen
+    )
+
+    expect(screen.posted).toEqual([])
+    expect(answer).toEqual({
+      ok: false,
+      error:
+        'no Edit Websites… button for the selected row: a window of Safari Technology Preview lies over the row in Settings, so the row was not clicked. Move that window away, then run again'
+    })
+  })
+
+  it('is sent when the point belongs to the Safari that is driven', () => {
+    vi.useFakeTimers({toFake: ['Date']})
+    const screen: FakeScreen = {ownerPid: 501, posted: []}
+    const answer = runInFakeSafari(
+      otherWebsitesScript(checkbox, 'allow'),
+      {Safari: safariWithRow()},
+      screen
+    )
+
+    // A press and a release at the middle of the label, once per attempt.
+    expect(screen.posted).toHaveLength(6)
+    expect(answer.error).toBe('no Edit Websites… button for the selected row')
+  })
+
+  it('is sent as before when macOS does not say who owns the point', () => {
+    vi.useFakeTimers({toFake: ['Date']})
+    const screen: FakeScreen = {ownerPid: null, posted: []}
+    runInFakeSafari(
+      otherWebsitesScript(checkbox, 'allow'),
+      {Safari: safariWithRow()},
+      screen
+    )
+
+    expect(screen.posted).toHaveLength(6)
   })
 })

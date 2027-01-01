@@ -360,3 +360,31 @@ export function fakeSafariTools(
 
   return tools
 }
+
+// An app bundle with the two things the launcher reads off a pinned Safari:
+// an Info.plist that names it, and a driver beside its executable.
+export function writeStandInSafariApp(
+  root: string,
+  name = 'Stand-in Preview',
+  bundleId = 'dev.standin.Preview'
+): {appPath: string; driver: string; name: string; bundleId: string} {
+  const appPath = path.join(root, `${name}.app`)
+  const macOs = path.join(appPath, 'Contents', 'MacOS')
+  const driver = path.join(macOs, 'safaridriver')
+
+  fs.mkdirSync(macOs, {recursive: true})
+  fs.writeFileSync(driver, '')
+  fs.writeFileSync(
+    path.join(appPath, 'Contents', 'Info.plist'),
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<plist version="1.0"><dict>',
+      `<key>CFBundleIdentifier</key><string>${bundleId}</string>`,
+      `<key>CFBundleExecutable</key><string>${name}</string>`,
+      `<key>CFBundleName</key><string>${name}</string>`,
+      '</dict></plist>'
+    ].join('\n')
+  )
+
+  return {appPath, driver, name, bundleId}
+}

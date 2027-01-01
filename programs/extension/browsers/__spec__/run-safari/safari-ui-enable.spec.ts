@@ -34,7 +34,11 @@ import {
   unsignedExtensionsScript
 } from '../../run-safari/safari-ui/scripts'
 import {onFakeClock} from '../fake-clock'
-import {type FakeSafariTools, fakeSafariTools} from '../safari-fake-tools'
+import {
+  type FakeSafariTools,
+  fakeSafariTools,
+  writeStandInSafariApp
+} from '../safari-fake-tools'
 import {fakeSafariUiTools} from '../safari-fake-ui-tools'
 
 const BUNDLE = 'dev.extensionjs.MyExt'
@@ -697,6 +701,36 @@ describe('dev --enable-extension through the pipeline', () => {
   afterEach(() => {
     delete process.env.EXTENSION_CLI_BANNER_PRINTED
     fs.rmSync(root, {recursive: true, force: true})
+  })
+
+  it('pinned Safari: every enable line names the Safari that was driven', async () => {
+    const app = writeStandInSafariApp(root)
+    const ui = fakeSafariUiTools()
+    const {logs} = await run({
+      enableExtension: true,
+      uiTools: ui,
+      safariBinary: app.appPath
+    })
+
+    expect(logs).toContain(
+      messages.safariEnableStep(
+        'extension switch',
+        'off',
+        'on',
+        undefined,
+        app.name
+      )
+    )
+
+    expect(logs).toContain(
+      messages.safariEnabled('MyExt', 'Allow', false, app.name)
+    )
+
+    expect(messages.safariEnabled('MyExt', 'Allow', false, app.name)).toContain(
+      `is on in ${app.name}`
+    )
+
+    expect(logs).not.toContain(messages.safariEnabled('MyExt', 'Allow'))
   })
 
   it('enables after registration and the WebDriver session request, and skips the manual steps', async () => {

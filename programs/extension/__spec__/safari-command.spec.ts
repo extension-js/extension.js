@@ -23,7 +23,9 @@ const bridge = {
   ready: null as Record<string, unknown> | null
 }
 
+import {writeStandInSafariApp} from '../browsers/__spec__/safari-fake-tools'
 import {fakeSafariUiTools} from '../browsers/__spec__/safari-fake-ui-tools'
+import type {SafariApp} from '../browsers/run-safari/safari-app'
 import type {SafariUiTools} from '../browsers/run-safari/safari-ui'
 import {registerSafariCommand} from '../commands/safari'
 import {makeProgram, runCli, stubProcessExit} from './command-harness'
@@ -41,8 +43,13 @@ function setSafariUiToolsForTests(tools?: SafariUiTools): void {
   uiTools = tools
 }
 
+// Which Safari each set of tools was asked for, undefined for the system one.
+let askedApps: Array<SafariApp | undefined> = []
+
 // A test that set no tools must not reach the real Safari UI.
-function createUiTools(): SafariUiTools {
+function createUiTools(app?: SafariApp): SafariUiTools {
+  askedApps.push(app)
+
   if (!uiTools) throw new Error('this test set no Safari UI tools')
 
   return uiTools
@@ -88,6 +95,7 @@ beforeEach(() => {
   }) as never)
 
   bridge.ready = null
+  askedApps = []
   project = fs.mkdtempSync(path.join(os.tmpdir(), 'extjs-safari-cmd-'))
   fs.writeFileSync(
     path.join(project, 'manifest.json'),
@@ -137,6 +145,63 @@ describe('extension safari', () => {
       },
       error: null
     })
+  })
+
+  it('reads the Safari the running session pinned, and names it', async () => {
+    const app = writeStandInSafariApp(project)
+    bridge.ready = {
+      extensionId: 'dev.extensionjs.My-Ext.Extension',
+      binary: app.appPath,
+      binaryProvenance: 'pinned'
+    }
+
+    setSafariUiToolsForTests(fakeSafariUiTools({unsigned: 1, registered: true}))
+
+    await run(['safari', 'button', project, '--output', 'json'])
+
+    expect(askedApps.map((asked) => asked?.bundleId)).toEqual([
+      undefined,
+      app.bundleId
+    ])
+
+    expect(askedApps[1]).toMatchObject({name: app.name, driver: app.driver})
+    expect(lastFrame().value).toMatchObject({found: true, safari: app.name})
+  })
+
+  it('a failure says which Safari it was read from', async () => {
+    const app = writeStandInSafariApp(project)
+    bridge.ready = {
+      extensionId: 'dev.extensionjs.My-Ext.Extension',
+      binary: app.appPath,
+      binaryProvenance: 'pinned'
+    }
+
+    setSafariUiToolsForTests(fakeSafariUiTools({unsigned: 0}))
+
+    await run(['safari', 'shortcut', project, '--output', 'json'])
+
+    expect(lastFrame()).toMatchObject({
+      ok: false,
+      error: {
+        code: 'E_TARGET_NOT_FOUND',
+        message: `Safari does not list dev.extensionjs.My-Ext in Settings, Extensions. This was read from ${app.name}, the Safari the running session pinned with --safari-binary.`
+      }
+    })
+  })
+
+  it('reads the system Safari for a session that pinned none', async () => {
+    bridge.ready = {
+      extensionId: 'dev.extensionjs.My-Ext.Extension',
+      binary: '/tmp/My Ext.app',
+      binaryProvenance: 'system'
+    }
+
+    setSafariUiToolsForTests(fakeSafariUiTools({unsigned: 1, registered: true}))
+
+    await run(['safari', 'button', project, '--output', 'json'])
+
+    expect(askedApps).toEqual([undefined])
+    expect('safari' in (lastFrame().value as object)).toBe(false)
   })
 
   it('lists the context menu titles', async () => {

@@ -129,7 +129,7 @@ interface BrowserLaunchConfig {
  * targets. A CLI flag of the same name wins over these.
  */
 export interface SafariConfig {
-  /** Safari binary to open after packaging. */
+  /** The Safari app a dev run drives, such as Safari Technology Preview. */
   safariBinary?: string
   /** Override the Safari app name. Defaults to the manifest `name`. */
   appName?: string
