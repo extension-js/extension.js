@@ -9,6 +9,7 @@
 import {spawn, spawnSync} from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import {type SafariApp, SYSTEM_SAFARI} from '../safari-app'
 
 const SCRIPT_TIMEOUT_MS = 90_000
 
@@ -159,13 +160,23 @@ export function hostAppName(
   return fromEnv || 'the terminal app that runs this command'
 }
 
-export function createSafariUiTools(): SafariUiTools {
+// The line that tells a script which Safari to drive. A script run without
+// it drives the Safari that ships with macOS.
+export function scriptForApp(source: string, app: SafariApp): string {
+  return app.name === SYSTEM_SAFARI.name
+    ? source
+    : `const SAFARI_APP = ${JSON.stringify(app.name)}\n${source}`
+}
+
+export function createSafariUiTools(
+  app: SafariApp = SYSTEM_SAFARI
+): SafariUiTools {
   return {
     platform: process.platform,
     runScript: (source) =>
-      runProcess('osascript', ['-l', 'JavaScript'], source),
+      runProcess('osascript', ['-l', 'JavaScript'], scriptForApp(source, app)),
     pluginkitAdd: (appexPath) => runProcess('pluginkit', ['-a', appexPath]),
-    launchSafari: () => runProcess('open', ['-g', '-b', 'com.apple.Safari']),
+    launchSafari: () => runProcess('open', ['-g', '-b', app.bundleId]),
     hostApp: () => hostAppName()
   }
 }

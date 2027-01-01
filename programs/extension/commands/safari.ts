@@ -12,6 +12,10 @@ import type {Command} from 'commander'
 import * as browserMessages from '../browsers/browsers-lib/messages'
 import type {CompilationLike} from '../browsers/browsers-types'
 import {
+  readPinnedSafariApp,
+  type SafariApp
+} from '../browsers/run-safari/safari-app'
+import {
   builtAppPath,
   resolveSafariBuildConfig
 } from '../browsers/run-safari/safari-launch/safari-config'
@@ -65,7 +69,7 @@ const COMMAND = 'safari'
 
 // What an action reaches outside this file. Production takes every default.
 interface SafariCommandDeps {
-  createUiTools?: () => SafariUiTools
+  createUiTools?: (app?: SafariApp) => SafariUiTools
   loadBridge?: () => Promise<DevelopBridge>
 }
 
@@ -85,6 +89,10 @@ function statusFor(code: ErrorCode): string {
   return 'failed'
 }
 
+// Set once a run reads another Safari than the one that ships with macOS,
+// so a failure says where it looked instead of just "Safari".
+let readFrom = ''
+
 function fail(
   output: string | undefined,
   human: string,
@@ -92,14 +100,18 @@ function fail(
   plain: string,
   hint?: string
 ): never {
-  fatalLine(human)
+  fatalLine(readFrom ? `${human}\n${readFrom}` : human)
 
   if (normalizeOutputFormat(output) === 'json') {
     writeFrame(
       ENVELOPE.fail(
         COMMAND,
         statusFor(code),
-        {code, message: plain, name: 'CliError'},
+        {
+          code,
+          message: readFrom ? `${plain} ${readFrom}` : plain,
+          name: 'CliError'
+        },
         {browser: 'safari', ...(hint ? {hint} : {})}
       )
     )
@@ -153,12 +165,15 @@ export interface ResolvedSafariTarget {
   bundleId: string
   developmentTeam?: string
   appPath: string
+  // The Safari the running session pinned with --safari-binary, if it did.
+  safariApp?: SafariApp
 }
 
 export async function resolveSafariTarget(
   projectPathArg: string | undefined,
   opts: SafariCommandOptions,
-  loadBridge: () => Promise<DevelopBridge> = loadExtensionDevelopBridgeModule
+  loadBridge: () => Promise<DevelopBridge> = loadExtensionDevelopBridgeModule,
+  readSafariApp: (binary: string) => SafariApp | null = readPinnedSafariApp
 ): Promise<ResolvedSafariTarget> {
   const bridge = await loadBridge()
   const projectPath = resolveSessionProjectPath(bridge, projectPathArg)
@@ -175,21 +190,25 @@ export async function resolveSafariTarget(
   })
 
   let bundleId = config.bundleIdentifier
+  let safariApp: SafariApp | undefined
 
-  if (!opts.bundleId) {
-    try {
-      const ready = bridge?.readReadyContract?.(projectPath, 'safari') as
-        | {extensionId?: unknown}
-        | null
-        | undefined
-      const extensionId = String(ready?.extensionId || '')
+  try {
+    const ready = bridge?.readReadyContract?.(projectPath, 'safari') as
+      | {extensionId?: unknown; binary?: unknown; binaryProvenance?: unknown}
+      | null
+      | undefined
+    const extensionId = String(ready?.extensionId || '')
 
-      if (extensionId.endsWith('.Extension')) {
-        bundleId = extensionId.slice(0, -'.Extension'.length)
-      }
-    } catch {
-      bundleId = config.bundleIdentifier
+    if (!opts.bundleId && extensionId.endsWith('.Extension')) {
+      bundleId = extensionId.slice(0, -'.Extension'.length)
     }
+
+    // A session on another Safari keeps its switches and toolbar there.
+    if (ready?.binaryProvenance === 'pinned' && ready.binary) {
+      safariApp = readSafariApp(String(ready.binary)) || undefined
+    }
+  } catch {
+    bundleId = config.bundleIdentifier
   }
 
   return {
@@ -198,7 +217,8 @@ export async function resolveSafariTarget(
     appName: config.appName,
     bundleId,
     developmentTeam: config.developmentTeam,
-    appPath: builtAppPath(config)
+    appPath: builtAppPath(config),
+    ...(safariApp ? {safariApp} : {})
   }
 }
 
@@ -221,10 +241,11 @@ async function runAction(
   action: SafariUiAction,
   projectPathArg: string | undefined,
   opts: SafariCommandOptions,
-  createUiTools: () => SafariUiTools,
+  createUiTools: (app?: SafariApp) => SafariUiTools,
   loadBridge: () => Promise<DevelopBridge>
 ): Promise<unknown> {
-  const tools = createUiTools()
+  let tools = createUiTools()
+  readFrom = ''
 
   if (tools.platform !== 'darwin') {
     fail(
@@ -248,6 +269,15 @@ async function runAction(
   }
 
   const target = await resolveSafariTarget(projectPathArg, opts, loadBridge)
+  // An answer read from another Safari than the one that ships with macOS
+  // names it, so nobody takes it for the system Safari's.
+  const where = target.safariApp ? {safari: target.safariApp.name} : {}
+
+  if (target.safariApp) {
+    tools = createUiTools(target.safariApp)
+    readFrom = `This was read from ${target.safariApp.name}, the Safari the running session pinned with --safari-binary.`
+  }
+
   const identity = {
     bundleId: target.bundleId,
     developmentTeam: target.developmentTeam
@@ -285,6 +315,7 @@ async function runAction(
     return {
       appName: target.appName,
       bundleId: target.bundleId,
+      ...where,
       enabled: report.enabled,
       listed: report.listed,
       otherWebsites: report.otherWebsites,
@@ -306,7 +337,12 @@ async function runAction(
       )
     }
 
-    return {appName: target.appName, bundleId: target.bundleId, ...button}
+    return {
+      appName: target.appName,
+      bundleId: target.bundleId,
+      ...where,
+      ...button
+    }
   }
 
   if (action === 'menu') {
@@ -322,7 +358,12 @@ async function runAction(
       )
     }
 
-    return {appName: target.appName, bundleId: target.bundleId, ...menu}
+    return {
+      appName: target.appName,
+      bundleId: target.bundleId,
+      ...where,
+      ...menu
+    }
   }
 
   if (action === 'press') {
@@ -340,7 +381,12 @@ async function runAction(
 
     const pressed = await pressShortcut(keys, tools)
 
-    return {appName: target.appName, bundleId: target.bundleId, ...pressed}
+    return {
+      appName: target.appName,
+      bundleId: target.bundleId,
+      ...where,
+      ...pressed
+    }
   }
 
   const shortcut = await readShortcut(identity, tools)
@@ -355,7 +401,12 @@ async function runAction(
     )
   }
 
-  return {appName: target.appName, bundleId: target.bundleId, ...shortcut}
+  return {
+    appName: target.appName,
+    bundleId: target.bundleId,
+    ...where,
+    ...shortcut
+  }
 }
 
 export function registerSafariCommand(

@@ -1925,26 +1925,28 @@ export function safariEnableStep(
   step: string,
   before: string | null,
   after: string | null,
-  detail?: string
+  detail?: string,
+  app = 'Safari'
 ) {
   const reading =
     before === null
       ? `${colors.gray('read back')} ${colors.yellow(after ?? 'nothing')}`
       : `${colors.gray('read')} ${colors.yellow(before)} ${colors.gray('→')} ${colors.yellow(after ?? 'nothing')}`
 
-  return `${getLoggingPrefix('info')} Safari ${step}: ${reading}${detail ? ` ${colors.gray(detail)}` : ''}.`
+  return `${getLoggingPrefix('info')} ${app} ${step}: ${reading}${detail ? ` ${colors.gray(detail)}` : ''}.`
 }
 
 export function safariPromptWait(
   step: 'unsigned' | 'enabled',
-  seconds: number
+  seconds: number,
+  app = 'Safari'
 ) {
   const what =
     step === 'unsigned'
       ? 'allows unsigned extensions'
       : 'turns the extension on'
 
-  return `${getLoggingPrefix('info')} Safari asks for Touch ID or the password before it ${what}. Answer it in Safari, this run reads the setting for ${seconds} s.`
+  return `${getLoggingPrefix('info')} ${app} asks for Touch ID or the password before it ${what}. Answer it in ${app}, this run reads the setting for ${seconds} s.`
 }
 
 // The box is one setting for all of Safari, not for this project.
@@ -1958,13 +1960,14 @@ export function safariUnsignedWakesOthers() {
 export function safariEnabled(
   appName: string,
   otherWebsites: string | null,
-  everyWebsite = false
+  everyWebsite = false,
+  app = 'Safari'
 ) {
   const access = everyWebsite
     ? `allowed on ${colors.yellow('every website')}`
     : `other websites ${colors.yellow(otherWebsites ?? 'unread')}`
 
-  return `${getLoggingPrefix('success')} ${colors.yellow(appName)} is on in Safari, ${access}.`
+  return `${getLoggingPrefix('success')} ${colors.yellow(appName)} is on in ${app}, ${access}.`
 }
 
 export function safariEnableIncomplete(appName: string, reason: string) {
@@ -2060,10 +2063,47 @@ export function safariStartingUrlNotOpened(url: string, reason: string) {
   return `${getLoggingPrefix('warn')} Did not open the starting URL ${colors.underline(url)}: ${reason}`
 }
 
-export function safariWebDriverUnavailable(reason: string) {
+export function safariWebDriverUnavailable(
+  reason: string,
+  app?: {name: string; driver: string; pinned: boolean}
+) {
+  const head = `${getLoggingPrefix('info')} No WebDriver session for this run: ${reason}\n`
+
+  // A Safari with a driver of its own keeps its own automation switch.
+  if (app?.pinned && app.driver !== 'safaridriver') {
+    return (
+      head +
+      `Run ${colors.gray(`"${app.driver}" --enable`)} once and turn on ${app.name} ▸ Settings ▸ Developer ▸ Allow remote automation so tools can read its pages. The switch in the Safari that ships with macOS does not count for ${app.name}.`
+    )
+  }
+
   return (
-    `${getLoggingPrefix('info')} No WebDriver session for this run: ${reason}\n` +
+    head +
     `Run ${colors.gray('safaridriver --enable')} once and turn on Safari ▸ Settings ▸ Developer ▸ Allow remote automation (Safari ▸ Develop ▸ Allow Remote Automation on older Safari) so tools can read Safari pages.`
+  )
+}
+
+// Says which Safari the run drives, since --safari-binary can name another.
+export function safariPinnedApp(app: {
+  name: string
+  bundleId: string
+  driver: string
+}) {
+  const driver =
+    app.driver === 'safaridriver'
+      ? `the ${colors.gray('safaridriver')} on PATH`
+      : colors.underline(app.driver)
+
+  return (
+    `${getLoggingPrefix('info')} This run drives ${colors.yellow(app.name)} (${colors.gray(app.bundleId)}), the Safari ${colors.blue('--safari-binary')} names. ` +
+    `Its WebDriver session comes from ${driver}, and the enable step reads and sets the switches of ${app.name} only.`
+  )
+}
+
+export function safariBinaryUnreadable(binary: string) {
+  return (
+    `${getLoggingPrefix('warn')} ${colors.blue('--safari-binary')} ${colors.underline(binary)} names no app bundle this run can read, so it does not steer the run: the Safari that ships with macOS is driven.\n` +
+    `Pass the app itself, such as ${colors.gray('"/Applications/Safari Technology Preview.app"')}.`
   )
 }
 

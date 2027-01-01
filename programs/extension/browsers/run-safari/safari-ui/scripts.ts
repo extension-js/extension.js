@@ -149,8 +149,10 @@ export function shortcutFromGlyphs(value: string): string {
 
 const PRELUDE = `
 ObjC.import('CoreGraphics')
+ObjC.import('ApplicationServices')
 const se = Application('System Events')
-const safariApp = Application('Safari')
+const APP = typeof SAFARI_APP === 'string' ? SAFARI_APP : 'Safari'
+const safariApp = Application(APP)
 function role(el) { try { return String(el.role()) } catch (e) { return '' } }
 function attr(el, name) {
   try {
@@ -187,7 +189,7 @@ function first(root, pred, maxDepth) {
   return visit(root, 0)
 }
 function safari() {
-  const list = se.processes.whose({name: 'Safari'})()
+  const list = se.processes.whose({name: APP})()
   return list.length ? list[0] : null
 }
 function windows(proc) { return kids(proc).filter((e) => role(e) === 'AXWindow') }
@@ -230,7 +232,7 @@ function describeWindows(proc) {
   const list = windows(proc)
   if (list.length === 0) {
     const front = frontmostName()
-    return front === 'Safari'
+    return front === APP
       ? 'System Events lists no Safari window at all and Safari is frontmost'
       : 'Safari could not be brought to the front, ' + front + ' holds it, and System Events lists no Safari window from there. Leave Safari in front while this step runs'
   }
@@ -276,7 +278,7 @@ function openSettings(proc) {
     safariApp.activate()
     delay(0.3)
   }
-  const items = proc.menuBars[0].menuBarItems.byName('Safari').menus[0].menuItems()
+  const items = proc.menuBars[0].menuBarItems.byName(APP).menus[0].menuItems()
   for (const it of items) {
     const name = String(attr(it, 'AXTitle') || '')
     if (/^(Settings|Preferences)/.test(name)) { it.click(); break }
@@ -287,7 +289,7 @@ function openSettings(proc) {
   // sent once Safari holds the front.
   safariApp.activate()
   delay(0.3)
-  if (frontmostName() === 'Safari') {
+  if (frontmostName() === APP) {
     se.keystroke(',', {using: ['command down']})
     w = wait(() => settingsWindow(proc), SETTINGS_SHORTCUT_WAIT)
     if (w) return w
@@ -318,13 +320,13 @@ function showPane(proc, title) {
 function blockerOf(w) {
   const sheet = w ? kids(w).filter((k) => role(k) === 'AXSheet')[0] : null
   if (sheet) {
-    const said = walk(sheet, (e) => role(e) === 'AXStaticText', 0, []).map((t) => String(attr(t, 'AXValue') || '').trim()).filter((t) => t && t !== 'Safari')
+    const said = walk(sheet, (e) => role(e) === 'AXStaticText', 0, []).map((t) => String(attr(t, 'AXValue') || '').trim()).filter((t) => t && t !== APP)
     return 'a sheet is open on Safari Settings and waits for an answer' + (said.length ? ' ("' + said.join(' ').slice(0, 200) + '")' : '')
   }
   for (const name of ['SecurityAgent', 'coreautha']) {
     const list = se.processes.whose({name: name})()
     if (list.length && windows(list[0]).length) {
-      const said = walk(windows(list[0])[0], (e) => role(e) === 'AXStaticText', 0, []).map((t) => String(attr(t, 'AXValue') || '').trim()).filter((t) => t && t !== 'Safari')
+      const said = walk(windows(list[0])[0], (e) => role(e) === 'AXStaticText', 0, []).map((t) => String(attr(t, 'AXValue') || '').trim()).filter((t) => t && t !== APP)
       return 'the macOS password prompt (' + name + ') is open and waits for an answer' + (said.length ? ' ("' + said.join(' ').slice(0, 240) + '")' : '')
     }
   }
@@ -382,6 +384,25 @@ function leftClick(point) {
   delay(0.12)
   mouse($.kCGEventLeftMouseUp, $.kCGMouseButtonLeft, point)
 }
+// Which process owns the element under a point, or null when macOS does
+// not say. A real click goes to that process, whatever this script meant.
+function pidAt(point) {
+  try {
+    const el = Ref()
+    if ($.AXUIElementCopyElementAtPosition($.AXUIElementCreateSystemWide(), point.x, point.y, el) !== 0) return null
+    const pid = Ref()
+    if ($.AXUIElementGetPid(el[0], pid) !== 0) return null
+    return Number(pid[0])
+  } catch (e) { return null }
+}
+function nameOfPid(pid) {
+  try {
+    const list = se.processes.whose({unixId: pid})()
+    return list.length ? String(list[0].name()) : 'another app'
+  } catch (e) { return 'another app' }
+}
+// The app whose window lay over the row, when a click was held back for it.
+let CLICK_HELD_BY = null
 function rightClick(point) {
   mouse($.kCGEventRightMouseDown, $.kCGMouseButtonRight, point)
   delay(0.12)
@@ -397,7 +418,11 @@ function selectRowOf(proc, id) {
     safariApp.activate()
     try { settingsWindow(proc).actions.byName('AXRaise').perform() } catch (e) {}
     delay(0.3)
-    leftClick(center(target))
+    const point = center(target)
+    const owner = pidAt(point)
+    if (owner !== null && owner !== Number(proc.unixId())) { CLICK_HELD_BY = nameOfPid(owner); continue }
+    CLICK_HELD_BY = null
+    leftClick(point)
     if (wait(() => detailsOf(settingsWindow(proc)), 2)) return
   }
 }
@@ -620,7 +645,7 @@ export function otherWebsitesScript(
     selectRowOf(proc, ${literal(checkboxId)})
     const box = () => detailsOf(settingsWindow(proc))
     const edit = wait(() => first(box(), (e) => role(e) === 'AXButton' && String(attr(e, 'AXTitle') || '') === ${literal(EDIT_WEBSITES_TITLE)}), 6)
-    if (!edit) return answer({ok: false, error: 'no ${EDIT_WEBSITES_TITLE} button for the selected row'})
+    if (!edit) return answer({ok: false, error: 'no ${EDIT_WEBSITES_TITLE} button for the selected row' + (CLICK_HELD_BY ? ': a window of ' + CLICK_HELD_BY + ' lies over the row in Settings, so the row was not clicked. Move that window away, then run again' : '')})
     edit.click()
     const sites = wait(() => (String(attr(settingsWindow(proc), 'AXTitle') || '') === 'Websites' ? settingsWindow(proc) : null), 6)
 ${everyWebsite}    if (!sites) return answer({ok: false, error: 'the Websites pane did not open'})

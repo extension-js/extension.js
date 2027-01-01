@@ -25,7 +25,8 @@ import type {SafariPluginLike} from '../../run-safari/safari-types'
 import {
   type FakeSafariTools,
   type FakeSafariToolsOptions,
-  fakeSafariTools
+  fakeSafariTools,
+  writeStandInSafariApp
 } from '../safari-fake-tools'
 
 const FAKE_SAFARI = `
@@ -616,6 +617,77 @@ describe('safari dev session and its safaridriver', () => {
       expect(await waitForExit(raised)).toBe(true)
     }
   )
+
+  it('pinned Safari: asks its driver first and never opens a second window', async () => {
+    const app = writeStandInSafariApp(root)
+    const tools = standInTools('ok')
+    const logs = await runDevPackage(tools, {
+      announceDevReady: true,
+      safariBinary: app.appPath
+    })
+
+    expect(tools.calls.openSafari).toEqual([])
+    expect(tools.calls.resolvePid).toEqual([app.bundleId])
+    expect(readReady()).toMatchObject({
+      browserPid: 4242,
+      binary: app.appPath,
+      binaryProvenance: 'pinned',
+      webdriverSessionId: sessionId
+    })
+
+    expect(logs).toContain(
+      messages.safariPinnedApp({
+        name: app.name,
+        bundleId: app.bundleId,
+        driver: app.driver
+      })
+    )
+
+    expect(logs).not.toContain(messages.safariPidUnresolved('MyExt'))
+  })
+
+  it('pinned Safari, automation off: opens it the plain way and names its own switch', async () => {
+    const app = writeStandInSafariApp(root)
+    const tools = standInTools('refuse')
+    const logs = await runDevPackage(tools, {
+      announceDevReady: true,
+      safariBinary: app.appPath
+    })
+    const steps = tools.events.filter(
+      (event) => event === 'webdriver' || event === 'openSafari'
+    )
+
+    expect(steps).toEqual(['webdriver', 'openSafari'])
+    expect(tools.calls.openSafari).toEqual([app.appPath])
+    expect(tools.calls.resolvePid).toEqual([app.bundleId])
+    expect(readReady()).toMatchObject({browserPid: 4242})
+
+    const line = messages.safariWebDriverUnavailable(
+      'Could not create a session: Allow Remote Automation is off',
+      {name: app.name, driver: app.driver, pinned: true}
+    )
+
+    expect(logs).toContain(line)
+    expect(line).toContain(`"${app.driver}" --enable`)
+    expect(line).toContain(`${app.name} ▸ Settings ▸ Developer`)
+    expect(await waitForExit(tools.webdriverProcesses[0]?.pid)).toBe(true)
+  })
+
+  it('a --safari-binary that names no app: says the system Safari is driven', async () => {
+    const binary = path.join(root, 'bin', 'safari')
+    const tools = standInTools('ok')
+    const logs = await runDevPackage(tools, {
+      announceDevReady: true,
+      safariBinary: binary
+    })
+    const steps = tools.events.filter(
+      (event) => event === 'webdriver' || event === 'openSafari'
+    )
+
+    expect(logs).toContain(messages.safariBinaryUnreadable(binary))
+    expect(steps).toEqual(['openSafari', 'webdriver'])
+    expect(tools.calls.resolvePid).toEqual(['com.apple.Safari'])
+  })
 
   it('no safaridriver: names the spawn error as the reason and carries on', async () => {
     const tools = fakeSafariTools({

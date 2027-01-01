@@ -252,7 +252,7 @@ export function registerDevCommand(
     .addOption(firefoxBinaryAliasOption())
     .option(
       '--safari-binary <path-to-binary>',
-      'specify the Safari binary to open after packaging (safari targets only)'
+      'the Safari app to drive, such as Safari Technology Preview: its own safaridriver and its own Settings (safari targets only)'
     )
     .option(
       '--app-name <name>',
