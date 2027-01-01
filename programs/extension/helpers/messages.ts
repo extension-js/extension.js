@@ -847,8 +847,8 @@ export function safariUiFailed(reason: string) {
   return `${getLoggingPrefix('error')} Safari's UI could not be driven: ${reason}`
 }
 
-export function safariUiStep(label: string, reading: string) {
-  return `${getLoggingPrefix('info')} Safari ${label}: ${reading}.`
+export function safariUiStep(label: string, reading: string, app = 'Safari') {
+  return `${getLoggingPrefix('info')} ${app} ${label}: ${reading}.`
 }
 
 // The example keeps what the user typed, so the fix reads as theirs.

@@ -744,7 +744,7 @@ declare function pressShortcut(shortcut: string, tools?: SafariUiTools): Promise
 declare function readSafariExtensionEnabled(target: SafariExtensionTarget, tools?: SafariUiTools): Promise<EnabledState>;
 
 ## extension/browsers/run-safari/safari-ui/index#readShortcut
-declare function readShortcut(target: SafariExtensionTarget, tools?: SafariUiTools): Promise<ShortcutReading>;
+declare function readShortcut(target: SafariExtensionTarget, tools?: SafariUiTools, automation?: boolean): Promise<ShortcutReading>;
 
 ## extension/browsers/run-safari/safari-ui/index#readToolbarButton
 declare function readToolbarButton(target: SafariExtensionTarget, tools?: SafariUiTools): Promise<ToolbarButtonReading>;

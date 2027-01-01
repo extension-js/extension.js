@@ -20,7 +20,8 @@ import {
 } from 'vitest'
 
 const bridge = {
-  ready: null as Record<string, unknown> | null
+  ready: null as Record<string, unknown> | null,
+  document: null as Record<string, unknown> | null
 }
 
 import {writeStandInSafariApp} from '../browsers/__spec__/safari-fake-tools'
@@ -34,6 +35,7 @@ import {bridgeStandIn} from './helpers/engine-stand-ins'
 const loadBridge = async () =>
   bridgeStandIn({
     readReadyContract: () => bridge.ready,
+    readReadyContractDocument: () => bridge.document,
     resolveSessionProjectRoot: (input: string) => input
   })
 
@@ -95,6 +97,7 @@ beforeEach(() => {
   }) as never)
 
   bridge.ready = null
+  bridge.document = null
   askedApps = []
   project = fs.mkdtempSync(path.join(os.tmpdir(), 'extjs-safari-cmd-'))
   fs.writeFileSync(
@@ -166,6 +169,45 @@ describe('extension safari', () => {
 
     expect(askedApps[1]).toMatchObject({name: app.name, driver: app.driver})
     expect(lastFrame().value).toMatchObject({found: true, safari: app.name})
+  })
+
+  it('the enable steps name the Safari the running session pinned', async () => {
+    const app = writeStandInSafariApp(project)
+    bridge.ready = {binary: app.appPath, binaryProvenance: 'pinned'}
+    const dist = path.join(project, 'dist', 'safari')
+    fs.mkdirSync(dist, {recursive: true})
+    fs.copyFileSync(
+      path.join(project, 'manifest.json'),
+      path.join(dist, 'manifest.json')
+    )
+
+    fs.mkdirSync(
+      path.join(
+        project,
+        'dist',
+        'safari-xcode',
+        '.derived',
+        'Build',
+        'Products',
+        'Release',
+        'My Ext.app',
+        'Contents',
+        'PlugIns',
+        'My Ext Extension.appex'
+      ),
+      {recursive: true}
+    )
+
+    setSafariUiToolsForTests(fakeSafariUiTools())
+
+    await run(['safari', 'enable', project])
+
+    expect(
+      frames.some((line) =>
+        line.includes(`${app.name} extension switch: read`)
+      ),
+      JSON.stringify(frames)
+    ).toBe(true)
   })
 
   it('a failure says which Safari it was read from', async () => {
@@ -260,6 +302,35 @@ describe('extension safari', () => {
       shown: '⌥⇧H',
       shortcut: 'Alt+Shift+H'
     })
+  })
+
+  it('reads the shortcut from a plain window when the session holds WebDriver', async () => {
+    const tools = fakeSafariUiTools({
+      unsigned: 1,
+      registered: true,
+      madeWindows: [41]
+    })
+    bridge.document = {webdriverSessionId: 'A1'}
+    setSafariUiToolsForTests(tools)
+
+    await run(['safari', 'shortcut', project, '--output', 'json'])
+
+    expect(lastFrame().value).toMatchObject({listed: true})
+    expect(tools.state.closedWindows).toEqual([41])
+  })
+
+  it('makes no window for a session that holds no WebDriver session', async () => {
+    const tools = fakeSafariUiTools({
+      unsigned: 1,
+      registered: true,
+      madeWindows: [41]
+    })
+    bridge.document = {status: 'ready'}
+    setSafariUiToolsForTests(tools)
+
+    await run(['safari', 'shortcut', project, '--output', 'json'])
+
+    expect(tools.state.closedWindows).toBeUndefined()
   })
 
   it('takes the bundle id from the running Safari session', async () => {

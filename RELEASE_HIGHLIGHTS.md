@@ -57,6 +57,7 @@
 - In a headed Chromium dev session, an options page the extension opens on install no longer carries the "unsupported command-line flag" bar.
 - A Chromium build warns when a service worker kept in a folder names files at the extension root by a relative path, and names the leading slash that fixes it.
 - `extension safari` reads the Safari a running session named with `--safari-binary`, and `--enable-extension` no longer sends its click to a window of another app that lies over Safari Settings.
+- `extension safari shortcut` and `extension safari enable` open Safari Settings from a plain window when the running session holds a WebDriver session, so Safari no longer answers them with its "remotely controlled by an automated test" dialog. A Safari UI step that fails because another app took the front names that app.
 
 ## Upgrade notes
 

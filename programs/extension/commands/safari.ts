@@ -167,6 +167,9 @@ export interface ResolvedSafariTarget {
   appPath: string
   // The Safari the running session pinned with --safari-binary, if it did.
   safariApp?: SafariApp
+  // The running session holds a WebDriver session, so its Safari is the
+  // automation one and Settings opens from a plain window only.
+  automation: boolean
 }
 
 export async function resolveSafariTarget(
@@ -191,6 +194,7 @@ export async function resolveSafariTarget(
 
   let bundleId = config.bundleIdentifier
   let safariApp: SafariApp | undefined
+  let automation = false
 
   try {
     const ready = bridge?.readReadyContract?.(projectPath, 'safari') as
@@ -202,6 +206,12 @@ export async function resolveSafariTarget(
     if (!opts.bundleId && extensionId.endsWith('.Extension')) {
       bundleId = extensionId.slice(0, -'.Extension'.length)
     }
+
+    // Only the whole document carries the WebDriver session the run holds.
+    automation = Boolean(
+      bridge?.readReadyContractDocument?.(projectPath, 'safari')
+        ?.webdriverSessionId
+    )
 
     // A session on another Safari keeps its switches and toolbar there.
     if (ready?.binaryProvenance === 'pinned' && ready.binary) {
@@ -218,6 +228,7 @@ export async function resolveSafariTarget(
     bundleId,
     developmentTeam: config.developmentTeam,
     appPath: builtAppPath(config),
+    automation,
     ...(safariApp ? {safariApp} : {})
   }
 }
@@ -298,6 +309,7 @@ async function runAction(
       target: identity,
       appPath: target.appPath,
       tools,
+      automation: target.automation,
       onStep: (step) => {
         if (normalizeOutputFormat(opts.output) === 'json') return
 
@@ -306,7 +318,8 @@ async function runAction(
             STEP_LABELS[step.step],
             step.before === null
               ? `read back ${switchWord(step.after)}`
-              : `read ${switchWord(step.before)} → ${switchWord(step.after)}`
+              : `read ${switchWord(step.before)} → ${switchWord(step.after)}`,
+            target.safariApp?.name
           )
         )
       }
@@ -389,7 +402,7 @@ async function runAction(
     }
   }
 
-  const shortcut = await readShortcut(identity, tools)
+  const shortcut = await readShortcut(identity, tools, target.automation)
 
   if (!shortcut.listed) {
     fail(

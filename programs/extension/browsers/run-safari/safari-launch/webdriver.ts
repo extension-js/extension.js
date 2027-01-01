@@ -139,6 +139,17 @@ function refusalReason(reply: DriverReply): string {
   return error || `safaridriver answered HTTP ${reply.status}`
 }
 
+// A Safari with a driver of its own answers to its own name only, and its
+// refusal names it: "(requested: safari; available: Safari Technology Preview)".
+export function availableBrowserName(reason: string): string | null {
+  const named =
+    /Browser name does not match \(requested: .*; available: (.+)\)/.exec(
+      reason
+    )
+
+  return named ? named[1].trim() : null
+}
+
 function stopAllDriversOnExit() {
   for (const stopOnExit of activeDrivers.values()) stopOnExit()
 }
@@ -306,6 +317,8 @@ export function describeSessionTimeout(input: {
 export interface SafariWebDriverOptions {
   createMs?: number
   attempts?: number
+  // The name the driver answers to. Unset means the Safari macOS ships.
+  browserName?: string
   // Reads what holds Safari after a request that timed out. An answer names
   // the blocker, and asking again behind the same blocker is skipped.
   readBlocker?: () => Promise<string | null>
@@ -316,7 +329,8 @@ export interface SafariWebDriverOptions {
 async function requestSession(
   tools: SafariPipelineTools,
   createMs: number,
-  deps: SafariQuitDependencies
+  deps: SafariQuitDependencies,
+  browserName: string
 ): Promise<
   | {session: SafariWebDriverSession; reason?: undefined; retry?: undefined}
   | {session?: undefined; reason: string; retry: boolean}
@@ -364,16 +378,27 @@ async function requestSession(
     return {reason: notReady, retry: false}
   }
 
-  let created: DriverReply
-
-  try {
-    created = await driverRequest(
+  const askFor = (name: string) =>
+    driverRequest(
       port,
       'POST',
       '/session',
-      {capabilities: {alwaysMatch: {browserName: 'safari'}}},
+      {capabilities: {alwaysMatch: {browserName: name}}},
       createMs
     )
+  let created: DriverReply
+
+  try {
+    created = await askFor(browserName)
+
+    const available =
+      created.status === 200
+        ? null
+        : availableBrowserName(refusalReason(created))
+
+    if (available && available !== browserName) {
+      created = await askFor(available)
+    }
   } catch (error) {
     const message = String((error as Error)?.message || error)
 
@@ -484,7 +509,12 @@ export async function openSafariWebDriverSession(
   const reasons: string[] = []
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    const outcome = await requestSession(tools, createMs, deps)
+    const outcome = await requestSession(
+      tools,
+      createMs,
+      deps,
+      options.browserName || 'safari'
+    )
 
     if (outcome.session) return {session: outcome.session}
 
