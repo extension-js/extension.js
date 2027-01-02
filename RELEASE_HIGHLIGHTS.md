@@ -46,6 +46,7 @@
 ## Highlights
 
 - **`extension --ai-help --save` writes the AI help into the project**, as `extension-ai-help.md` or a file you name, so a coding agent reads it without running the CLI.
+- **`extension dev --browser safari --safari-binary` drives Safari Technology Preview**, with its own WebDriver session and its own switches, so an extension can be tried on the next Safari beside the one that ships with macOS.
 
 ## Also
 
@@ -59,6 +60,7 @@
 - `extension safari` reads the Safari a running session named with `--safari-binary`, and `--enable-extension` no longer sends its click to a window of another app that lies over Safari Settings.
 - `extension safari shortcut` and `extension safari enable` open Safari Settings from a plain window when the running session holds a WebDriver session, so Safari no longer answers them with its "remotely controlled by an automated test" dialog. A Safari UI step that fails because another app took the front names that app.
 - `--enable-extension` and `extension safari` reach an extension whose row sits below the visible part of Safari's Extensions list, and the website access step answers Safari's question when it comes as a dialog window.
+- `ws` moves to 8.23.4, which closes four high-severity denial-of-service advisories in the WebSocket server that `dev` runs.
 
 ## Upgrade notes
 
